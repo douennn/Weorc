@@ -68,8 +68,9 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 	})
 
 	// The shipped updater: headless (WindowNone) — the SPA renders the
-	// flow from events — checking GitHub Releases for a newer tag. A
-	// misconfigured updater must never keep the window from opening.
+	// flow from events — checking the signed release manifest on GitHub
+	// Releases for a newer version. A misconfigured updater must never
+	// keep the window from opening.
 	if configureUpdater(logger, app) {
 		go func() {
 			// The page attaches its updater listeners as it loads; check

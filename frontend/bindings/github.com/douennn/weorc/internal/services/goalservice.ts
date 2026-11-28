@@ -25,7 +25,7 @@ import * as $models from "./models.js";
  * resolves #tags by exact name).
  */
 export function CreateGoal(req: models$0.CreateGoalRequest): $CancellablePromise<$models.GoalResult> {
-    return $Call.ByID(1235019486, req).then(($result: any) => {
+    return $Call.ByID(2022498258, req).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -35,7 +35,7 @@ export function CreateGoal(req: models$0.CreateGoalRequest): $CancellablePromise
  * nothing hard-removed).
  */
 export function DeleteGoal(id: string): $CancellablePromise<$models.DeleteResult> {
-    return $Call.ByID(1327345909, id).then(($result: any) => {
+    return $Call.ByID(2889584289, id).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -45,7 +45,7 @@ export function DeleteGoal(id: string): $CancellablePromise<$models.DeleteResult
  * source for capture: sigils never auto-create).
  */
 export function ListGoals(): $CancellablePromise<models$0.Goal[]> {
-    return $Call.ByID(3547640859).then(($result: any) => {
+    return $Call.ByID(1449838447).then(($result: any) => {
         return $$createType3($result);
     });
 }
@@ -57,7 +57,7 @@ export function ListGoals(): $CancellablePromise<models$0.Goal[]> {
  * answers.
  */
 export function UnarchiveGoal(id: string): $CancellablePromise<$models.GoalResult> {
-    return $Call.ByID(1794292547, id).then(($result: any) => {
+    return $Call.ByID(1713489399, id).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -66,7 +66,7 @@ export function UnarchiveGoal(id: string): $CancellablePromise<$models.GoalResul
  * UpdateGoal renames, recolors, or updates a goal's manual review notes.
  */
 export function UpdateGoal(id: string, req: models$0.UpdateGoalRequest): $CancellablePromise<$models.GoalResult> {
-    return $Call.ByID(3266128335, id, req).then(($result: any) => {
+    return $Call.ByID(112609723, id, req).then(($result: any) => {
         return $$createType0($result);
     });
 }

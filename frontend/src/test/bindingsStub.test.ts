@@ -3,12 +3,12 @@ import { stubBindings } from "./bindingsStub";
 import type {
   CreateTaskRequest,
   TaskRecord,
-} from "../../bindings/github.com/douenn/weorc/internal/models";
+} from "../../bindings/github.com/douennn/weorc/internal/models";
 import {
   TaskService,
   CatalogService,
   GoalService,
-} from "../../bindings/github.com/douenn/weorc/internal/services";
+} from "../../bindings/github.com/douennn/weorc/internal/services";
 
 // Typed against the generated TaskRecord: tsc guards the fixture's shape, so
 // it cannot drift from what the bindings actually return.
@@ -102,8 +102,8 @@ describe("bindingsStub", () => {
 
   it("mirrors the generated module's method surface exactly", async () => {
     const actual = await vi.importActual<
-      typeof import("../../bindings/github.com/douenn/weorc/internal/services")
-    >("../../bindings/github.com/douenn/weorc/internal/services");
+      typeof import("../../bindings/github.com/douennn/weorc/internal/services")
+    >("../../bindings/github.com/douennn/weorc/internal/services");
     const names = (namespace: object) => Object.keys(namespace).sort();
     expect(names(TaskService)).toEqual(names(actual.TaskService));
     expect(names(CatalogService)).toEqual(names(actual.CatalogService));

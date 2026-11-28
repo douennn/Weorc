@@ -7,9 +7,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater"
 )
 
-// The shipped updater's contract: the version it compares tags against,
-// the one repository it checks, the pinned trust root, and the headless
-// window mode the SPA's event flow depends on.
+// The shipped updater's contract: the version it compares manifests
+// against, the one manifest URL it checks, the pinned trust root, and
+// the headless window mode the SPA's event flow depends on.
 func TestConfig(t *testing.T) {
 	cfg, err := Config("0.0.1")
 	if err != nil {
@@ -18,14 +18,17 @@ func TestConfig(t *testing.T) {
 	if cfg.CurrentVersion != "0.0.1" {
 		t.Errorf("CurrentVersion = %q, want the running version", cfg.CurrentVersion)
 	}
-	if Repository != "douennn/Weorc" {
-		t.Errorf("Repository = %q", Repository)
+	if manifestURL != "https://github.com/douennn/Weorc/releases/latest/download/manifest.json" {
+		t.Errorf("manifestURL = %q", manifestURL)
 	}
 	if RecheckEvent == "" {
 		t.Error("RecheckEvent must be a non-empty event name")
 	}
 	if len(cfg.Providers) != 1 || cfg.Providers[0] == nil {
-		t.Fatalf("providers = %v, want exactly the GitHub provider", cfg.Providers)
+		t.Fatalf("providers = %v, want exactly one provider", cfg.Providers)
+	}
+	if got := cfg.Providers[0].Name(); got != "endpoint" {
+		t.Errorf("provider name = %q, want %q — the signed-manifest reader", got, "endpoint")
 	}
 	if cfg.Window != updater.WindowNone {
 		t.Error("Window must be WindowNone — the SPA hosts the update flow")

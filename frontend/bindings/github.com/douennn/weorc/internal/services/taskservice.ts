@@ -24,7 +24,7 @@ import * as $models from "./models.js";
  * sweep-or-cancel prompt; open-children conflicts arrive as a refusal.
  */
 export function CompleteTask(id: string, req: models$0.CompleteRequest): $CancellablePromise<$models.TaskMutationResult> {
-    return $Call.ByID(2938243161, id, req).then(($result: any) => {
+    return $Call.ByID(940252965, id, req).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -33,7 +33,7 @@ export function CompleteTask(id: string, req: models$0.CompleteRequest): $Cancel
  * CreateLogEntry appends an interval to the task's log.
  */
 export function CreateLogEntry(taskID: string, start: string, end: string): $CancellablePromise<$models.LogEntryResult> {
-    return $Call.ByID(2489624609, taskID, start, end).then(($result: any) => {
+    return $Call.ByID(709573373, taskID, start, end).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -42,7 +42,7 @@ export function CreateLogEntry(taskID: string, start: string, end: string): $Can
  * CreateNote appends an entry to the task's journal.
  */
 export function CreateNote(taskID: string, body: string): $CancellablePromise<$models.NoteResult> {
-    return $Call.ByID(1887188343, taskID, body).then(($result: any) => {
+    return $Call.ByID(167656579, taskID, body).then(($result: any) => {
         return $$createType2($result);
     });
 }
@@ -52,7 +52,7 @@ export function CreateNote(taskID: string, body: string): $CancellablePromise<$m
  * recomputed ancestors) in the computed read shape.
  */
 export function CreateTask(req: models$0.CreateTaskRequest): $CancellablePromise<$models.TaskMutationResult> {
-    return $Call.ByID(3859237998, req).then(($result: any) => {
+    return $Call.ByID(241463106, req).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -61,7 +61,7 @@ export function CreateTask(req: models$0.CreateTaskRequest): $CancellablePromise
  * DeleteLogEntry removes an entry outright.
  */
 export function DeleteLogEntry(taskID: string, entryID: string): $CancellablePromise<$models.DeleteResult> {
-    return $Call.ByID(3727332518, taskID, entryID).then(($result: any) => {
+    return $Call.ByID(1053505338, taskID, entryID).then(($result: any) => {
         return $$createType3($result);
     });
 }
@@ -70,7 +70,7 @@ export function DeleteLogEntry(taskID: string, entryID: string): $CancellablePro
  * DeleteNote removes an entry outright.
  */
 export function DeleteNote(taskID: string, noteID: string): $CancellablePromise<$models.DeleteResult> {
-    return $Call.ByID(633556616, taskID, noteID).then(($result: any) => {
+    return $Call.ByID(2029982252, taskID, noteID).then(($result: any) => {
         return $$createType3($result);
     });
 }
@@ -80,7 +80,7 @@ export function DeleteNote(taskID: string, noteID: string): $CancellablePromise<
  * live subtree); the result carries the envelope with every created row.
  */
 export function DuplicateTask(id: string, req: models$0.DuplicateTaskRequest): $CancellablePromise<$models.TaskMutationResult> {
-    return $Call.ByID(3242299413, id, req).then(($result: any) => {
+    return $Call.ByID(1939130705, id, req).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -91,7 +91,7 @@ export function DuplicateTask(id: string, req: models$0.DuplicateTaskRequest): $
  * instants on the half-open [from, to); either may be omitted (unbounded).
  */
 export function ListLogEntriesInRange($from: string, to: string): $CancellablePromise<models$0.WorkLogEntry[]> {
-    return $Call.ByID(3815245571, $from, to).then(($result: any) => {
+    return $Call.ByID(3878141111, $from, to).then(($result: any) => {
         return $$createType5($result);
     });
 }
@@ -100,7 +100,7 @@ export function ListLogEntriesInRange($from: string, to: string): $CancellablePr
  * ListNotes serves a task's journal entries, newest-first.
  */
 export function ListNotes(taskID: string): $CancellablePromise<models$0.WorkNote[]> {
-    return $Call.ByID(1899048620, taskID).then(($result: any) => {
+    return $Call.ByID(3073896472, taskID).then(($result: any) => {
         return $$createType7($result);
     });
 }
@@ -110,7 +110,7 @@ export function ListNotes(taskID: string): $CancellablePromise<models$0.WorkNote
  * switches are instant client-side; there are no per-view fetches.
  */
 export function ListTasks(): $CancellablePromise<models$0.TaskRecord[]> {
-    return $Call.ByID(2485553927).then(($result: any) => {
+    return $Call.ByID(4286207163).then(($result: any) => {
         return $$createType9($result);
     });
 }
@@ -120,7 +120,7 @@ export function ListTasks(): $CancellablePromise<models$0.TaskRecord[]> {
  * response with both neighborhoods' recomputed ancestors.
  */
 export function MoveTask(id: string, req: models$0.MoveRequest): $CancellablePromise<$models.TaskMutationResult> {
-    return $Call.ByID(102115435, id, req).then(($result: any) => {
+    return $Call.ByID(1680260887, id, req).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -131,7 +131,7 @@ export function MoveTask(id: string, req: models$0.MoveRequest): $CancellablePro
  * undated/unprioritised tail in tree-position order.
  */
 export function NextUp(): $CancellablePromise<models$0.TaskRecord[]> {
-    return $Call.ByID(3993834963).then(($result: any) => {
+    return $Call.ByID(2962037895).then(($result: any) => {
         return $$createType9($result);
     });
 }
@@ -141,7 +141,7 @@ export function NextUp(): $CancellablePromise<models$0.TaskRecord[]> {
  * response (task + recomputed ancestors), cacheable without a refetch.
  */
 export function PatchTask(id: string, req: models$0.UpdateTaskRequest): $CancellablePromise<$models.TaskMutationResult> {
-    return $Call.ByID(3700091586, id, req).then(($result: any) => {
+    return $Call.ByID(4206544142, id, req).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -150,7 +150,7 @@ export function PatchTask(id: string, req: models$0.UpdateTaskRequest): $Cancell
  * UpdateLogEntry rewrites an entry's interval.
  */
 export function UpdateLogEntry(taskID: string, entryID: string, start: string, end: string): $CancellablePromise<$models.LogEntryResult> {
-    return $Call.ByID(3314696872, taskID, entryID, start, end).then(($result: any) => {
+    return $Call.ByID(3767973564, taskID, entryID, start, end).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -159,7 +159,7 @@ export function UpdateLogEntry(taskID: string, entryID: string, start: string, e
  * UpdateNote rewrites an entry's body.
  */
 export function UpdateNote(taskID: string, noteID: string, body: string): $CancellablePromise<$models.NoteResult> {
-    return $Call.ByID(3844081674, taskID, noteID, body).then(($result: any) => {
+    return $Call.ByID(2660257150, taskID, noteID, body).then(($result: any) => {
         return $$createType2($result);
     });
 }

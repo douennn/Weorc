@@ -70,7 +70,7 @@ const bindings = vi.hoisted(() => {
   };
 });
 
-vi.mock("../../bindings/github.com/douenn/weorc/internal/services", () => ({
+vi.mock("../../bindings/github.com/douennn/weorc/internal/services", () => ({
   TaskService: bindings.task,
   CatalogService: bindings.catalog,
   GoalService: bindings.goal,

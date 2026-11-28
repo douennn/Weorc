@@ -25,7 +25,7 @@ import * as $models from "./models.js";
  * arrive as refusals.
  */
 export function ArchiveStatus(id: string, reassignTo: string): $CancellablePromise<$models.ArchiveResult> {
-    return $Call.ByID(2051362821, id, reassignTo).then(($result: any) => {
+    return $Call.ByID(839125417, id, reassignTo).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -34,7 +34,7 @@ export function ArchiveStatus(id: string, reassignTo: string): $CancellablePromi
  * CreateStatus appends a status at the end of the rank order.
  */
 export function CreateStatus(req: models$0.CreateStatusRequest): $CancellablePromise<$models.StatusResult> {
-    return $Call.ByID(3375684557, req).then(($result: any) => {
+    return $Call.ByID(281349761, req).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -44,7 +44,7 @@ export function CreateStatus(req: models$0.CreateStatusRequest): $CancellablePro
  * behind the deep-edit size picker.
  */
 export function ListSizes(): $CancellablePromise<models$0.Size[]> {
-    return $Call.ByID(3797153427).then(($result: any) => {
+    return $Call.ByID(3408491879).then(($result: any) => {
         return $$createType3($result);
     });
 }
@@ -53,7 +53,7 @@ export function ListSizes(): $CancellablePromise<models$0.Size[]> {
  * ListStatuses serves both halves of the status catalog in one read.
  */
 export function ListStatuses(): $CancellablePromise<$models.StatusLists> {
-    return $Call.ByID(228055017).then(($result: any) => {
+    return $Call.ByID(2582068909).then(($result: any) => {
         return $$createType4($result);
     });
 }
@@ -63,7 +63,7 @@ export function ListStatuses(): $CancellablePromise<$models.StatusLists> {
  * produces; the result carries the new ordered catalog.
  */
 export function ReorderStatuses(order: string[]): $CancellablePromise<$models.ReorderResult> {
-    return $Call.ByID(1263269656, order).then(($result: any) => {
+    return $Call.ByID(975728836, order).then(($result: any) => {
         return $$createType5($result);
     });
 }
@@ -73,7 +73,7 @@ export function ReorderStatuses(order: string[]): $CancellablePromise<$models.Re
  * tasks stay where they moved.
  */
 export function RestoreStatus(id: string): $CancellablePromise<$models.StatusResult> {
-    return $Call.ByID(1744727021, id).then(($result: any) => {
+    return $Call.ByID(3262478433, id).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -83,7 +83,7 @@ export function RestoreStatus(id: string): $CancellablePromise<$models.StatusRes
  * blocking); a type flip carries the completed_at maintenance with it.
  */
 export function UpdateStatus(id: string, req: models$0.UpdateStatusRequest): $CancellablePromise<$models.StatusResult> {
-    return $Call.ByID(305040180, id, req).then(($result: any) => {
+    return $Call.ByID(670510400, id, req).then(($result: any) => {
         return $$createType1($result);
     });
 }
