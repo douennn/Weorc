@@ -70,6 +70,26 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
-      - name: task gates
-        run: task gates
+      # The gates recipe from the root Taskfile, run as separate steps in
+      # the same order: each gate gets its own pass/fail and timing in the
+      # Actions UI instead of one opaque task-gates step. Keep this list in
+      # step with the Taskfile's gates recipe.
+      - name: go vet
+        run: task vet
+      - name: go tests
+        run: task test:go
+      - name: web tests (vitest)
+        run: task test:web
+      - name: coverage floors
+        run: task coverage
+      - name: bench
+        run: task bench
+      - name: golangci-lint
+        run: task lint:go
+      - name: eslint
+        run: task lint:web
+      - name: build
+        run: task build
+      - name: e2e (Playwright)
+        run: task e2e
 

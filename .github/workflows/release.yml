@@ -26,7 +26,13 @@ concurrency:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: the current latest (26.04, "resolute") split
+    # GTK4's loadable modules out of libgtk-4-1 into libgtk-4-common, so
+    # $libdir/gtk-4.0 no longer exists by default — the wails-embedded gtk
+    # plugin copies it unconditionally (release run 46194535825). 24.04 is
+    # also the AppImage's glibc floor: linuxdeploy never bundles glibc, so
+    # building on a newer image only shrinks the distros the AppImage runs on.
+    runs-on: ubuntu-24.04
     permissions:
       # Create the draft release and upload its assets.
       contents: write
