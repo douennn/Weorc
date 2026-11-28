@@ -1,0 +1,187 @@
+/* The tree table's one stylesheet. The
+   prototype inlined these as a <style> block with global proto-* classes;
+   a module keeps them scoped to the table while TreeTable and
+   ColumnFilters share them (same module, same classes). */
+
+.sortBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sortClear {
+  background: var(--mantine-color-gray-2);
+  border: none;
+  cursor: pointer;
+  border-radius: 999;
+  width: 16px;
+  height: 16px;
+  line-height: 1;
+  font-size: 11px;
+  color: var(--mantine-color-gray-7);
+  padding: 0;
+}
+
+.headerBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  padding: 2px;
+  display: inline-flex;
+  border-radius: 4px;
+}
+
+.headerBtn:hover {
+  color: var(--mantine-primary-color-6);
+  background: var(--mantine-color-gray-0);
+}
+
+/* The default size middleware pins the dropdown to the funnel button's
+   width — the options overflow the background. Content-width instead. */
+.filterDropdown {
+  width: max-content !important;
+}
+
+/* The column resize grip: a slim strip on the field column's right edge
+   with a ALWAYS-VISIBLE dim indicator line (invisible-on-hover grips were
+   rejected); hover/active lights it in the primary color and thickens it. The header
+   cell is position: sticky (Mantine's sticky header), which anchors the
+   absolute child — never override it with position: relative or the
+   header stops sticking. */
+.resizeHandle {
+  position: absolute;
+  top: 20%;
+  right: 0;
+  width: 6px;
+  height: 60%;
+  cursor: col-resize;
+  z-index: 1;
+  touch-action: none;
+}
+
+.resizeHandle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 1px;
+  width: 1px;
+  border-radius: 1px;
+  background: var(--mantine-color-default-border);
+  transition: background 0.1s, width 0.1s;
+}
+
+.resizeHandle:hover::before,
+.resizeHandle:active::before {
+  background: var(--mantine-primary-color-5);
+  width: 2px;
+  right: 0;
+}
+
+/* The trailing controls rail (⋮ menu + root button). The table overflows
+   horizontally on a narrow viewport, and at the far right of the TABLE
+   these controls scrolled off-screen — so the last column is STICKY to the
+   right edge of the scroll viewport: data columns pass underneath it. On a
+   wide viewport nothing overflows and sticky alone would leave the rail at
+   the table's own right edge, mid-view — the table spans the scrollport
+   instead (TreeTable measures it), so `right: 0` is the VIEW's right edge
+   in both states. Opaque body background: cells would show through it, so
+   data passing underneath slides out under the opaque lane. NO left
+   border — a full-height rule on that edge read as a resize handle down
+   the right side of the tree, and the rail is the view's edge, not a
+   column boundary. The body-ROW hover tint is mirrored (a sticky cell
+   paints over the tr's own background; scoped to tbody — hovering the
+   header must NOT darken the corner). No z-index: a sticky cell paints
+   above non-positioned cells on its own, and the header cell keeps
+   Mantine's sticky-header stacking for the top axis — this adds the right
+   axis. Of the row's states, only opacity reaches the cell — a done row
+   dims as a whole because opacity groups the tr's entire rendering; the
+   fill paints do NOT reach it (the sticky cell is positioned and paints
+   over them), which is why the drop state mirrors the fill on the cell
+   below. */
+.trailingCell {
+  position: sticky;
+  right: 0;
+  background: var(--mantine-color-body);
+}
+
+tbody tr:hover > .trailingCell {
+  /* The row's OWN highlight tokens, not a guessed one: Mantine paints the
+     hovered tr with --tr-hover-bg (= --table-highlight-on-hover-color or
+     --table-hover-color: gray-1 light / dark-5 dark) — --mantine-color-
+     default-hover is a DIFFERENT shade, which made the rail's hover tint
+     drift from the row's. Both vars inherit into the cell,
+     so this stays exact in both color schemes and under theme overrides. */
+  background: var(--tr-hover-bg, var(--table-hover-color));
+}
+
+/* The drop state paints in the row's own pass: the tint rides the tr's
+   inline background (TaskRow) and the accent bar is an inset shadow on
+   the leading cell — both snap to the pixel grid WITH the row, so the
+   bar can never ride a pixel off it (an overlay box snaps independently
+   per engine and lands a pixel apart on desktop). The sticky rail cell
+   is positioned and paints over the tr's fill, so it mirrors the tint;
+   it needs no right-edge band — the tint ends at the row's end, and the
+   scrollport's scrollbar lane keeps the thumb clear of that edge. */
+tbody tr[data-drop-over] > td:first-child {
+  box-shadow: inset 4px 0 0 0 var(--mantine-primary-color-6);
+}
+
+tbody tr[data-drop-over] > td:last-child {
+  background-color: var(--mantine-primary-color-1);
+}
+
+/* The tree scrollport's scrollbars. WebKitGTK (the desktop shell) draws
+   OVERLAY scrollbars: zero layout width (offsetWidth == clientWidth,
+   measured) with the thumb floating over the content at the scrollport's
+   right edge — precisely where the drop state's tint ends, so on
+   desktop the row's end sits ON the scrollbar; the browser
+   reserves a classic lane and the band lands clear of it. scrollbar-width
+   and scrollbar-gutter are ignored by this WebKit; styling the scrollbar
+   pseudo forces a space-taking track (measured: clientWidth drops by the
+   declared width). Scoped to the tree scrollport — the surface whose drop
+   tint reaches the edge. */
+[data-tree-scroll]::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+[data-tree-scroll]::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-tree-scroll]::-webkit-scrollbar-thumb {
+  background: var(--mantine-color-gray-4);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+
+[data-tree-scroll]::-webkit-scrollbar-thumb:hover {
+  background: var(--mantine-color-gray-5);
+  background-clip: padding-box;
+}
+
+/* The landing cue: the row the insertion band just created flashes blue
+   and fades — 0.7s ease-out: the cue's other half (the band's pill darkens
+   while it plays). The animation wins over the row's inline background
+   while it plays; a done/ready row's tint returns with it. */
+@keyframes insert-flash {
+  from {
+    background-color: rgba(37, 99, 235, 0.3);
+  }
+  to {
+    background-color: rgba(37, 99, 235, 0);
+  }
+}
+
+.insertFlash {
+  animation: insert-flash 0.7s ease-out;
+}

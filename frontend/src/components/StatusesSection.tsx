@@ -1,0 +1,500 @@
+import { useState } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  MeasuringStrategy,
+  PointerSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  Badge,
+  Button,
+  Collapse,
+  Group,
+  Select,
+  Switch,
+  Text,
+  TextInput,
+  UnstyledButton,
+  VisuallyHidden,
+} from "@mantine/core";
+import { useForm } from "@mantine/form";
+import {
+  IconArchive,
+  IconChevronDown,
+  IconChevronRight,
+  IconGripVertical,
+  IconPlus,
+  IconRestore,
+} from "@tabler/icons-react";
+import { ConfirmModal } from "@/components/ConfirmModal";
+import { DragOverlayCard } from "@/components/DragOverlayCard";
+import { StatusDot } from "@/components/StatusDot";
+import { showErrorToast, showFailure, showSuccessToast } from "@/lib/notify";
+import { createDefaultStatus, statusActions, typeLabel } from "@/lib/statuses";
+import { useArchivedStatuses, useStatuses, useTasks } from "@/lib/store";
+import { statusColor } from "@/lib/views";
+import type { Status, StatusType } from "@/lib/types";
+import classes from "./StatusesSection.module.css";
+
+// The statuses section: every status a row on one list. Click a row to
+// edit it inline; "Add status" opens a draft row at the end; the grip
+// reorders (drag it, or focus it and press ↑/↓); the archive dialog moves
+// the status's tasks before the row drops into the collapsed Archived
+// group, where Restore returns it. Failures surface in one of two places:
+// a field's refusal lands on that field in the form; every other failure
+// toasts.
+
+const TYPE_OPTIONS: { value: StatusType; label: string }[] = [
+  { value: "open", label: "Open — not finished" },
+  { value: "done", label: "Completed — finished" },
+  { value: "cancelled", label: "Cancelled — not being worked" },
+];
+
+const CAPTION =
+  "Every status is a column on the Kanban board — rules read type and blocking, never names.";
+
+interface StatusFormProps {
+  /** Absent = the create draft. */
+  status?: Status;
+  onCancel: () => void;
+  onArchive?: (status: Status) => void;
+}
+
+function StatusFormRow({ status, onCancel, onArchive }: StatusFormProps) {
+  const form = useForm({
+    initialValues: {
+      name: status?.name ?? "",
+      type: (status?.type ?? "open") as StatusType,
+      blocking: status?.blocking ?? false,
+    },
+    validateInputOnBlur: true,
+    validate: {
+      name: (value) => (value.trim() ? null : "Name is required"),
+    },
+  });
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async (values: typeof form.values) => {
+    // One save at a time: Enter re-fires while the spinner is up.
+    if (submitting) return;
+    const name = values.name.trim();
+    setSubmitting(true);
+    try {
+      if (status) {
+        await statusActions.update(status.id, { name, type: values.type, blocking: values.blocking });
+        showSuccessToast(`Saved "${name}"`);
+      } else {
+        await statusActions.create({ name, type: values.type, blocking: values.blocking });
+        showSuccessToast(`Added "${name}"`);
+      }
+      onCancel();
+    } catch (err) {
+      // The one router: a refusal this form owns lands on its field (the
+      // duplicate name, the blocking×done rule); anything else toasts.
+      showFailure(err, form);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={form.onSubmit(submit)} className={classes.form} data-testid="status-form">
+      <Group align="flex-start" grow gap="xs">
+        <TextInput
+          label="Name"
+          size="sm"
+          data-testid="status-name"
+          autoFocus={!status}
+          key={form.key("name")}
+          {...form.getInputProps("name")}
+        />
+        <Select
+          label="Type"
+          size="sm"
+          data-testid="status-type"
+          allowDeselect={false}
+          data={TYPE_OPTIONS}
+          key={form.key("type")}
+          {...form.getInputProps("type")}
+          renderOption={({ option }) => (
+            <span data-testid={`status-type-option-${option.value}`}>{option.label}</span>
+          )}
+          onChange={(value) => {
+            form.setFieldValue("type", (value ?? "open") as StatusType);
+            // Leaving Open never offers the server-refused combo (blocking
+            // lives on open only): the switch clears and stays locked
+            // off-Open.
+            if (value !== "open" && form.values.blocking) form.setFieldValue("blocking", false);
+          }}
+        />
+      </Group>
+      <Switch
+        label="Holds subtree"
+        description="Descendants show the Blocked chip and stay out of Next-up."
+        size="sm"
+        disabled={form.values.type !== "open"}
+        data-testid="status-blocking"
+        checked={form.values.blocking}
+        onChange={(event) => form.setFieldValue("blocking", event.currentTarget.checked)}
+      />
+      <Group justify="space-between">
+        {status && onArchive ? (
+          <Button
+            variant="outline"
+            color="red"
+            size="xs"
+            leftSection={<IconArchive size={14} />}
+            onClick={() => onArchive(status)}
+            data-testid="status-archive"
+          >
+            Archive
+          </Button>
+        ) : (
+          <span />
+        )}
+        <Group gap="xs">
+          <Button variant="subtle" size="xs" onClick={onCancel} data-testid="status-cancel">
+            Cancel
+          </Button>
+          <Button type="submit" size="xs" loading={submitting} data-testid="status-save">
+            Save
+          </Button>
+        </Group>
+      </Group>
+    </form>
+  );
+}
+
+interface ArchiveDialogProps {
+  status: Status;
+  live: Status[];
+  taskCount: number;
+  onClose: () => void;
+  /** Close the dialog and the edit row it opened from. */
+  onArchived: () => void;
+}
+
+function ArchiveDialog({ status, live, taskCount, onClose, onArchived }: ArchiveDialogProps) {
+  // Mirror the server's create-default rule over the valid targets (every
+  // live status but the one leaving), so the preselect is exactly what an
+  // empty choice resolves to.
+  const targets = live.filter((s) => s.id !== status.id);
+  const [target, setTarget] = useState<string | null>(createDefaultStatus(targets)?.id ?? null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await statusActions.archive(status.id, target ?? "");
+      onArchived();
+    } catch (err) {
+      showErrorToast(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ConfirmModal
+      opened
+      onClose={onClose}
+      title={`Archive "${status.name}"?`}
+      message={
+        taskCount > 0 ? (
+          <>
+            <Text size="sm">
+              {taskCount} {taskCount === 1 ? "task" : "tasks"} will move to
+            </Text>
+            <Select
+              aria-label="Move tasks to"
+              data-testid="archive-target"
+              data={targets.map((s) => ({ value: s.id, label: s.name }))}
+              value={target}
+              onChange={setTarget}
+              allowDeselect={false}
+            />
+            <Text size="xs" c="dimmed">
+              Restore later from Archived — tasks stay where they move.
+            </Text>
+          </>
+        ) : (
+          <Text size="sm">No tasks sit on this status. Restore later from Archived.</Text>
+        )
+      }
+      confirmLabel="Archive"
+      confirmColor="red"
+      confirming={busy}
+      contentTestId="archive-dialog"
+      cancelTestId="archive-cancel"
+      confirmTestId="archive-confirm"
+      onConfirm={() => void submit()}
+    />
+  );
+}
+
+interface LiveStatusRowProps {
+  status: Status;
+  onEdit: () => void;
+  /** The grip's keyboard reorder (↑/↓) — hand-rolled, house pattern: custom
+   * keys, pointer sensors only (no KeyboardSensor anywhere in the app). */
+  onMoveBy: (id: string, delta: number) => void;
+}
+
+// LiveStatusRow: one reorderable row — the dnd-kit pair (droppable row,
+// draggable grip with an 8px activation, handle-only like the tree and
+// board). The hooks live here because dnd-kit registers through them; the
+// parent owns the DndContext and the reorder policy.
+function LiveStatusRow({ status, onEdit, onMoveBy }: LiveStatusRowProps) {
+  const { setNodeRef, isOver } = useDroppable({ id: status.id });
+  // Deliberately keeps dnd-kit's defaults (role="button", tabIndex: 0):
+  // this grip answers ArrowUp/ArrowDown, so its tab stop is NOT inert — it
+  // is the one handle a keyboard user can operate, unlike the tree and board
+  // grips (which take a presentation role and leave the tab order).
+  const { setNodeRef: setGripRef, listeners, attributes, isDragging } = useDraggable({ id: status.id });
+  return (
+    <div
+      ref={setNodeRef}
+      className={classes.row}
+      data-testid={`status-row-${status.id}`}
+      data-dragover={isOver ? "" : undefined}
+      style={{ opacity: isDragging ? 0.4 : undefined }}
+    >
+      <button
+        ref={setGripRef}
+        {...listeners}
+        {...attributes}
+        type="button"
+        className={classes.grip}
+        aria-label={`Reorder ${status.name}`}
+        data-testid={`status-grip-${status.id}`}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp") {
+            e.preventDefault();
+            onMoveBy(status.id, -1);
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            onMoveBy(status.id, 1);
+          }
+        }}
+      >
+        <IconGripVertical size={16} />
+      </button>
+      <UnstyledButton className={classes.rowMain} onClick={onEdit} data-testid={`status-edit-${status.id}`}>
+        <StatusDot color={statusColor(status)} />
+        <Text size="sm" fw={500} className={classes.name}>
+          {status.name}
+        </Text>
+        <Text size="xs" c="dimmed">
+          {typeLabel(status.type)}
+        </Text>
+        {status.blocking && (
+          <Badge color="orange" variant="light" size="xs">
+            Holds subtree
+          </Badge>
+        )}
+      </UnstyledButton>
+    </div>
+  );
+}
+
+export function StatusesSection() {
+  const statuses = useStatuses();
+  const archived = useArchivedStatuses();
+  const tasks = useTasks();
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<Status | null>(null);
+  // The overlay's content: the status under the pointer. The drop target
+  // comes from dnd-kit's own collision detection, not state here.
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
+
+  const closeForm = () => {
+    setCreating(false);
+    setEditingId(null);
+  };
+
+  const persistOrder = async (next: Status[], moved: string, position: number) => {
+    try {
+      await statusActions.reorder(next.map((s) => s.id));
+      setAnnouncement(`Moved ${moved} to position ${position} of ${next.length}`);
+    } catch (err) {
+      // The store keeps the old order — the list snaps back with the toast.
+      showErrorToast(err);
+    }
+  };
+
+  const moveBy = (id: string, delta: number) => {
+    const from = statuses.findIndex((s) => s.id === id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= statuses.length) return;
+    const next = [...statuses];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    void persistOrder(next, moved.name, to + 1);
+  };
+
+  const dropOn = (activeId: string, targetId: string) => {
+    const from = statuses.findIndex((s) => s.id === activeId);
+    const to = statuses.findIndex((s) => s.id === targetId);
+    if (from < 0 || to < 0 || from === to) return;
+    const next = [...statuses];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    void persistOrder(next, moved.name, to + 1);
+  };
+
+  const restore = async (status: Status) => {
+    try {
+      await statusActions.restore(status.id);
+    } catch (err) {
+      // A name taken while archived refuses with the server's copy.
+      showErrorToast(err);
+    }
+  };
+
+  return (
+    <section data-testid="statuses-section">
+      <Group justify="space-between" mb={4}>
+        <Text fw={600} size="sm">
+          Statuses
+        </Text>
+        <Button
+          size="xs"
+          leftSection={<IconPlus size={14} />}
+          onClick={() => {
+            setEditingId(null);
+            setCreating(true);
+          }}
+          data-testid="add-status"
+        >
+          Add status
+        </Button>
+      </Group>
+      <Text size="xs" c="dimmed" mb="sm">
+        {CAPTION}
+      </Text>
+
+      <DndContext
+        sensors={sensors}
+        collisionDetection={pointerWithin}
+        // Always re-measure at drag time — the house rule from the tree
+        // (its height must be fresh at drop time).
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        onDragStart={(event) => setDragId(String(event.active.id))}
+        onDragEnd={(event) => {
+          setDragId(null);
+          if (event.over) dropOn(String(event.active.id), String(event.over.id));
+        }}
+        onDragCancel={() => setDragId(null)}
+      >
+      <div className={classes.list}>
+        {statuses.map((status) =>
+          editingId === status.id ? (
+            <div className={classes.row} key={status.id}>
+              <StatusFormRow status={status} onCancel={closeForm} onArchive={setArchiveTarget} />
+            </div>
+          ) : (
+            <LiveStatusRow
+              key={status.id}
+              status={status}
+              onEdit={() => {
+                setCreating(false);
+                setEditingId(status.id);
+              }}
+              onMoveBy={moveBy}
+            />
+          ),
+        )}
+        {creating && (
+          <div className={classes.row} data-testid="status-draft">
+            <StatusFormRow onCancel={closeForm} onArchive={setArchiveTarget} />
+          </div>
+        )}
+      </div>
+      <DragOverlay dropAnimation={null}>
+        {(() => {
+          const dragged = dragId ? statuses.find((s) => s.id === dragId) : null;
+          if (!dragged) return null;
+          return (
+            <DragOverlayCard p="xs">
+              <Group gap={6} wrap="nowrap">
+                <StatusDot color={statusColor(dragged)} />
+                <Text size="sm" fw={500}>
+                  {dragged.name}
+                </Text>
+              </Group>
+            </DragOverlayCard>
+          );
+        })()}
+      </DragOverlay>
+      </DndContext>
+
+      <VisuallyHidden aria-live="polite" data-testid="reorder-announcer">
+        {announcement}
+      </VisuallyHidden>
+
+      {archived.length > 0 && (
+        <div className={classes.archivedGroup}>
+          <UnstyledButton
+            className={classes.archivedToggle}
+            onClick={() => setShowArchived((v) => !v)}
+            aria-expanded={showArchived}
+            data-testid="archived-toggle"
+          >
+            {showArchived ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+            <Text size="xs" fw={500}>
+              Archived ({archived.length})
+            </Text>
+          </UnstyledButton>
+          <Collapse expanded={showArchived}>
+            <div className={classes.list}>
+              {archived.map((status) => (
+                <div className={classes.row} key={status.id} data-testid={`archived-row-${status.id}`}>
+                  <StatusDot color={statusColor(status)} />
+                  <Text size="sm" className={classes.name}>
+                    {status.name}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {typeLabel(status.type)}
+                  </Text>
+                  <Button
+                    size="xs"
+                    variant="subtle"
+                    ml="auto"
+                    leftSection={<IconRestore size={14} />}
+                    onClick={() => void restore(status)}
+                    data-testid={`restore-status-${status.id}`}
+                  >
+                    Restore
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </Collapse>
+        </div>
+      )}
+
+      {archiveTarget && (
+        <ArchiveDialog
+          status={archiveTarget}
+          live={statuses}
+          taskCount={tasks.filter((t) => t.status_id === archiveTarget.id).length}
+          onClose={() => setArchiveTarget(null)}
+          onArchived={() => {
+            setArchiveTarget(null);
+            setEditingId(null);
+          }}
+        />
+      )}
+    </section>
+  );
+}

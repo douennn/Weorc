@@ -1,0 +1,61 @@
+/* The goals list's own layout — the aggregate hero, then the wide-card
+   grid, with the page's spacing and the card's internal rhythm. */
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+}
+
+/* The stats band above the grid: quieter than a card so it reads as the
+   page's summary, not a fifth goal. */
+.hero {
+  background: var(--mantine-color-gray-0);
+}
+
+/* Wide cards: ring left, stat block right — two-plus across instead of
+   four squeezed tiles (the card width the redesign was accepted on). */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+/* The whole card is the way to the goal's review page: one stretched link
+   over the card, with the ⋮ control raised above it to keep its own click. */
+.card {
+  position: relative;
+}
+
+.cardLink {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--mantine-radius-md);
+}
+
+.cardControl {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+}
+
+.cardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  margin-bottom: var(--mantine-spacing-xs);
+}
+
+/* The stat block beside the ring: grows, and truncates its notes line
+   rather than pushing the card wider. */
+.cardBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.modalForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}

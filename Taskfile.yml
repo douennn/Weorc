@@ -1,0 +1,299 @@
+version: "3"
+
+# Vars consumed by the wails template tasks (build/Taskfile.yml,
+# build/<os>/Taskfile.yml): outputs land in bin/<APP_NAME> and the Linux
+# .desktop entry derives from APP_NAME, so the binary name and
+# build/config.yml's info.* are set together (desktop.md item 2).
+# PACKAGE_MANAGER/VITE_PORT/GOOS mirror the template's root vars.
+vars:
+  APP_NAME: "weorc"
+  BIN_DIR: "bin"
+  PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+  GOOS: '{{.GOOS | default OS}}'
+
+# The committed .env flips go-task's env-precedence experiment for both
+# runners (system task + wails3's embedded fork) — without it an ambient
+# GOOS/CGO_ENABLED export overrides the template's task env and cross-wires
+# a build. See the comment in .env.
+includes:
+  common: ./build/Taskfile.yml
+  windows: ./build/windows/Taskfile.yml
+  linux: ./build/linux/Taskfile.yml
+
+tasks:
+  vet:
+    desc: go vet the app (package main compiles the SPA embed — build:web first)
+    deps: [build:web]
+    cmds:
+      # Both ./... gates here (vet, test:go) walk frontend/node_modules: npm
+      # deps can ship Go source (flatted does — one stdlib-only file). A red
+      # gate naming a node_modules path is a dependency problem, not this
+      # repo's; golangci-lint excludes the same path (.golangci.yaml).
+      - go vet ./...
+
+  test:go:
+    desc: Go tests (real SQLite, no mocks)
+    deps: [build:web]
+    cmds:
+      - go test ./...
+      # The server tag compiles run_server.go/run_server_test.go — the
+      # default ./... run above excludes them (package main only; the tag
+      # touches nothing else).
+      - go test -tags server .
+
+  test:web:
+    desc: Vitest web tests
+    dir: frontend
+    # Fresh bindings: the stub vi.mocks the generated module by path and
+    # tests import its types — a stale copy would test yesterday's
+    # contract. The same single execution build:web waits on.
+    deps: [install:web, common:generate:bindings]
+    cmds:
+      - npm run test
+
+  test:
+    desc: Go + web tests
+    deps: [test:go, test:web]
+
+  bench:
+    desc: ListTasks benchmark — the read-amplification trigger (architecture §11)
+    cmds:
+      # Runs and prints numbers; no pass/fail threshold yet. The baseline a
+      # future fix compares against lives on the map ticket that landed it.
+      - go test -run '^$' -bench BenchmarkListTasks -benchmem ./internal/repository/
+
+  lint:go:
+    desc: golangci-lint the Go app (config at repo root - .golangci.yaml)
+    deps: [build:web]
+    preconditions:
+      - sh: 'test -x "$(go env GOPATH)/bin/golangci-lint" >/dev/null 2>&1'
+        msg: "golangci-lint not installed — run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"
+    cmds:
+      # Tool install pin - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+      - '"$(go env GOPATH)/bin/golangci-lint" run ./...'
+
+  lint:web:
+    desc: ESLint the web app
+    dir: frontend
+    deps: [install:web]
+    cmds:
+      - npm run lint
+
+  lint:
+    desc: Lint everything (Go + web)
+    deps: [lint:go, lint:web]
+
+  coverage:
+    desc: Go test coverage with per-package floors (fails below)
+    deps: [build:web]
+    # Floors sit ~2 points under the baseline after the test-gap-closure
+    # map's tests landed (2026-11-25: repo 72.2, db 72.0, services 42.5,
+    # root 25.0) so they catch tests being lost, not headroom. Coverage
+    # is deterministic, unlike the bench numbers — it can gate without
+    # false reds. models/utilities/flatted are excluded:
+    # types-and-sentinels or template noise, no logic to cover. The
+    # per-package numbers are method-blind — TestEveryServiceMethodIsTested
+    # covers that hole for the services.
+    cmds:
+      - |
+        out=$(mktemp)
+        trap 'rm -f "$out"' EXIT
+        if ! go test -cover ./... > "$out" 2>&1; then cat "$out"; exit 1; fi
+        cat "$out"
+        awk '
+          { pkg = ($1 == "ok") ? $2 : $1 }
+          /coverage: [0-9.]+%/ {
+            match($0, /coverage: [0-9.]+%/)
+            pct = substr($0, RSTART, RLENGTH)
+            gsub(/[^0-9.]/, "", pct)
+            if (pkg in floor) { seen[pkg] = 1
+              if (pct + 0 < floor[pkg]) {
+                printf "coverage floor: %s is %s%%, floor is %d%%\n", pkg, pct, floor[pkg] > "/dev/stderr"
+                fail = 1
+              }
+            }
+          }
+          END {
+            for (p in floor) if (!(p in seen)) {
+              printf "coverage floor: no coverage reported for %s\n", p > "/dev/stderr"
+              fail = 1
+            }
+            exit fail
+          }
+          BEGIN {
+            floor["github.com/douenn/weorc"] = 23
+            floor["github.com/douenn/weorc/internal/database"] = 70
+            floor["github.com/douenn/weorc/internal/repository"] = 70
+            floor["github.com/douenn/weorc/internal/services"] = 40
+          }
+        ' "$out"
+
+  # Checksummed npm install: the template's install task never reports
+  # up-to-date (bare-directory `generates: node_modules` can't satisfy the
+  # status check), so reaching it directly would npm-install on every run.
+  # This wrapper gates it on the lockfile instead, and `run: once`
+  # collapses the parallel paths (test:go -> build:web and test:web) so
+  # two npm installs can't race the same node_modules.
+  install:web:
+    desc: Install frontend npm dependencies (checksummed)
+    run: once
+    sources:
+      - frontend/package.json
+      - frontend/package-lock.json
+    generates:
+      - frontend/node_modules/.package-lock.json
+    cmds:
+      - task: common:install:frontend:deps
+
+  build:web:
+    desc: Build the SPA into frontend/dist (the embed source)
+    # Checksummed: one SPA build per source change. frontend/dist is
+    # gitignored (wails template convention), so every Go compile task
+    # declares this dep — fresh checkouts build the embed first.
+    # One evaluation per task run: vet, test, lint and e2e all reach it.
+    # Bindings regenerate first: tsc (tsconfig.app.json includes
+    # bindings/) is the gate that catches Go↔TS shape drift, so it must
+    # see freshly generated types, not the committed copies. Deps
+    # complete before cmds, so the -clean regeneration cannot race the
+    # bundler read (the #4637 failure mode).
+    run: once
+    deps: [install:web, common:generate:bindings]
+    sources:
+      - frontend/index.html
+      - frontend/package.json
+      - frontend/package-lock.json
+      - frontend/tsconfig.json
+      - frontend/tsconfig.app.json
+      - frontend/tsconfig.node.json
+      - frontend/vite.config.ts
+      - frontend/public/**/*
+      - frontend/src/**/*
+      # A Go-side regen must re-trigger tsc even when no frontend file
+      # changed — otherwise a stale embed passes the gate.
+      - frontend/bindings/**/*
+      - frontend/node_modules/.package-lock.json
+    generates:
+      - frontend/dist/**/*
+    cmds:
+      - cd frontend && npm run build
+
+  # --- wails lifecycle: the root dispatch tasks the wails3 CLI routes into
+  # (wails3 build → {{.GOOS}}:build → build/<os> pipeline; wails3 package and
+  # wails3 run likewise). The local dev loop is `wails3 dev` — its steps live
+  # in build/ (config.yml dev_mode + build/Taskfile.yml), not here: a
+  # Vite-origin page cannot call bindings, so the old server-tag loop is gone.
+
+  build:
+    desc: Production build through the wails pipeline (tidy -> frontend+bindings -> icons -> .desktop -> go build -tags production)
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  run:
+    desc: Run the production binary built by `task build`
+    preconditions:
+      - sh: 'test -x "{{.BIN_DIR}}/{{.APP_NAME}}"'
+        msg: "{{.BIN_DIR}}/{{.APP_NAME}} not built — run task build first"
+    cmds:
+      - task: "{{.GOOS}}:run"
+
+  e2e:
+    desc: "Playwright against a locally-run server (webServer: go run, fresh temp DB)"
+    deps: [build:web]
+    preconditions:
+      - sh: test -d e2e/node_modules
+        msg: "e2e dependencies missing — run: cd e2e && npm ci"
+    cmds:
+      - cd e2e && npx playwright test
+
+  dev:
+    desc: "Local dev loop: wails3 dev (Vite HMR + the desktop window) on the dev DB"
+    preconditions:
+      - sh: command -v wails3 >/dev/null 2>&1
+        msg: "wails3 not found — install the pinned version: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0"
+    cmds:
+      - |
+        # A stale shell (old tmux pane) misses the session's display env and
+        # the window cannot open without a Wayland socket name — recover it
+        # from the runtime dir before handing over to wails.
+        if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -d "${XDG_RUNTIME_DIR:-}" ]; then
+          for sock in "$XDG_RUNTIME_DIR"/wayland-*; do
+            if [ -S "$sock" ]; then
+              export WAYLAND_DISPLAY="${sock##*/}"
+              echo "recovered WAYLAND_DISPLAY=$WAYLAND_DISPLAY"
+              break
+            fi
+          done
+        fi
+        exec wails3 dev
+
+  dev:remote:
+    desc: "Remote dev loop: wails3 dev -tags server — wails' watcher rebuilds/restarts the headless binary, Vite HMR proxies in"
+    preconditions:
+      - sh: command -v wails3 >/dev/null 2>&1
+        msg: "wails3 not found — install the pinned version: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0"
+    cmds:
+      - |
+        # The same wails dev loop as `task dev`, flipped to the server tag:
+        # -tags reaches the blocking build as EXTRA_TAGS (bin/weorc becomes
+        # the headless server), wails' watcher rebuilds+restarts it on Go
+        # edits, and wails points the app at Vite (FRONTEND_DEVSERVER_URL)
+        # so a browser on this server's origin — same-origin bindings —
+        # gets HMR. WAILS_SERVER_HOST widens the bind; no auth, so this is
+        # for trusted networks.
+        export WAILS_SERVER_HOST="${WAILS_SERVER_HOST:-0.0.0.0}"
+        exec wails3 dev -tags server
+
+  dev:seed:
+    desc: Rebuild dev/demo seed data (wipes existing app data first, schema stays)
+    deps: [build:web]
+    env:
+      DB_PATH: '{{.TASKFILE_DIR}}/.data/weorc-dev.db'
+    cmds:
+      - go run . seed
+
+  dev:seed-reset:
+    desc: Wipe all app data without touching the schema (seeded defaults stay)
+    deps: [build:web]
+    env:
+      DB_PATH: '{{.TASKFILE_DIR}}/.data/weorc-dev.db'
+    cmds:
+      - go run . seed-reset
+
+  gates:
+    desc: The full pre-merge gate (vet, tests, coverage, bench, lint, build, e2e)
+    cmds:
+      - task: vet
+      - task: test
+      - task: coverage
+      - task: bench
+      - task: lint
+      - task: build
+      - task: e2e
+
+  release:
+    desc: Build the release artifacts and the signed update manifest (CONTRIBUTING.md, "Releases")
+    vars:
+      VERSION:
+        sh: |
+          sed -n 's/^  version: "\(.*\)".*/\1/p' build/config.yml
+      ARCH: '{{.ARCH | default ARCH}}'
+      KEY: '{{.KEY | default (printf "%s/.config/wails/weorc-updater.key" .HOME)}}'
+    cmds:
+      # Linux: the desktop binary the AppImage wraps, then the image —
+      # renamed so the updater's asset matcher sees GOOS + GOARCH.
+      - task: build
+      - task: linux:create:appimage
+      - mv 'bin/{{.APP_NAME}}-x86_64.AppImage' 'bin/{{.APP_NAME}}-linux-x86_64.AppImage'
+      # Windows: the updater swaps a bare exe (zip of it); the NSIS
+      # installer is first-install only and needs makensis on the builder.
+      - task: windows:build
+      - cd bin && zip -9 '{{.APP_NAME}}-windows-{{.ARCH}}.zip' '{{.APP_NAME}}.exe'
+      # The signed manifest every release uploads beside its artifacts.
+      - wails3 updater manifest -version '{{.VERSION}}' -key '{{.KEY}}' -output bin/manifest.json 'bin/{{.APP_NAME}}-linux-x86_64.AppImage' 'bin/{{.APP_NAME}}-windows-{{.ARCH}}.zip'
+      - |
+        echo "Artifacts ready for v{{.VERSION}} (bin/):"
+        echo "  {{.APP_NAME}}-linux-x86_64.AppImage   (Linux — ships)"
+        echo "  {{.APP_NAME}}-windows-{{.ARCH}}.zip  (Windows updater payload)"
+        echo "  manifest.json                        (signed)"
+        echo 'Publish once the remote exists: git tag v{{.VERSION}} && gh release create v{{.VERSION}} <files> manifest.json --title "v{{.VERSION}}"' 

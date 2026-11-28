@@ -1,0 +1,83 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+# Windows resource object — the wails package task generates it at the repo
+# root and removes it after a successful build; this catches interrupted ones.
+*.syso
+
+# Test binary, built with `go test -c`
+*.test
+
+# Code coverage profiles and other test artifacts
+*.out
+coverage.*
+!coverage.go
+*.coverprofile
+profile.cov
+
+# Dependency directories (remove the comment below to include it)
+# vendor/
+
+# Go workspace file
+go.work
+go.work.sum
+
+# Task-runner config (go-task reads .env at startup — env-precedence
+# experiment flags; see the comment in .env). Deliberately tracked.
+
+# Editor/IDE
+.vscode/
+
+
+### react ###
+.DS_*
+*.log
+logs
+**/*.backup.*
+**/*.back.*
+
+node_modules
+bower_components
+
+# Build outputs
+bin/
+.task/
+.wails/
+frontend/dist/
+frontend/coverage/
+frontend/test-results/
+e2e/test-results/
+e2e/playwright-report/
+# Wails pipeline products regenerated beside tracked assets:
+# generate:dotdesktop rewrites the .desktop on every build (build/linux/desktop
+# is the hand-authored reference entry — unconsumed, item 6's seed — and this
+# pattern misses its extension-less name);
+# generate:icons rewrites icon.ico from appicon.png (darwin's icns is already
+# ignored below); the AppImage task stages its binary and icon copy next to its
+# committed build.sh.
+/build/linux/*.desktop
+/build/windows/icon.ico
+/build/linux/appimage/*
+!/build/linux/appimage/build.sh
+
+# Wails mobile scaffolding — desktop only, never committed. Prune android/ios
+# after any `wails3 generate build-assets` re-run: their untagged Go files
+# break `go build ./...`.
+/build/android/
+/build/ios/
+# Wails cross-compile Docker scaffolding — Docker was removed in item 1
+/build/docker/
+# macOS assets — out of scope (Linux + Windows only). The dir must exist
+# because the icons task writes darwin/icons.icns into it; .gitkeep keeps
+# the empty dir in clones.
+/build/darwin/*
+!/build/darwin/.gitkeep
+
+# Dev database
+.data/
+*.db
+*.db-wal
+*.db-shm

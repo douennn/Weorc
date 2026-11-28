@@ -1,0 +1,510 @@
+package repository
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/douennn/weorc/internal/models"
+	"github.com/douennn/weorc/internal/utilities"
+)
+
+// nextUpAtLadderDay runs the ladder on its fixed day: NextUp derives today
+// from r.now() — the same UTC seam writes stamp with — so the read pins that
+// seam to the fixtures' day for the duration of the call and restores it
+// immediately (setup and later writes keep the real clock).
+func nextUpAtLadderDay(t *testing.T, ctx context.Context, r *Repository) ([]models.TaskRecord, error) {
+	t.Helper()
+	orig := r.now
+	r.now = func() string { return time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC).Format(utilities.TimeFormat) }
+	defer func() { r.now = orig }()
+	return r.NextUp(ctx)
+}
+
+// onHoldStatusID is a seeded BLOCKING status (tasks carry it as their own
+// status; descendants read the derived Blocked/Blockers labels).
+const onHoldStatusID = "01JT4000000000000000000000"
+
+// The computed-facts seam: statuses carry `type` (open|done|cancelled)
+// plus the blocking flag — names become cosmetic — and every record carries
+// the facts — status_type, is_display_done, held, blocked, blockers,
+// completed_at — with the rules computing server-side.
+
+func TestStatusRenameKeepsRules(t *testing.T) {
+	ctx := context.Background()
+	tasks := setupTestTasks(t)
+
+	// Rename every seeded own-able status — names are cosmetic under types.
+	for _, rename := range [][2]string{
+		{idStatusTodo, "Backlog"},
+		{idStatusDoing, "Started"},
+		{idStatusDone, "Finished"},
+	} {
+		if _, err := tasks.db.Exec("UPDATE statuses SET name = ? WHERE id = ?", rename[1], rename[0]); err != nil {
+			t.Fatalf("rename status: %v", err)
+		}
+	}
+
+	t.Run("default create lands on the todo role, not the name", func(t *testing.T) {
+		created, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "No status given"})
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		if created.Task.StatusID != idStatusTodo {
+			t.Fatalf("default status = %q, want the todo-role row (%q)", created.Task.StatusID, idStatusTodo)
+		}
+	})
+
+	t.Run("the ladder follows the type, not the renamed name", func(t *testing.T) {
+		// Everything open: the seed Doing row (open-typed) appears — and the
+		// cosmetic rename ("Doing" → "Started") changes nothing, because
+		// inclusion reads type, never the name.
+		if _, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Started work", StatusID: idStatusDoing}); err != nil {
+			t.Fatalf("create doing task: %v", err)
+		}
+		ready, err := nextUpAtLadderDay(t, ctx, tasks)
+		if err != nil {
+			t.Fatalf("next-up: %v", err)
+		}
+		found := false
+		for _, rec := range ready {
+			if rec.StatusID == idStatusDoing {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("doing-TYPE task missing from the ladder after rename — inclusion must read type, not name")
+		}
+	})
+
+	t.Run("an active parent shows its own status — the doing-name roll-up is gone", func(t *testing.T) {
+		root, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Active root"})
+		if err != nil {
+			t.Fatalf("create root: %v", err)
+		}
+		if _, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Open child", ParentID: root.Task.ID}); err != nil {
+			t.Fatalf("create child: %v", err)
+		}
+		got, err := tasks.ListTasks(ctx)
+		if err != nil {
+			t.Fatalf("list: %v", err)
+		}
+		for _, rec := range got {
+			if rec.ID == root.Task.ID {
+				// The decided rule: hold → own, all-resolved → done status,
+				// else own — there is no doing name left to resolve.
+				if rec.StatusDisplay != "Backlog" {
+					t.Fatalf("parent display = %q, want its own status (Backlog)", rec.StatusDisplay)
+				}
+				if rec.StatusDisplay == "Started" {
+					t.Fatal("the renamed doing row must never appear on an active parent")
+				}
+			}
+		}
+	})
+}
+
+// recordByID reads one record out of the live list — the shared lookup
+// every fact-reading test builds its projection on.
+func recordByID(t *testing.T, ctx context.Context, tasks *Repository, id string) models.TaskRecord {
+	t.Helper()
+	got, err := tasks.ListTasks(ctx)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	for _, rec := range got {
+		if rec.ID == id {
+			return rec
+		}
+	}
+	t.Fatalf("record %s missing", id)
+	return models.TaskRecord{}
+}
+
+// displayFact returns the display status and is_display_done fact for one
+// task — shared by the display-done tests.
+func displayFact(t *testing.T, ctx context.Context, tasks *Repository, id string) (string, bool) {
+	t.Helper()
+	rec := recordByID(t, ctx, tasks, id)
+	return rec.StatusDisplay, rec.IsDisplayDone
+}
+
+func TestDisplayDoneFact(t *testing.T) {
+	ctx := context.Background()
+	tasks := setupTestTasks(t)
+
+	root, err := tasks.CreateTask(ctx, testTaskInput("Reno", "", ""))
+	if err != nil {
+		t.Fatalf("create root: %v", err)
+	}
+	child, err := tasks.CreateTask(ctx, testTaskInput("Paint", root.Task.ID, ""))
+	if err != nil {
+		t.Fatalf("create child: %v", err)
+	}
+	if _, err := tasks.CompleteTask(ctx, child.Task.ID, models.CompleteRequest{}); err != nil {
+		t.Fatalf("complete child: %v", err)
+	}
+
+	t.Run("a completed leaf is display-done", func(t *testing.T) {
+		display, done := displayFact(t, ctx, tasks, child.Task.ID)
+		if !done || display != "Done" {
+			t.Fatalf("leaf = %q/%v, want display-done", display, done)
+		}
+	})
+
+}
+
+func TestDisplayDoneComputeUp(t *testing.T) {
+	ctx := context.Background()
+	tasks := setupTestTasks(t)
+
+	root, err := tasks.CreateTask(ctx, testTaskInput("Reno", "", ""))
+	if err != nil {
+		t.Fatalf("create root: %v", err)
+	}
+	child, err := tasks.CreateTask(ctx, testTaskInput("Paint", root.Task.ID, ""))
+	if err != nil {
+		t.Fatalf("create child: %v", err)
+	}
+
+	t.Run("an all-done subtree marks the parent display-done via compute-up", func(t *testing.T) {
+		if _, err := tasks.CompleteTask(ctx, child.Task.ID, models.CompleteRequest{}); err != nil {
+			t.Fatalf("complete child: %v", err)
+		}
+		display, done := displayFact(t, ctx, tasks, root.Task.ID)
+		if !done || display != "Done" {
+			t.Fatalf("parent = %q/%v, want compute-up Done", display, done)
+		}
+	})
+
+	t.Run("an own-done parent with open work shows its own status and stays display-active — the fact follows display", func(t *testing.T) {
+		// Reopen the child, then PATCH the parent's own status to Done —
+		// the divergence the old ELSE st.is_done fallback produced.
+		if _, err := tasks.UpdateTask(ctx, child.Task.ID, models.UpdateTaskRequest{StatusID: strPtr(idStatusTodo)}); err != nil {
+			t.Fatalf("reopen child: %v", err)
+		}
+		if _, err := tasks.UpdateTask(ctx, root.Task.ID, models.UpdateTaskRequest{StatusID: strPtr(idStatusDone)}); err != nil {
+			t.Fatalf("patch parent to done: %v", err)
+		}
+		display, done := displayFact(t, ctx, tasks, root.Task.ID)
+		// Decided rule: all-resolved shows the done status's name; an active
+		// subtree falls to the parent's OWN status — and the fact stays false
+		// (the subtree decides display-done, never the parent's own row).
+		if display != "Done" || done {
+			t.Fatalf("parent = %q/%v, want own status name Done / not display-done (fact follows the subtree, not own status)", display, done)
+		}
+	})
+}
+
+func TestCompletedAtFact(t *testing.T) {
+	ctx := context.Background()
+	tasks := setupTestTasks(t)
+
+	root, err := tasks.CreateTask(ctx, testTaskInput("Reno", "", ""))
+	if err != nil {
+		t.Fatalf("create root: %v", err)
+	}
+	child, err := tasks.CreateTask(ctx, testTaskInput("Paint", root.Task.ID, ""))
+	if err != nil {
+		t.Fatalf("create child: %v", err)
+	}
+
+	completedAtOf := func(id string) string {
+		t.Helper()
+		completedAt := recordByID(t, ctx, tasks, id).CompletedAt
+		if completedAt == nil {
+			return ""
+		}
+		return *completedAt
+	}
+
+	t.Run("complete stamps the task", func(t *testing.T) {
+		if _, err := tasks.CompleteTask(ctx, child.Task.ID, models.CompleteRequest{}); err != nil {
+			t.Fatalf("complete: %v", err)
+		}
+		if completedAtOf(child.Task.ID) == "" {
+			t.Fatal("complete must stamp completed_at")
+		}
+	})
+
+	t.Run("sweep stamps the swept records too", func(t *testing.T) {
+		grand, err := tasks.CreateTask(ctx, testTaskInput("Tape", child.Task.ID, ""))
+		if err != nil {
+			t.Fatalf("create grandchild: %v", err)
+		}
+		// Reopen child so the sweep has open work to complete.
+		if _, err := tasks.UpdateTask(ctx, child.Task.ID, models.UpdateTaskRequest{StatusID: strPtr(idStatusTodo)}); err != nil {
+			t.Fatalf("reopen: %v", err)
+		}
+		resp, err := tasks.CompleteTask(ctx, child.Task.ID, models.CompleteRequest{Sweep: true})
+		if err != nil {
+			t.Fatalf("sweep: %v", err)
+		}
+		for _, rec := range resp.Swept {
+			if rec.CompletedAt == nil || *rec.CompletedAt == "" {
+				t.Fatalf("swept record %s lacks completed_at", rec.ID)
+			}
+		}
+		if completedAtOf(grand.Task.ID) == "" {
+			t.Fatal("swept grandchild must carry completed_at from the list shape")
+		}
+	})
+
+	t.Run("PATCH to a non-done status clears the fact; PATCH to done stamps it", func(t *testing.T) {
+		if _, err := tasks.UpdateTask(ctx, child.Task.ID, models.UpdateTaskRequest{StatusID: strPtr(idStatusTodo)}); err != nil {
+			t.Fatalf("reopen: %v", err)
+		}
+		if completedAtOf(child.Task.ID) != "" {
+			t.Fatal("reopening must clear completed_at")
+		}
+		if _, err := tasks.UpdateTask(ctx, child.Task.ID, models.UpdateTaskRequest{StatusID: strPtr(idStatusDone)}); err != nil {
+			t.Fatalf("done via patch: %v", err)
+		}
+		if completedAtOf(child.Task.ID) == "" {
+			t.Fatal("PATCH to the done status must stamp completed_at")
+		}
+	})
+}
+
+// TestStatusFactsOnTheRecord pins the two additive facts: the own-status
+// role and own done — the ladder and any
+// reader consume them off the record instead of re-querying the statuses map.
+func TestStatusFactsOnTheRecord(t *testing.T) {
+	ctx := context.Background()
+	tasks := setupTestTasks(t)
+
+	created, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Fact carrier", StatusID: idStatusDoing})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	id := created.Task.ID
+
+	factOf := func(t *testing.T) models.TaskRecord {
+		t.Helper()
+		return recordByID(t, ctx, tasks, id)
+	}
+
+	t.Run("the own-status type rides the record", func(t *testing.T) {
+		if got := factOf(t).StatusType; got != "open" {
+			t.Fatalf("status_type = %q, want open (types, never names)", got)
+		}
+	})
+
+	t.Run("own done is a fact beside display done", func(t *testing.T) {
+		if factOf(t).IsOwnDone {
+			t.Fatal("a doing task must not carry is_own_done")
+		}
+		if _, err := tasks.UpdateTask(ctx, id, models.UpdateTaskRequest{StatusID: strPtr(idStatusDone)}); err != nil {
+			t.Fatalf("patch to done: %v", err)
+		}
+		rec := factOf(t)
+		if !rec.IsOwnDone {
+			t.Fatal("a done task must carry is_own_done")
+		}
+		if rec.StatusType != "done" {
+			t.Fatalf("status_type = %q, want done", rec.StatusType)
+		}
+	})
+
+	t.Run("own-done under active work: own fact true, display fact false", func(t *testing.T) {
+		// The divergence the fact pair exists for: the parent's own status is
+		// done while compute-up keeps the display active.
+		if _, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Active child", ParentID: id}); err != nil {
+			t.Fatalf("create child: %v", err)
+		}
+		rec := factOf(t)
+		if !rec.IsOwnDone {
+			t.Fatal("own status is done — is_own_done must be true")
+		}
+		if rec.IsDisplayDone {
+			t.Fatal("compute-up keeps an own-done parent with open work display-active")
+		}
+	})
+}
+
+// The On-hold labels (type-table rewrite): Blocked = a blocking-type
+// ancestor, Blockers = a held descendant — derived on read at any depth,
+// display-only; the labels never touch status or completion.
+func TestBlockedBlockersFacts(t *testing.T) {
+	ctx := context.Background()
+	tasks := setupTestTasks(t)
+
+	root, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "House"})
+	if err != nil {
+		t.Fatalf("create root: %v", err)
+	}
+	mid, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Renovation", ParentID: root.Task.ID})
+	if err != nil {
+		t.Fatalf("create mid: %v", err)
+	}
+	leaf, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Paint walls", ParentID: mid.Task.ID})
+	if err != nil {
+		t.Fatalf("create leaf: %v", err)
+	}
+	sibling, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Buy milk"})
+	if err != nil {
+		t.Fatalf("create sibling: %v", err)
+	}
+
+	factOf := func(t *testing.T, id string) models.TaskRecord {
+		t.Helper()
+		return recordByID(t, ctx, tasks, id)
+	}
+	setStatus := func(t *testing.T, id, statusID string) {
+		t.Helper()
+		if _, err := tasks.UpdateTask(ctx, id, models.UpdateTaskRequest{StatusID: strPtr(statusID)}); err != nil {
+			t.Fatalf("set status: %v", err)
+		}
+	}
+
+	t.Run("a held leaf tags every ancestor Blockers — nothing else changes", func(t *testing.T) {
+		setStatus(t, leaf.Task.ID, onHoldStatusID)
+
+		// The own-hold fact rides the record (the ladder reads it); the type
+		// is open — On hold is open + blocking, not a lifecycle value.
+		if got := factOf(t, leaf.Task.ID); !got.Held || got.StatusType != "open" {
+			t.Fatalf("held task facts: held=%v type=%q, want held=true type=open", got.Held, got.StatusType)
+		}
+		for _, id := range []string{mid.Task.ID, root.Task.ID} {
+			if !factOf(t, id).Blockers {
+				t.Fatalf("ancestor %s must carry Blockers under a held descendant", id)
+			}
+		}
+		// The held task is not itself Blocked (no blocking ancestor), carries
+		// no Blockers (no held descendant), and the unrelated root is clean.
+		if factOf(t, leaf.Task.ID).Blocked || factOf(t, leaf.Task.ID).Blockers {
+			t.Fatal("the held leaf must carry neither Blocked nor Blockers")
+		}
+		if factOf(t, sibling.Task.ID).Blocked || factOf(t, sibling.Task.ID).Blockers {
+			t.Fatal("an unrelated task must carry neither label")
+		}
+	})
+
+	t.Run("a held ancestor marks descendants Blocked at any depth", func(t *testing.T) {
+		setStatus(t, leaf.Task.ID, idStatusTodo) // release the leaf
+		setStatus(t, mid.Task.ID, onHoldStatusID)
+
+		if !factOf(t, leaf.Task.ID).Blocked {
+			t.Fatal("a grandchild must read Blocked under a held parent (any depth)")
+		}
+		if factOf(t, mid.Task.ID).Blocked {
+			t.Fatal("the held task itself is held, not Blocked")
+		}
+		if !factOf(t, root.Task.ID).Blockers || factOf(t, root.Task.ID).Blocked {
+			t.Fatal("root carries Blockers (held descendant) but is not Blocked")
+		}
+	})
+
+	t.Run("blocked work stays out of the ladder; open work is unaffected", func(t *testing.T) {
+		ready, err := nextUpAtLadderDay(t, ctx, tasks)
+		if err != nil {
+			t.Fatalf("next-up: %v", err)
+		}
+		inLadder := map[string]bool{}
+		for _, rec := range ready {
+			inLadder[rec.ID] = true
+		}
+		if inLadder[leaf.Task.ID] {
+			t.Fatal("blocked descendant must stay out of the ladder")
+		}
+		if !inLadder[sibling.Task.ID] {
+			t.Fatal("open sibling must stay in the ladder")
+		}
+	})
+
+	t.Run("clearing the hold releases every label", func(t *testing.T) {
+		setStatus(t, mid.Task.ID, idStatusTodo)
+		if factOf(t, leaf.Task.ID).Blocked {
+			t.Fatal("Blocked must clear with the ancestor's hold")
+		}
+		if factOf(t, root.Task.ID).Blockers {
+			t.Fatal("Blockers must clear when no held descendant remains")
+		}
+	})
+}
+
+// Progress-by-count and the descendant date span (2026-10-13 progress/date
+// rollup pass): computed on read over descendants — root excluded, leaves
+// emit NULL — and display-only (the ladder and filters read a task's own
+// dates and status, never these).
+func TestProgressAndSpanFacts(t *testing.T) {
+	ctx := context.Background()
+	tasks := setupTestTasks(t)
+
+	record := func(t *testing.T, id string) models.TaskRecord {
+		t.Helper()
+		return recordByID(t, ctx, tasks, id)
+	}
+
+	root, err := tasks.CreateTask(ctx, models.CreateTaskRequest{
+		Title: "Reno", StartDate: "2026-10-01", DueDate: "2026-10-20",
+	})
+	if err != nil {
+		t.Fatalf("create root: %v", err)
+	}
+	rootID := root.Task.ID
+	a, err := tasks.CreateTask(ctx, models.CreateTaskRequest{
+		Title: "Paint", ParentID: rootID, StartDate: "2026-10-05", DueDate: "2026-10-12",
+	})
+	if err != nil {
+		t.Fatalf("create a: %v", err)
+	}
+	if _, err := tasks.CreateTask(ctx, models.CreateTaskRequest{
+		Title: "Tile", ParentID: rootID, StartDate: "2026-10-08", DueDate: "2026-10-18",
+	}); err != nil {
+		t.Fatalf("create b: %v", err)
+	}
+
+	t.Run("a leaf carries no progress or span", func(t *testing.T) {
+		rec := record(t, a.Task.ID)
+		if rec.DoneCount != nil || rec.TotalCount != nil || rec.SpanStart != nil || rec.SpanEnd != nil {
+			t.Fatalf("leaf facts = %v/%v/%v/%v, want all nil", rec.DoneCount, rec.TotalCount, rec.SpanStart, rec.SpanEnd)
+		}
+	})
+
+	t.Run("progress counts done descendants, 0 of N before any completion", func(t *testing.T) {
+		rec := record(t, rootID)
+		if rec.TotalCount == nil || *rec.TotalCount != 2 {
+			t.Fatalf("total_count = %v, want 2", rec.TotalCount)
+		}
+		if rec.DoneCount == nil || *rec.DoneCount != 0 {
+			t.Fatalf("done_count = %v, want 0", rec.DoneCount)
+		}
+	})
+
+	t.Run("the span is min-start/max-due over descendants, root's own dates excluded", func(t *testing.T) {
+		rec := record(t, rootID)
+		if rec.SpanStart == nil || *rec.SpanStart != "2026-10-05" {
+			t.Fatalf("span_start = %v, want 2026-10-05 (earliest child, not the root's 10-01)", rec.SpanStart)
+		}
+		if rec.SpanEnd == nil || *rec.SpanEnd != "2026-10-18" {
+			t.Fatalf("span_end = %v, want 2026-10-18 (latest child, not the root's 10-20)", rec.SpanEnd)
+		}
+	})
+
+	t.Run("completing one child moves progress to 1 of 2", func(t *testing.T) {
+		if _, err := tasks.CompleteTask(ctx, a.Task.ID, models.CompleteRequest{}); err != nil {
+			t.Fatalf("complete: %v", err)
+		}
+		rec := record(t, rootID)
+		if rec.DoneCount == nil || *rec.DoneCount != 1 {
+			t.Fatalf("done_count = %v, want 1", rec.DoneCount)
+		}
+		if rec.TotalCount == nil || *rec.TotalCount != 2 {
+			t.Fatalf("total_count = %v, want 2", rec.TotalCount)
+		}
+	})
+
+	t.Run("undated descendants leave the span side empty without nil-ing progress", func(t *testing.T) {
+		if _, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Undated", ParentID: rootID}); err != nil {
+			t.Fatalf("create c: %v", err)
+		}
+		rec := record(t, rootID)
+		if rec.TotalCount == nil || *rec.TotalCount != 3 {
+			t.Fatalf("total_count = %v, want 3 after the undated child", rec.TotalCount)
+		}
+		if rec.SpanEnd == nil || *rec.SpanEnd != "2026-10-18" {
+			t.Fatalf("span_end = %v, want 2026-10-18 (MIN/MAX skips NULL dates)", rec.SpanEnd)
+		}
+	})
+}

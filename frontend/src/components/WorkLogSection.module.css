@@ -1,0 +1,68 @@
+/* Work-log day grid — FullCalendar v7 monarch theme, retuned to the
+   Mantine palette. The theme is variable-driven (--fc-monarch-*); we
+   remap those inside our scope instead of fighting hashed class names.
+   The v7 theme must ALSO be passed as a plugin (themes/monarch) — the
+   CSS import alone loads rules but never applies them. */
+
+.grid {
+  /* No border here: FullCalendar v7 (monarch theme, hashed classes) draws
+     its own 1px border on the scrollgrid, which can't be targeted by
+     class name — an outer border only ever rendered a double line. The
+     radius + clip still round the calendar's own border. */
+  border-radius: 6px;
+  overflow: hidden;
+
+  /* Palette: the primary (teal) throughout. The stock palette we import
+     ships a purple tertiary (the day badge) — remap it so the grid reads
+     as one color family, not two. The now/line stays red: it is a time
+     signal, and red already carries urgency in this app. */
+  --fc-monarch-primary: var(--mantine-color-teal-6);
+  --fc-monarch-primary-foreground: var(--mantine-color-white);
+  --fc-monarch-primary-over: var(--mantine-color-teal-7);
+  --fc-monarch-primary-down: var(--mantine-color-teal-8);
+  --fc-monarch-secondary: var(--mantine-color-teal-0);
+  --fc-monarch-secondary-foreground: var(--mantine-color-teal-9);
+  --fc-monarch-secondary-over: var(--mantine-color-teal-1);
+  --fc-monarch-secondary-down: var(--mantine-color-teal-2);
+  --fc-monarch-tertiary: var(--mantine-color-teal-6);
+  --fc-monarch-tertiary-foreground: var(--mantine-color-white);
+  --fc-monarch-tertiary-over: var(--mantine-color-teal-7);
+  --fc-monarch-tertiary-down: var(--mantine-color-teal-8);
+  --fc-monarch-event: var(--mantine-color-teal-6);
+  --fc-monarch-event-contrast: var(--mantine-color-white);
+  --fc-monarch-highlight: color-mix(in srgb, var(--mantine-color-teal-6) 22%, transparent);
+  /* Focus ring on every event, nav link and more-link — the one consumed
+     token the local scope did not set, so it arrived from the stock
+     palette. Shade 8, not 6: a focus indicator has to clear 3:1 against
+     the white page (teal-6 is 2.55:1) and still read against the
+     teal-6 event fill it rings. */
+  --fc-monarch-outline: var(--mantine-color-teal-8);
+  --fc-monarch-now: var(--mantine-color-red-6);
+  --fc-monarch-border: var(--mantine-color-default-border);
+}
+
+/* The toolbar title defaults to a display size — bring it to the modal's
+   scale. Scoped hard: the theme's hashed title class ships a larger size
+   with its own specificity, and this is one widget in one section. */
+.grid :global(.fc-toolbar-title),
+.grid [class*="fc-monarch-AVD"] {
+  font-size: 14px !important;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--mantine-color-text);
+}
+
+/* Ghost block while dragging a new selection — matches a real event. */
+.grid :global(.fc-event-mirror) {
+  border-radius: 4px;
+  opacity: 0.9;
+}
+
+/* The selected entry — a hard outline while the note/delete row is open.
+   (The theme's own selected state is a fill; the outline reads better
+   against the event fill.) */
+.grid :global(.wl-selected),
+.grid .wl-selected {
+  outline: 2px solid var(--mantine-color-teal-8);
+  outline-offset: 1px;
+}

@@ -1,0 +1,73 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose # unclosed HTTP response bodies
+    - contextcheck # context.Context misuse
+    - dupl # duplicated code
+    - errname # error type naming (ErrFoo)
+    - errorlint # unwrapped errors break errors.Is/As
+    - exhaustive # missing switch/map cases
+    - goconst # repeated strings that want a constant
+    - gocognit # cognitive complexity
+    - gosec # security issues
+    - misspell # common misspellings in comments/identifiers
+    - nakedret # naked returns in long functions
+    - nestif # deeply nested ifs
+    - noctx # HTTP requests without context
+    - prealloc # slice preallocation hints
+    - unconvert # unnecessary type conversions
+    - unparam # unused function parameters / always-same results
+
+  settings:
+    gocognit:
+      min-complexity: 20
+    errcheck:
+      check-type-assertions: true
+    staticcheck:
+      checks:
+        - all
+        - "-ST1000" # package comment not required
+        - "-ST1003" # initialisms (id, url) — repo convention keeps id/Id as-is
+        - "-ST1016" # methods on the same type should have the same receiver name
+        - "-ST1020" # comment on exported function — not enforced here
+        - "-ST1021" # comment on exported type — not enforced here
+        - "-ST1022" # comment on exported method — not enforced here
+    goconst:
+      min-occurrences: 3
+    gosec:
+      excludes:
+        - G101 # "potential hardcoded credentials" — fixture strings in tests, field names in prod
+        - G201 # fmt.Sprintf SQL builder: the locked UPDATE-shape pattern (prior maps rejected hoisting it away)
+
+  exclusions:
+    paths:
+      # Go source vendored inside npm packages (e.g. flatted's golang port) —
+      # dependency code, not ours; the module walk from the repo root reaches
+      # it now that lint runs there.
+      - frontend/node_modules/
+    # common-false-positives = gosec G103/G204/G304 false-positive rules
+    # (checked against the v2.15.0 preset source). The `comments` preset is
+    # deliberately NOT enabled: its staticcheck ST rules duplicate the
+    # checks-disable above, and its other rules target revive (not enabled).
+    presets:
+      - common-false-positives
+    rules:
+      # Test files: style/complexity/security linters on fixtures are noise.
+      # gocognit/contextcheck on tests: the repo's explicit-subtest convention
+      # puts many subtests in one func, and fixture helpers legitimately build
+      # their own contexts.
+      - linters:
+          - goconst
+          - gosec
+          - noctx
+          - gocognit
+          - contextcheck
+        path: _test\.go
+      # errcheck: a deferred Close()/Setenv has nowhere useful to send its
+      # error — cleanup paths are best-effort by design. Test w.Write bodies
+      # are fixed strings into a recorder; their errors carry no signal.
+      - linters:
+          - errcheck
+        text: "Error return value of .(db.Close|os.Setenv|rows.Close|resp.Body.Close|w.Write)"

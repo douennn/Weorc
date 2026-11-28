@@ -1,0 +1,17 @@
+{
+  "fixed": {
+    "file_version": "0.0.1",
+    "product_version": "0.0.1"
+  },
+  "info": {
+    "0409": {
+      "FileVersion": "0.0.1",
+      "ProductVersion": "0.0.1",
+      "CompanyName": "douennn",
+      "FileDescription": "A local-first personal task manager",
+      "LegalCopyright": "(c) 2026 douennn",
+      "ProductName": "Weorc",
+      "Comments": "Weorc desktop"
+    }
+  }
+}

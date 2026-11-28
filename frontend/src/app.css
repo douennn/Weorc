@@ -1,0 +1,60 @@
+/* Shell-level styles AppShell itself doesn't provide: the sidebar lives in
+   layouts/AppShell.module.css; the fill shells and shared button chrome
+   below are the patterns pages and views share. */
+
+[data-testid="app-main"] {
+  min-height: 100vh;
+}
+
+/* Fill the parent's remaining flex space. The two variants share flex and
+   min-height on purpose: a scrolling column (KanbanPage's board region)
+   takes BOTH classes, so the shared properties must agree — a variant that
+   dropped one would silently change the composed element. */
+.fill-column {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fill-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The title IS a button to the deep-edit modal — the underline (or strike)
+   promises a button, so the element is one, and this is the rest of the
+   chrome a <button> carries by default that text must not show. Decoration
+   and row layout stay at the site: the strike is per-state, flex couples
+   the title to its badges. */
+.title-btn {
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-align: start;
+  text-underline-offset: 3px;
+}
+
+/* An icon alone, dimmed, paddingless — the shape every row and toolbar
+   chrome control shares. Per-site facts (the grab cursor, flex display,
+   shrink) stay inline. */
+.icon-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--mantine-color-dimmed);
+  padding: 0;
+  line-height: 1;
+}
+
+/* The status dot's shape; the colour rides inline — a Mantine scale step
+   the caller names. */
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  flex-shrink: 0;
+}

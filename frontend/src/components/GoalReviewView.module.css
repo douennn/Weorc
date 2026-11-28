@@ -1,0 +1,62 @@
+/* The per-goal review surface: header with the way back, the completed
+   list, and the goal's review notes. */
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+/* The section toggle: the heading IS the disclosure — text + chevron,
+   no chrome. */
+.sectionToggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  padding: 0;
+  margin-bottom: var(--mantine-spacing-xs);
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.completed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* Jog-memory only: capped and scrollable — the review below it is the
+     page's point, so the list never eats the screen. */
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+/* The author rule the [hidden] attribute needs here: the class's display
+   would otherwise beat the UA rule and keep the collapsed list visible. */
+.completed[hidden] {
+  display: none;
+}
+
+.completedRow {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+.completedDate {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

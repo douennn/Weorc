@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Weorc
+Comment=A local-first personal task manager
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/weorc %u
+Terminal=false
+Type=Application
+Icon=weorc
+Categories=Utility;
+StartupWMClass=weorc
+
+ 

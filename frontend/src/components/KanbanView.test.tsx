@@ -1,0 +1,261 @@
+import { MantineProvider } from "@mantine/core";
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+import { KanbanView } from "./KanbanView";
+import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
+
+function record(overrides: Partial<TaskRecord> & { id: string; title: string }): TaskRecord {
+  return {
+    status_id: "todo",
+    status_name: "Todo",
+    status_display: "Todo",
+    status_type: "open",
+    is_own_done: false,
+    in_inbox: false,
+    position: "0000000010",
+    created_at: "2026-10-05T00:00:00.000Z",
+    updated_at: "2026-10-05T00:00:00.000Z",
+    ready_to_complete: false,
+    is_display_done: false,
+    held: false,
+    blocked: false,
+    blockers: false,
+    breadcrumbs: [],
+    ...overrides,
+  };
+}
+
+const statuses: Status[] = [
+  { id: "todo", name: "Todo", type: "open", rank: 1, blocking: false },
+  { id: "doing", name: "Doing", type: "open", rank: 2, blocking: false },
+  { id: "done", name: "Done", type: "done", rank: 3, blocking: false },
+];
+
+const sizes: Size[] = [{ id: "sz-m", name: "M", points: 2 }];
+const goals: Goal[] = [{ id: "g1", name: "garden", color: "teal" }];
+
+// Reno (parent) → Tiles → Grout (leaf), Reno → Sink (leaf, Doing).
+const records: TaskRecord[] = [
+  record({ id: "reno", title: "Reno", position: "0000000010" }),
+  record({ id: "tiles", title: "Tiles", parent_id: "reno", position: "0000000010" }),
+  record({ id: "grout", title: "Grout", parent_id: "tiles", position: "0000000010" }),
+  record({ id: "sink", title: "Sink", parent_id: "reno", position: "0000000020", status_id: "doing", status_name: "Doing", status_display: "Doing", status_type: "open" }),
+];
+
+function renderBoard(overrides: Partial<Parameters<typeof KanbanView>[0]> = {}) {
+  const onReRoot = vi.fn();
+  const onComplete = vi.fn();
+  const onAdd = vi.fn().mockResolvedValue(true);
+  const onOpenEdit = vi.fn();
+  const onMoveStatus = vi.fn();
+  const onSetPriority = vi.fn();
+  const onSetSize = vi.fn();
+  const onSetDueDate = vi.fn();
+  const onSetGoals = vi.fn();
+  render(
+    <MemoryRouter>
+      <MantineProvider env="test">
+        <KanbanView
+          records={records}
+          statuses={statuses}
+          sizes={sizes}
+          goals={goals}
+          rootId={null}
+          query=""
+          actions={{
+            onComplete,
+            onMoveStatus,
+            onReRoot,
+            onAdd,
+            onOpenEdit,
+            onSetPriority,
+            onSetSize,
+            onSetDueDate,
+            onSetGoals,
+          }}
+          {...overrides}
+        />
+      </MantineProvider>
+    </MemoryRouter>,
+  );
+  return { onReRoot, onComplete, onAdd, onOpenEdit, onMoveStatus, onSetPriority, onSetSize, onSetDueDate, onSetGoals };
+}
+
+describe("KanbanView", () => {
+  it("the card title opens the deep-edit modal", async () => {
+    const user = userEvent.setup();
+    const { onOpenEdit } = renderBoard();
+    const card = document.querySelector('[data-testid="kanban-card"][data-title="Grout"]')!;
+    const title = card.querySelector('[data-testid="kanban-card-title"]')!;
+    // A real button — the element and its semantics match the underline.
+    expect(title.tagName).toBe("BUTTON");
+    await user.click(title);
+    expect(onOpenEdit).toHaveBeenCalledWith(expect.objectContaining({ id: "grout" }));
+  });
+
+  it("the root button re-roots the board at the card's parent", async () => {
+    const user = userEvent.setup();
+    const { onReRoot } = renderBoard();
+    await user.click(screen.getByTestId("kanban-root-grout"));
+    expect(onReRoot).toHaveBeenCalledWith("tiles");
+  });
+
+  it("no root button when the parent already is the root", () => {
+    renderBoard({ rootId: "reno" });
+    // Sink's parent is Reno — the board's root: nothing to re-root at.
+    // Grout's parent is Tiles, below the root: it keeps its button.
+    expect(screen.queryByTestId("kanban-root-sink")).toBeNull();
+    expect(screen.getByTestId("kanban-root-grout")).toBeInTheDocument();
+  });
+
+  it("goal chips are edit triggers — the picker opens, nothing navigates", async () => {
+    const user = userEvent.setup();
+    renderBoard({
+      records: [record({ id: "tagged", title: "Tagged", goals: [{ id: "g1", name: "garden", color: "teal" }] })],
+    });
+    expect(screen.queryByRole("link", { name: "garden" })).toBeNull();
+    await user.click(screen.getByTestId("goal-chip-garden"));
+    expect(await screen.findByTestId("goals-picker-tagged")).toBeInTheDocument();
+  });
+
+  it("the priority badge opens the p1–p4 menu", async () => {
+    const user = userEvent.setup();
+    const { onSetPriority } = renderBoard();
+    await user.click(screen.getByTestId("kanban-priority-grout"));
+    await user.click(await screen.findByTestId("priority-option-2"));
+    expect(onSetPriority).toHaveBeenCalledWith(expect.objectContaining({ id: "grout" }), 2);
+  });
+
+  it("a done status pick routes through the sweep-aware complete", async () => {
+    const user = userEvent.setup();
+    const { onComplete, onMoveStatus } = renderBoard({
+      records: [
+        record({
+          id: "sink",
+          title: "Sink",
+          status_id: "doing",
+          status_name: "Doing",
+          // The override display differs from the column, so the card
+          // wears the status editor.
+          status_display: "Doing (override)",
+          status_type: "open",
+        }),
+      ],
+    });
+    await user.click(screen.getByTestId("kanban-status-sink"));
+    await user.click(await screen.findByTestId("status-option-done"));
+    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ id: "sink" }));
+    expect(onMoveStatus).not.toHaveBeenCalled();
+  });
+
+  it("renders one column per work status with the leaves as cards", () => {
+    renderBoard();
+    expect(screen.getByText("Todo")).toBeInTheDocument();
+    expect(screen.getByText("Doing")).toBeInTheDocument();
+    expect(screen.getByText("Done")).toBeInTheDocument();
+
+    // Flatten to leaves: Grout and Sink are cards; Reno and Tiles are not.
+    expect(screen.getAllByTestId("kanban-card")).toHaveLength(2);
+    expect(screen.getByText("Grout")).toBeInTheDocument();
+    expect(screen.getByText("Sink")).toBeInTheDocument();
+    expect(document.querySelector('[data-testid="kanban-card"][data-title="Reno"]')).toBeNull();
+    expect(document.querySelector('[data-testid="kanban-card"][data-title="Tiles"]')).toBeNull();
+  });
+
+  it("a card is not a focus stop — presentation role, out of the tab order", () => {
+    renderBoard();
+
+    // The keyboard route is the card's cell editors (a done pick of the
+    // status picker IS completion), so the card itself must claim neither
+    // button semantics nor a tab stop — otherwise every card on the board
+    // is one dead stop before the content.
+    const card = screen.getAllByTestId("kanban-card")[0]!;
+    expect(card).toHaveAttribute("role", "presentation");
+    expect(card).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("a query narrows the board to matching cards; empty lanes admit the narrowing", () => {
+    renderBoard({ query: "grout" });
+    // Grout matches; Sink (doing) and the done lane are emptied by the
+    // query — their voice is "No matches", not "No tasks yet".
+    expect(screen.getAllByTestId("kanban-card")).toHaveLength(1);
+    expect(document.querySelector('[data-testid="kanban-card"][data-title="Grout"]')).not.toBeNull();
+    expect(screen.getByTestId("kanban-empty-doing")).toHaveTextContent("No matches");
+    expect(screen.getByTestId("kanban-empty-done")).toHaveTextContent("No matches");
+  });
+
+  // Re-rooting is the root button's alone — the card carries no path
+  // chips. Completion has no click affordance on the board either:
+  // drag-to-Done IS completion (resolveKanbanDrop's pure routing is
+  // unit-covered in views.test; the sweep refusal path is adapter-covered
+  // in task-actions.test).
+
+  it("the column + creates a task in that column's status under the root", async () => {
+    const user = userEvent.setup();
+    const { onAdd } = renderBoard({ rootId: "reno" });
+    // The input lives behind the header's "+": absent until clicked.
+    expect(screen.queryByLabelText("Add to Doing")).toBeNull();
+    await user.click(screen.getByLabelText("Add a task to Doing"));
+    const input = screen.getByLabelText("Add to Doing");
+    await user.type(input, "Plumb");
+    await user.keyboard("{Enter}");
+    expect(onAdd).toHaveBeenCalledWith("Plumb", "doing");
+  });
+
+  it("blurring an EMPTY header input swaps back to the +", async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await user.click(screen.getByLabelText("Add a task to Doing"));
+
+    fireEvent.blur(screen.getByLabelText("Add to Doing"));
+
+    expect(screen.queryByLabelText("Add to Doing")).toBeNull();
+    expect(screen.getByLabelText("Add a task to Doing")).toBeInTheDocument();
+  });
+
+  it("blurring a NON-EMPTY header input keeps it open — the draft survives", async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await user.click(screen.getByLabelText("Add a task to Doing"));
+    await user.type(screen.getByLabelText("Add to Doing"), "half a title");
+
+    fireEvent.blur(screen.getByLabelText("Add to Doing"));
+
+    expect(screen.getByLabelText("Add to Doing")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Add a task to Doing")).toBeNull();
+  });
+});
+
+describe("hold labels on the board", () => {
+  const holdStatuses: Status[] = [
+    ...statuses,
+    { id: "hold", name: "On hold", type: "open", rank: 4, blocking: true },
+  ];
+
+  it("the hold status owns a column; a blocked descendant card wears the Blocked chip", () => {
+    renderBoard({
+      statuses: holdStatuses,
+      records: [
+        record({ id: "reno", title: "Reno" }),
+        record({ id: "tiles", title: "Tiles", parent_id: "reno" }),
+        record({ id: "grout", title: "Grout", parent_id: "tiles", blocked: true }),
+        record({ id: "paint", title: "Paint", parent_id: "reno", status_id: "hold", status_name: "On hold", status_display: "On hold", status_type: "open", held: true }),
+      ],
+    });
+    // Every status owns a column — On hold is one of them, and it holds
+    // its own leaf card.
+    expect(screen.getByTestId("kanban-column-hold")).toBeInTheDocument();
+    expect(document.querySelector('[data-testid="kanban-card"][data-title="Paint"]')).not.toBeNull();
+    expect(screen.getByTestId("blocked-chip-grout")).toBeInTheDocument();
+    // The held card itself is not "blocked" — it IS the hold.
+    const held = document.querySelector('[data-testid="kanban-card"][data-title="Paint"]')!;
+    expect(held.querySelector('[data-testid="blocked-chip-paint"]')).toBeNull();
+  });
+
+  it("an empty lane says so", () => {
+    renderBoard();
+    expect(screen.getByTestId("kanban-empty-done")).toHaveTextContent("No tasks yet");
+  });
+});

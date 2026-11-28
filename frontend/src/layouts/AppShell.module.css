@@ -1,0 +1,129 @@
+/* Sidebar chrome. The reference is
+   NavbarSimple's module, adapted to Mantine's token scale — the sidebar is a
+   plain <nav> inside AppShell (Mantine 8 has no Navbar component). */
+
+/* The sidebar is the one surface allowed to be teal — every other large
+   surface stays white. The selector carries an element, so it outranks
+   Mantine's navbar class regardless of stylesheet order (Mantine paints the
+   navbar with `--mantine-color-body`).
+
+   Deep teal (teal-9) rather than the bright teal-6 the walkthrough first
+   tried: a full-height block at full saturation read as the loudest object
+   on a mostly-white page. White text on teal-9 is 5.0:1 — AA — and the rail
+   frames the content instead of competing with it. */
+nav[data-testid="app-navbar"] {
+  background-color: var(--mantine-color-teal-9);
+  color: var(--mantine-color-white);
+}
+
+/* The initials avatar ships transparent with gray text — quiet on white,
+   invisible on the teal rail (gray-6 on teal-6 is 1.3:1). White chip, black
+   initials: the treatment autoContrast gives a filled teal-6 surface. */
+nav[data-testid="app-navbar"] :global(.mantine-Avatar-placeholder) {
+  background: var(--mantine-color-white);
+  color: var(--mantine-color-black);
+}
+
+/* The reference's .navbar rule (height/flex) is deliberately dropped: nothing
+   ever applies that class to Mantine's AppShell.Navbar. */
+.navbarMain {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Settings sits below the view switcher, visually separated from it:
+   it is not a world view (no ?root= riding), and future settings
+   sections join it here. */
+.settingsGroup {
+  margin-top: 12px;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  padding: 8px 10px;
+  border-radius: 4px;
+  color: inherit;
+  font-size: var(--mantine-font-size-sm);
+}
+
+/* Hover and active step UP the ramp into brighter pills, each carrying the
+   text color its own background needs — the same arithmetic autoContrast
+   applies per surface: white on the teal-9 rail (5.0:1), black on teal-7
+   (6.7:1) and teal-6 (8.2:1). The pills are the rail's only color pops. */
+.link:hover {
+  background: var(--mantine-color-teal-7);
+  color: var(--mantine-color-black);
+}
+
+.linkActive {
+  background: var(--mantine-color-teal-6);
+  color: var(--mantine-color-black);
+  font-weight: 600;
+}
+
+.linkIcon {
+  flex-shrink: 0;
+}
+
+/* Rail mode: hide every label in the collapsed navbar. Anchored on the
+   data-testid attribute, not a class — the reference's `.navbar` class is
+   never applied to Mantine's AppShell.Navbar (it injects its own class), so
+   a `.navbar[data-collapsed]` selector matches nothing.
+
+   display:none, not visibility:hidden: a visibility-hidden label still
+   occupies the flex line, so the icon plus the invisible label sat left of
+   centre — every rail icon landed a few pixels off, by an amount that varied
+   with the label's length. The labels stay mounted (nothing unmounts); the
+   accessible names come from title on the links, which is what they already
+   fall back to while hidden. */
+[data-testid="app-navbar"][data-collapsed] .linkLabel {
+  display: none;
+}
+
+/* With the label out of the line, centring the line centres the icon — the
+   rail's icons line up with the toggle, which is centred by its wrapper. */
+[data-testid="app-navbar"][data-collapsed] .link {
+  justify-content: center;
+}
+
+/* Main is the app's fixed-height scroll COLUMN:
+   100dvh with the capture bar at the top and the page filling the rest —
+   so a full-height page (the tree table) scrolls its rows INSIDE itself
+   instead of growing the window, and other pages scroll here rather than
+   at the window. The capture bar's sticky top:0 keeps working — main IS
+   the scroll area now. */
+.appMain {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: auto;
+}
+
+/* Mantine pads the scroll area (`padding="md"` on AppShell), and a sticky
+   child pins at the scroll container's CONTENT edge, not its border edge —
+   so the capture bar stopped 16px below the top and a strip of page content
+   scrolled past above it. Zeroing the top padding lets the bar own the top
+   edge; its own internal padding is the spacing, and nothing else in the
+   column is affected (the bar is the first child, so only the space ABOVE it
+   disappears). The element+attribute selector out-specifies Mantine's
+   `.mantine-AppShell-main` class without depending on stylesheet order. */
+main[data-testid="app-main"] {
+  padding-top: 0;
+}
+
+/* The capture bar: the header IS the inline composer —
+   sticky at the top of the main scroll area on every screen. A plain div,
+   not Mantine's AppShell.Header: that one takes a fixed height, which would
+   clip the chips and the will-create summary. */
+.captureBar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--mantine-color-body);
+  padding: 8px 16px 4px;
+}

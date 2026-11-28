@@ -1,0 +1,452 @@
+import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { notifications } from "@mantine/notifications";
+import { renderWithRouter } from "@/test/render";
+import { stubBindings } from "@/test/bindingsStub";
+import { datasetStubs, TASK } from "@/test/dataset";
+import { routes } from "@/routes";
+import { useUpdater } from "@/lib/updater";
+import type { Status, TaskRecord } from "@/lib/types";
+
+// The updater's event bus is mocked: these tests drive the row through the
+// store's state, while lib/updater's own suite pins the event wiring. The
+// mock's On registrations double as the bus the dev simulator dispatches
+// through — the real runtime wires window._wails to exactly these.
+const { emit, handlers } = vi.hoisted(() => ({
+  emit: vi.fn(),
+  handlers: new Map<string, (e: unknown) => void>(),
+}));
+vi.mock("@wailsio/runtime", () => ({
+  Events: {
+    On: (name: string, cb: (e: unknown) => void) => handlers.set(name, cb),
+    Emit: emit,
+  },
+  Updater: {
+    Events: {
+      UpdateAvailable: "wails:updater:update-available",
+      UpdateReady: "wails:updater:update-ready",
+      Error: "wails:updater:error",
+      User: { Install: "wails:updater:user:install", Restart: "wails:updater:user:restart" },
+    },
+  },
+}));
+
+// The settings page composes the statuses section over a stateful
+// in-test backend: reads answer the current lists, writes mutate them
+// (with the server's guards), and every flow runs through the real api
+// client and the real store refresh.
+
+
+const TODO: Status = { id: "s-todo", name: "Todo", type: "open", rank: 1, blocking: false };
+const DOING: Status = { id: "s-doing", name: "Doing", type: "open", rank: 2, blocking: false };
+const ON_HOLD: Status = { id: "s-hold", name: "On hold", type: "open", rank: 3, blocking: true };
+const DONE: Status = { id: "s-done", name: "Done", type: "done", rank: 4, blocking: false };
+
+function heldTask(id: string): TaskRecord {
+  return { ...TASK, id, status_id: ON_HOLD.id, status_name: ON_HOLD.name };
+}
+
+// The in-test statuses backend. Guards mirror the server: case-insensitive
+// duplicate names refuse with the field envelope, the last live status of
+// a rules-critical type refuses archiving with the 409 copy, restore
+// refuses a live name collision.
+function statusBackend() {
+  let live: Status[] = [TODO, DOING, ON_HOLD, DONE];
+  let archived: Status[] = [];
+  let nextRank = live.length + 1;
+  let nextId = 100;
+
+  return {
+    ListStatuses: () => ({ statuses: [...live], archived: [...archived] }),
+    CreateStatus: (req: { name: string; type: Status["type"]; blocking: boolean }) => {
+      if (req.blocking && req.type !== "open") {
+        return {
+          refusal: { code: "validation", message: "only an open status can block", field: "blocking" },
+        };
+      }
+      if (live.some((s) => s.name.toLowerCase() === req.name.toLowerCase())) {
+        return {
+          refusal: {
+            code: "validation",
+            message: `A live status named '${req.name}' already exists`,
+            field: "name",
+          },
+        };
+      }
+      const created: Status = { id: `s-new${nextId++}`, ...req, rank: nextRank++ };
+      live = [...live, created];
+      return { status: created };
+    },
+    ReorderStatuses: (order: string[]) => {
+      live = order.map((id, i) => ({ ...live.find((s) => s.id === id)!, rank: i + 1 }));
+      return { statuses: [...live] };
+    },
+    UpdateStatus: (id: string, patch: Partial<Status>) => {
+      const current = live.find((s) => s.id === id);
+      if (!current) return { refusal: { code: "not_found", message: "no such status" } };
+      const updated = { ...current, ...patch };
+      live = live.map((s) => (s.id === id ? updated : s));
+      return { status: updated };
+    },
+    ArchiveStatus: (id: string) => {
+      const target = live.find((s) => s.id === id);
+      if (!target) return { refusal: { code: "not_found", message: "no such status" } };
+      const count = live.filter((s) => s.type === target.type).length;
+      if (target.type !== "cancelled" && count <= 1) {
+        const copy: Record<string, string> = {
+          open: "The last Open status can't be archived — new tasks start there",
+          done: "The last Done status can't be archived — completions write it",
+        };
+        return { refusal: { code: "last_of_type", message: copy[target.type] } };
+      }
+      live = live.filter((s) => s.id !== id);
+      archived = [...archived, target];
+      return { archived: true };
+    },
+    RestoreStatus: (id: string) => {
+      const target = archived.find((s) => s.id === id);
+      if (!target) return { refusal: { code: "not_found", message: "no such status" } };
+      if (live.some((s) => s.name.toLowerCase() === target.name.toLowerCase())) {
+        return {
+          refusal: {
+            code: "validation",
+            message: `A live status named '${target.name}' already exists`,
+            field: "name",
+          },
+        };
+      }
+      archived = archived.filter((s) => s.id !== id);
+      live = [...live, target].sort((a, b) => a.rank - b.rank);
+      return { status: target };
+    },
+  };
+}
+
+function settingsStubs(tasks: TaskRecord[] = []) {
+  return {
+    ...datasetStubs,
+    ListTasks: [...tasks],
+    NextUp: [...tasks],
+    Version: () => "0.0.1",
+    ...statusBackend(),
+  };
+}
+
+describe("SettingsPage — updates row", () => {
+  it("shows the running version and offers the check", async () => {
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+
+    // findByText, not the element: the row renders as "Weorc" first and
+    // the version lands when the bindings read resolves.
+    expect(await screen.findByText("Weorc 0.0.1")).toBeInTheDocument();
+    expect(screen.getByTestId("update-action")).toHaveTextContent("Check for updates");
+  });
+
+  it("the check asks the host to re-run it", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("app-version");
+
+    await user.click(screen.getByTestId("update-action"));
+
+    expect(emit).toHaveBeenCalledWith("weorc:updater:recheck");
+  });
+
+  it("the row follows the updater's state — install, then restart", async () => {
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("app-version");
+
+    act(() => useUpdater.setState({ available: "0.0.2" }));
+    expect(screen.getByTestId("update-action")).toHaveTextContent("Install 0.0.2");
+
+    act(() => useUpdater.setState({ ready: true }));
+    expect(screen.getByTestId("update-action")).toHaveTextContent("Restart & apply");
+
+    act(() => useUpdater.setState({ available: null, ready: false }));
+  });
+
+  it("DEV builds carry the host-event simulator; picking a state drives the row", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    // The mocked runtime's On registrations are the bus the simulator
+    // dispatches through (the real runtime wires window._wails to them).
+    const w = window as unknown as { _wails?: unknown };
+    w._wails = {
+      dispatchWailsEvent: (e: { name: string; data: unknown }) => handlers.get(e.name)?.(e),
+    };
+    try {
+      renderWithRouter(routes, ["/settings"]);
+      await screen.findByTestId("app-version");
+
+      // Vitest builds with DEV=true, the same condition the row hides on
+      // in production — the simulator exists exactly where it was asked for.
+      await user.click(screen.getByTestId("simulate-update"));
+      await user.click(await screen.findByTestId("simulate-available"));
+
+      expect(screen.getByTestId("update-action")).toHaveTextContent("Install 9.9.9");
+    } finally {
+      w._wails = undefined;
+    }
+  });
+});
+
+describe("SettingsPage", () => {
+  it("renders the statuses rows and keeps the nav link un-rooted", async () => {
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings?root=t1"]);
+
+    expect(await screen.findByTestId("page-settings")).toBeInTheDocument();
+    expect(screen.getByTestId("statuses-section")).toBeInTheDocument();
+    for (const s of [TODO, DOING, ON_HOLD, DONE]) {
+      expect(screen.getByTestId(`status-row-${s.id}`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("status-row-s-hold")).toHaveTextContent("Holds subtree");
+    // The row's type column speaks the new vocabulary.
+    expect(screen.getByTestId("status-row-s-todo")).toHaveTextContent("Open");
+    expect(screen.getByText(/Every status is a column on the Kanban board/)).toBeInTheDocument();
+    // Settings never rides the root param; the world views still do.
+    expect(screen.getByTestId("nav-settings")).toHaveAttribute("href", "/settings");
+    expect(screen.getByTestId("nav-tree")).toHaveAttribute("href", "/tree?root=t1");
+    // Nothing archived yet — no Restore surface to show.
+    expect(screen.queryByTestId("archived-toggle")).not.toBeInTheDocument();
+  });
+
+  it("adds a status through the draft row — the write lands, the row appears", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    await user.click(screen.getByTestId("add-status"));
+    await user.type(screen.getByTestId("status-name"), "Waiting");
+    await user.click(screen.getByTestId("status-save"));
+
+    expect(await screen.findByTestId("status-row-s-new100")).toBeInTheDocument();
+    expect(screen.queryByTestId("status-draft")).not.toBeInTheDocument();
+    expect(CatalogService.CreateStatus).toHaveBeenCalledWith({
+      name: "Waiting",
+      type: "open",
+      blocking: false,
+    });
+  });
+
+  it("a duplicate name refuses inline on the name field — the draft stays open", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    await user.click(screen.getByTestId("add-status"));
+    await user.type(screen.getByTestId("status-name"), "todo");
+    await user.click(screen.getByTestId("status-save"));
+
+    expect(await screen.findByText("A live status named 'todo' already exists")).toBeInTheDocument();
+    expect(screen.getByTestId("status-draft")).toBeInTheDocument();
+  });
+
+  it("renames a status inline — the row shows the new name", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    await user.click(screen.getByTestId("status-edit-s-doing"));
+    const name = screen.getByTestId("status-name");
+    await user.clear(name);
+    await user.type(name, "Deep work");
+    await user.click(screen.getByTestId("status-save"));
+
+    expect(await screen.findByTestId("status-row-s-doing")).toHaveTextContent("Deep work");
+    expect(CatalogService.UpdateStatus).toHaveBeenCalledWith(
+      "s-doing",
+      expect.objectContaining({ name: "Deep work" }),
+    );
+  });
+
+  it("a non-Open lifecycle clears and locks the holding switch — Open takes it back", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    await user.click(screen.getByTestId("status-edit-s-todo"));
+    await user.click(screen.getByTestId("status-blocking"));
+    expect(screen.getByTestId("status-blocking")).toBeChecked();
+
+    // Completed locks and clears it…
+    await user.click(screen.getByTestId("status-type"));
+    await user.click(await screen.findByTestId("status-type-option-done"));
+    expect(screen.getByTestId("status-blocking")).toBeDisabled();
+    expect(screen.getByTestId("status-blocking")).not.toBeChecked();
+
+    // …Open takes the switch back…
+    await user.click(screen.getByTestId("status-type"));
+    await user.click(await screen.findByTestId("status-type-option-open"));
+    expect(screen.getByTestId("status-blocking")).not.toBeDisabled();
+    await user.click(screen.getByTestId("status-blocking"));
+    expect(screen.getByTestId("status-blocking")).toBeChecked();
+
+    // …and Cancelled locks and clears it too — blocking lives on open only.
+    await user.click(screen.getByTestId("status-type"));
+    await user.click(await screen.findByTestId("status-type-option-cancelled"));
+    expect(screen.getByTestId("status-blocking")).toBeDisabled();
+    expect(screen.getByTestId("status-blocking")).not.toBeChecked();
+  });
+
+  it("archives with the reassign picker — the row moves to Archived", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(settingsStubs([heldTask("t1"), heldTask("t2")]));
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    await user.click(screen.getByTestId("status-edit-s-hold"));
+    await user.click(screen.getByTestId("status-archive"));
+
+    expect(await screen.findByTestId("archive-dialog")).toBeInTheDocument();
+    expect(screen.getByText("2 tasks will move to")).toBeInTheDocument();
+    // The picker opens on the create-default: the non-blocking todo.
+    expect(screen.getByTestId("archive-target")).toHaveValue("Todo");
+
+    await user.click(screen.getByTestId("archive-confirm"));
+
+    await waitFor(() => expect(screen.queryByTestId("status-row-s-hold")).not.toBeInTheDocument());
+    expect(CatalogService.ArchiveStatus).toHaveBeenCalledWith("s-hold", "s-todo");
+    expect(screen.getByTestId("archived-toggle")).toHaveTextContent("Archived (1)");
+    expect(screen.queryByTestId("archive-dialog")).not.toBeInTheDocument();
+  });
+
+  it("the last-of-type refusal toasts; the dialog stays open", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+    const show = vi.spyOn(notifications, "show");
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    // Done is the seeded row's only done-status — completion resolves it,
+    // so the archive refuses with the server's copy: a toast carries it,
+    // and the dialog stays open (it only closes on a landed write).
+    await user.click(screen.getByTestId("status-edit-s-done"));
+    await user.click(screen.getByTestId("status-archive"));
+    await user.click(await screen.findByTestId("archive-confirm"));
+
+    await waitFor(() =>
+      expect(show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: "The last Done status can't be archived — completions write it",
+          color: "red",
+        }),
+      ),
+    );
+    expect(screen.getByTestId("archive-dialog")).toBeInTheDocument();
+    expect(screen.queryByTestId("archived-toggle")).not.toBeInTheDocument();
+  });
+
+  it("the Archived group restores a row back into the list", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    // On hold is unguarded — it archives with the default target.
+    await user.click(screen.getByTestId("status-edit-s-hold"));
+    await user.click(screen.getByTestId("status-archive"));
+    await user.click(await screen.findByTestId("archive-confirm"));
+    await waitFor(() => expect(screen.getByTestId("archived-toggle")).toBeInTheDocument());
+
+    await user.click(screen.getByTestId("archived-toggle"));
+    expect(await screen.findByTestId("archived-row-s-hold")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("restore-status-s-hold"));
+    expect(await screen.findByTestId("status-row-s-hold")).toBeInTheDocument();
+    expect(screen.queryByTestId("archived-toggle")).not.toBeInTheDocument();
+    expect(CatalogService.RestoreStatus).toHaveBeenCalledWith("s-hold");
+  });
+
+  it("the grip's arrow keys persist a reorder and announce it", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    const grip = screen.getByTestId("status-grip-s-doing");
+    // The exception to the presentation-role rule: this grip answers the
+    // arrow keys, so it keeps button semantics and its tab stop — the one
+    // handle a keyboard user can actually operate.
+    expect(grip).toHaveAttribute("role", "button");
+    expect(grip).toHaveAttribute("tabindex", "0");
+    grip.focus();
+    await user.keyboard("{ArrowUp}");
+
+    await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
+    expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith([
+      "s-doing",
+      "s-todo",
+      "s-hold",
+      "s-done",
+    ]);
+    await waitFor(() =>
+      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Doing to position 1 of 4"),
+    );
+    const rows = screen.getAllByTestId(/^status-row-/);
+    expect(rows[0]).toHaveAttribute("data-testid", "status-row-s-doing");
+  });
+
+  it("a drag onto another row persists the same order", async () => {
+    const { CatalogService } = stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    // jsdom has no layout: stub the rows' rects (insert-band's pattern) so
+    // dnd-kit's collision detection sees a real column to hit — all-zero
+    // rects would collide with nothing and the drop would be a no-op.
+    screen.getAllByTestId(/^status-row-/).forEach((row, i) => {
+      row.getBoundingClientRect = () =>
+        ({
+          x: 0,
+          y: i * 40,
+          top: i * 40,
+          bottom: i * 40 + 40,
+          left: 0,
+          right: 200,
+          width: 200,
+          height: 40,
+          toJSON: () => {},
+        }) as DOMRect;
+    });
+
+    // The house pointer path (the tree/board e2e use real drags; here the
+    // sensors run against stubbed rects): press the grip, move past the 8px
+    // activation, land on the first row, release.
+    const grip = screen.getByTestId("status-grip-s-hold");
+    fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 20, clientY: 60 });
+    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 20, clientY: 45 });
+    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 20, clientY: 10 });
+    fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, clientX: 20, clientY: 10 });
+
+    await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
+    expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith([
+      "s-hold",
+      "s-todo",
+      "s-doing",
+      "s-done",
+    ]);
+  });
+});

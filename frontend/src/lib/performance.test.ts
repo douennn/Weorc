@@ -1,0 +1,422 @@
+// Contract tests for the Performance aggregation — frozen clock, instants
+// built through local dayjs so assertions hold in any TZ.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import dayjs from "dayjs";
+import {
+  burnDownData,
+  dayRange,
+  forecast,
+  freshnessBuckets,
+  fromPickerValue,
+  futureBuckets,
+  goalCounts,
+  granularityFor,
+  lastDays,
+  performanceStats,
+  projectionSeries,
+  scopedEntries,
+  taskBuckets,
+  thisMonth,
+  thisWeek,
+  thisYear,
+  timeBuckets,
+  toPickerValue,
+  workloadSegments,
+} from "@/lib/performance";
+import type { Goal, Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
+
+// Wednesday 2026-11-11, 15:00 local — mid-week, mid-afternoon, so the
+// now-split has both past and future to chew on.
+const NOW = new Date(2026, 10, 11, 15, 0, 0);
+
+const iso = (dayOffset: number, hour: number, minute = 0): string =>
+  dayjs(NOW).startOf("day").add(dayOffset, "day").hour(hour).minute(minute).toISOString();
+
+// The window a preselected range selects, under the frozen clock.
+const win = (days: number) => dayRange(lastDays(days, NOW).start, lastDays(days, NOW).end);
+
+const G1: Goal = { id: "g1", name: "Deep work", color: "teal" };
+const G2: Goal = { id: "g2", name: "Health", color: "green" };
+
+function task(over: Partial<TaskRecord>): TaskRecord {
+  return {
+    id: over.id ?? "t",
+    title: "task",
+    status_id: "s",
+    status_name: "Todo",
+    status_display: "Todo",
+    status_type: "open",
+    is_own_done: false,
+    position: "0.0",
+    created_at: iso(0, 9),
+    updated_at: iso(0, 9),
+    ready_to_complete: false,
+    is_display_done: false,
+    held: false,
+    blocked: false,
+    blockers: false,
+    in_inbox: false,
+    breadcrumbs: [],
+    ...over,
+  };
+}
+
+let entrySeq = 0;
+function entry(start: string, end: string, taskId = "t"): WorkLogEntry {
+  entrySeq += 1;
+  return { id: `e${entrySeq}`, task_id: taskId, start_at: start, end_at: end, created_at: start, updated_at: start };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("window and granularity", () => {
+  it("is daily through 6 weeks, weekly beyond", () => {
+    expect(granularityFor(7)).toBe("day");
+    expect(granularityFor(42)).toBe("day");
+    expect(granularityFor(43)).toBe("week");
+    expect(granularityFor(90)).toBe("week");
+  });
+
+  it("preselected ranges bound the window as local calendar days ending today", () => {
+    const { start, end } = lastDays(7, NOW);
+    const { from, to } = dayRange(start, end);
+    expect(from.isSame(dayjs(NOW).startOf("day").subtract(6, "day"))).toBe(true);
+    expect(to.isSame(dayjs(NOW).startOf("day").add(1, "day"))).toBe(true);
+    expect(to.diff(from, "day")).toBe(7);
+  });
+
+  it("calendar-period ranges open at the period's first day and end today", () => {
+    // NOW is Wednesday 2026-11-11: mid-week, mid-month, mid-year — every
+    // period has a body to its left and still ends today.
+    expect(toPickerValue(thisWeek(NOW).start)).toBe("2026-11-09"); // Monday
+    expect(toPickerValue(thisMonth(NOW).start)).toBe("2026-11-01");
+    expect(toPickerValue(thisYear(NOW).start)).toBe("2026-01-01");
+    for (const range of [thisWeek(NOW), thisMonth(NOW), thisYear(NOW)]) {
+      expect(toPickerValue(range.end)).toBe("2026-11-11");
+    }
+  });
+
+  it("a custom range is inclusive of its end day, and a reversed pick normalizes", () => {
+    const single = dayRange(new Date(2026, 10, 5), new Date(2026, 10, 5));
+    expect(single.from.isSame(dayjs(new Date(2026, 10, 5)).startOf("day"))).toBe(true);
+    expect(single.to.diff(single.from, "day")).toBe(1);
+
+    const reversed = dayRange(new Date(2026, 10, 10), new Date(2026, 10, 3));
+    expect(reversed.from.isSame(dayjs(new Date(2026, 10, 3)).startOf("day"))).toBe(true);
+    expect(reversed.to.isSame(dayjs(new Date(2026, 10, 11)).startOf("day"))).toBe(true);
+  });
+
+  it("round-trips picker values as local calendar days", () => {
+    const day = new Date(2026, 0, 5); // local midnight
+    expect(toPickerValue(day)).toBe("2026-01-05");
+    expect(fromPickerValue("2026-01-05").getTime()).toBe(day.getTime());
+  });
+});
+
+describe("taskBuckets", () => {
+  const { from, to } = win(7);
+
+  it("counts created and completed per bucket; a completion counts in its own bucket regardless of creation date", () => {
+    const tasks = [
+      task({ id: "a", created_at: iso(-5, 10), completed_at: iso(-1, 12) }),
+      task({ id: "b", created_at: iso(0, 8) }),
+    ];
+    const buckets = taskBuckets(tasks, from, to, null);
+    expect(buckets).toHaveLength(7);
+    expect(buckets[1]!.created).toBe(1); // offset -5
+    expect(buckets[1]!.completed).toBe(0);
+    expect(buckets[5]!.completed).toBe(1); // completed at -1
+    expect(buckets[6]!.created).toBe(1); // today
+  });
+
+  it("counts pre-window history into scope and remaining, but never into created", () => {
+    const tasks = [task({ id: "old", created_at: iso(-40, 9) })];
+    const [first, ...rest] = taskBuckets(tasks, from, to, null);
+    expect(rest.some((b) => b.created > 0)).toBe(false);
+    expect(first!.created).toBe(0);
+    expect(first!.scope).toBe(1);
+    expect(first!.remaining).toBe(1);
+  });
+
+  it("excludes archived tasks from every series", () => {
+    const tasks = [
+      task({ id: "ghost", created_at: iso(-1, 9), completed_at: iso(0, 9), archived: true }),
+      task({ id: "live", created_at: iso(-1, 9) }),
+    ];
+    const buckets = taskBuckets(tasks, from, to, null);
+    expect(buckets.reduce((n, b) => n + b.created, 0)).toBe(1);
+    expect(buckets.reduce((n, b) => n + b.completed, 0)).toBe(0);
+    expect(buckets.at(-1)!.remaining).toBe(1);
+    expect(buckets.at(-1)!.scope).toBe(1);
+  });
+
+  it("splits done facts: remaining reads completed_at, open-now reads is_display_done", () => {
+    const tasks = [
+      // Display-done subtree parent with no timestamp of its own.
+      task({ id: "rolled", created_at: iso(-3, 9), is_display_done: true }),
+      // Timestamped completion the roll-up hasn't caught up with.
+      task({ id: "stamped", created_at: iso(-3, 9), completed_at: iso(0, 10), is_display_done: false }),
+    ];
+    const buckets = taskBuckets(tasks, from, to, null);
+    // Burn down counts by completed_at: rolled still open, stamped done.
+    expect(buckets.at(-1)!.remaining).toBe(1);
+    expect(buckets.at(-1)!.scope).toBe(2);
+
+    const stats = performanceStats(tasks, from, to, NOW, null, timeBuckets([], from, to, NOW));
+    // Open-now counts by is_display_done: the mirror image.
+    expect(stats.openNow).toBe(1);
+    expect(stats.completed).toBe(1);
+  });
+
+  it("weekly windows bucket in 7-day chunks", () => {
+    const bounds = win(90);
+    const buckets = taskBuckets([task({ created_at: iso(-89, 9) })], bounds.from, bounds.to, null);
+    expect(buckets).toHaveLength(13); // 90 = 12×7 + 6
+    expect(buckets[0]!.created).toBe(1);
+    expect(buckets[0]!.end.diff(buckets[0]!.start, "day")).toBe(7);
+    expect(buckets.at(-1)!.end.isSame(bounds.to)).toBe(true);
+    expect(buckets.at(-1)!.end.diff(buckets.at(-1)!.start, "day")).toBe(6);
+  });
+
+  it("scopes every series to the selected goal", () => {
+    const tasks = [
+      task({ id: "a", created_at: iso(-1, 9), goals: [G1] }),
+      task({ id: "b", created_at: iso(-1, 9), goals: [G2] }),
+      task({ id: "c", created_at: iso(-1, 9) }),
+    ];
+    const buckets = taskBuckets(tasks, from, to, G1.id);
+    expect(buckets.reduce((n, b) => n + b.created, 0)).toBe(1);
+    expect(buckets.at(-1)!.remaining).toBe(1);
+  });
+});
+
+describe("timeBuckets", () => {
+  // A two-sided window — 14 days either side of now — so the now-split
+  // has both past and future buckets to chew on.
+  const { from, to } = dayRange(dayjs(NOW).subtract(14, "day").toDate(), dayjs(NOW).add(14, "day").toDate());
+
+  it("splits intervals across local midnights and past/future at now", () => {
+    const entries = [
+      entry(iso(-2, 10), iso(-2, 12)), // Monday, fully logged
+      entry(iso(-1, 23), iso(0, 1, 30)), // Tue night → Wed morning
+      entry(iso(0, 14), iso(1, 10)), // contains now (Wed 15:00) → Thursday
+      entry(iso(-20, 10), iso(-20, 12)), // outside the window
+    ];
+    const time = timeBuckets(entries, from, to, NOW);
+    expect(time).toHaveLength(29);
+    const at = (offset: number) => time.find((b) => b.start.isSame(dayjs(NOW).startOf("day").add(offset, "day"), "day"))!;
+    expect(at(-2)).toMatchObject({ logged: 2, planned: 0 });
+    expect(at(-1)).toMatchObject({ logged: 1, planned: 0 });
+    // Wed gets 1.5 h from the night interval + 1 h elapsed today, 9 h still ahead.
+    expect(at(0)).toMatchObject({ logged: 2.5, planned: 9 });
+    expect(at(1)).toMatchObject({ logged: 0, planned: 10 });
+    // The out-of-window entry never lands in any bucket.
+    expect(time.reduce((h, b) => h + b.logged, 0)).toBe(5.5);
+  });
+
+  it("buckets at the window's granularity — daily through six weeks, weekly beyond", () => {
+    const daily = timeBuckets([], win(7).from, win(7).to, NOW);
+    expect(daily).toHaveLength(7);
+    expect(daily[0]!.start.isSame(win(7).from)).toBe(true);
+
+    const weekly = timeBuckets([], win(90).from, win(90).to, NOW);
+    expect(weekly).toHaveLength(13); // 90 = 12×7 + 6
+    expect(weekly[0]!.start.isSame(win(90).from)).toBe(true);
+    expect(weekly.at(-1)!.end.isSame(win(90).to)).toBe(true);
+  });
+});
+
+describe("scopedEntries", () => {
+  it("keeps entries of live goal-tagged tasks only", () => {
+    const tasks = [
+      task({ id: "t1", goals: [G1] }),
+      task({ id: "t2", goals: [G2] }),
+      task({ id: "t3", archived: true, goals: [G1] }),
+    ];
+    const entries = [entry(iso(0, 9), iso(0, 10), "t1"), entry(iso(0, 9), iso(0, 10), "t2"), entry(iso(0, 9), iso(0, 10), "t3")];
+    expect(scopedEntries(entries, tasks, null)).toHaveLength(3);
+    expect(scopedEntries(entries, tasks, G1.id).map((e) => e.task_id)).toEqual(["t1"]);
+  });
+});
+
+describe("goalCounts", () => {
+  const { from, to } = win(30);
+
+  it("counts a multi-tagged task under each goal; sums may exceed the total", () => {
+    const tasks = [
+      task({ id: "a", completed_at: iso(-1, 12), goals: [G1, G2] }),
+      task({ id: "b", completed_at: iso(0, 12), goals: [G1] }),
+      task({ id: "c", completed_at: iso(-40, 12), goals: [G1] }), // outside window
+      task({ id: "d", completed_at: iso(-1, 12), archived: true, goals: [G1] }), // archived
+    ];
+    const counts = goalCounts(tasks, from, to, null);
+    expect(counts.get(G1.id)).toBe(2);
+    expect(counts.get(G2.id)).toBe(1);
+    expect([...counts.values()].reduce((a, b) => a + b, 0)).toBeGreaterThan(
+      tasks.filter((t) => !t.archived && t.completed_at && !dayjs(t.completed_at).isBefore(from) && dayjs(t.completed_at).isBefore(to)).length,
+    );
+
+    // The goal filter scopes the chart: only the selected goal's own
+    // completions count, and it is the only key present.
+    const scoped = goalCounts(tasks, from, to, G1.id);
+    expect(scoped.get(G1.id)).toBe(2); // a + b (c outside, d archived)
+    expect(scoped.has(G2.id)).toBe(false);
+  });
+});
+
+describe("performanceStats", () => {
+  const { from, to } = win(7);
+
+  it("counts open-now by is_display_done and completed by window", () => {
+    const tasks = [
+      task({ id: "open", created_at: iso(-2, 9) }),
+      task({ id: "done", created_at: iso(-2, 9), completed_at: iso(0, 12), is_display_done: true }),
+      task({ id: "old", created_at: iso(-30, 9), completed_at: iso(-10, 12), is_display_done: true }),
+    ];
+    const stats = performanceStats(tasks, from, to, NOW, null, timeBuckets([], from, to, NOW));
+    expect(stats.openNow).toBe(1);
+    expect(stats.completed).toBe(1);
+  });
+
+  it("hour totals follow the window and respect the goal filter", () => {
+    const tasks = [
+      task({ id: "t1", created_at: iso(-2, 9), goals: [G1] }),
+      task({ id: "t2", created_at: iso(-2, 9), goals: [G2] }),
+    ];
+    const entries = [entry(iso(-2, 10), iso(-2, 12), "t1"), entry(iso(-1, 10), iso(-1, 11), "t2")];
+    expect(performanceStats(tasks, from, to, NOW, null, timeBuckets(scopedEntries(entries, tasks, null), from, to, NOW))).toMatchObject({
+      loggedHours: 3,
+      plannedHours: 0,
+    });
+    expect(performanceStats(tasks, from, to, NOW, G1.id, timeBuckets(scopedEntries(entries, tasks, G1.id), from, to, NOW))).toMatchObject({
+      loggedHours: 2,
+      plannedHours: 0,
+    });
+    expect(performanceStats(tasks, from, to, NOW, G1.id, timeBuckets(scopedEntries(entries, tasks, G1.id), from, to, NOW)).openNow).toBe(1);
+  });
+});
+
+describe("state, freshness, and forecast contracts", () => {
+  const STATUSES: Status[] = [
+    { id: "s-todo", name: "Todo", type: "open", rank: 1, blocking: false },
+    { id: "s-doing", name: "Doing", type: "open", rank: 2, blocking: false },
+  ];
+  const SIZES: Size[] = [{ id: "sz", name: "M", points: 5 }];
+
+  it("workload: own points (unestimated = 1), status-rank order, open only", () => {
+    const tasks = [
+      task({ id: "a", status_id: "s-todo", status_name: "Todo", size_id: "sz" }),
+      task({ id: "b", status_id: "s-todo", status_name: "Todo" }), // unestimated → 1
+      task({ id: "c", status_id: "s-doing", status_name: "Doing", size_id: "sz" }),
+      task({ id: "d", status_id: "s-todo", status_name: "Todo", is_display_done: true }), // excluded
+      task({ id: "e", status_id: "s-todo", status_name: "Todo", archived: true }), // excluded
+      task({ id: "f", status_id: "s-todo", status_name: "Todo", size_id: "sz", goals: [G1] }), // goal-scoped below
+    ];
+    expect(workloadSegments(tasks, SIZES, STATUSES, null)).toEqual([
+      { statusId: "s-todo", name: "Todo", count: 3, points: 11 },
+      { statusId: "s-doing", name: "Doing", count: 1, points: 5 },
+    ]);
+    expect(workloadSegments(tasks, SIZES, STATUSES, G1.id)).toEqual([
+      { statusId: "s-todo", name: "Todo", count: 1, points: 5 },
+    ]);
+  });
+
+  it("freshness: half-open age buckets, open only", () => {
+    const tasks = [
+      task({ id: "n0", created_at: iso(0, 9) }), // age 0 → 0–7
+      task({ id: "n7", created_at: iso(-7, 9) }), // age 7 → 0–7
+      task({ id: "n8", created_at: iso(-8, 9) }), // age 8 → 8–30
+      task({ id: "n30", created_at: iso(-30, 9) }),
+      task({ id: "n31", created_at: iso(-31, 9) }), // → 31–90
+      task({ id: "n90", created_at: iso(-90, 9) }),
+      task({ id: "n91", created_at: iso(-91, 9) }), // → 90+
+      task({ id: "done", created_at: iso(-5, 9), is_display_done: true }), // excluded
+    ];
+    expect(freshnessBuckets(tasks, null, NOW)).toEqual([2, 2, 2, 1]);
+  });
+
+  it("forecast: size-aware window pace in points, ETA from open points, null when nothing cleared", () => {
+    const open = [
+      task({ id: "o1", size_id: "sz" }), // 5pt
+      task({ id: "o2" }), // unestimated → 1pt
+      task({ id: "o3" }), // 1pt
+    ]; // open load: 7 points
+    const tasks = [
+      ...open,
+      task({ id: "big", size_id: "sz", completed_at: iso(-1, 12), is_display_done: true }), // 5pt, in window
+      task({ id: "small", completed_at: iso(-10, 12), is_display_done: true }), // 1pt, in window
+      task({ id: "old", size_id: "sz", completed_at: iso(-30, 12), is_display_done: true }), // outside window
+    ]; // 6 points cleared in the window
+    const f = forecast(tasks, SIZES, null, win(28).from, win(28).to);
+    expect(f.pace).toBeCloseTo(6 / 28);
+    expect(f.openPoints).toBe(7);
+    expect(f.etaDays).toBe(33); // 7 points ÷ (6/28) per day = 32.67
+    expect(forecast(open, SIZES, null, win(28).from, win(28).to)).toEqual({ pace: 0, etaDays: null, openPoints: 7 });
+  });
+
+  it("blocked and overdue count open work only", () => {
+    const { from, to } = win(7);
+    const tasks = [
+      task({ id: "b1", blocked: true }),
+      task({ id: "b2", blocked: true, due_date: "2000-01-01" }), // blocked AND overdue
+      task({ id: "gone", due_date: "2000-01-01", is_display_done: true }), // neither
+      task({ id: "ok", due_date: dayjs(NOW).add(1, "day").format("YYYY-MM-DD") }), // due ahead
+    ];
+    const s = performanceStats(tasks, from, to, NOW, null, timeBuckets([], from, to, NOW));
+    expect(s.openNow).toBe(3);
+    expect(s.blocked).toBe(2);
+    expect(s.overdue).toBe(1);
+  });
+
+  it("projection: nulls before today, openNow at today, linear to zero at the ETA", () => {
+    const { from, to } = win(7);
+    const buckets = taskBuckets([task({ created_at: iso(-6, 9) })], from, to, null);
+    const tomorrow = dayjs(NOW).startOf("day").add(1, "day");
+    const future = [{ start: tomorrow, end: tomorrow.add(1, "day"), created: 0, completed: 0, remaining: 0, scope: 0 }];
+
+    const proj = projectionSeries([...buckets, ...future], 6, 6, NOW); // 6-day ETA
+    expect(proj.slice(0, 6)).toEqual([null, null, null, null, null, null]);
+    expect(proj[6]).toBe(6); // today, elapsed 0
+    expect(proj[7]).toBe(5); // tomorrow: 6·(1−1/6)
+    expect(projectionSeries(future, 6, 0.5, NOW)).toEqual([0]); // past the ETA → zero
+    expect(projectionSeries(future, 6, null, NOW)).toEqual([null]); // no ETA → omitted
+  });
+
+  it("burn down data: ideal lands on zero at the window's end, today carries real values, only the future nulls", () => {
+    const { from, to } = win(7); // trailing window: the last bucket starts today
+    const tasks = [task({ created_at: iso(-6, 9) }), task({ created_at: iso(-3, 9) })];
+    const buckets = taskBuckets(tasks, from, to, null);
+    expect(buckets).toHaveLength(7);
+    const tail = futureBuckets(from, to, "day", 7, NOW);
+    const data = burnDownData(buckets, tail, 2, 7, NOW);
+
+    const last = data[buckets.length - 1]!;
+    expect(last.ideal).toBe(0); // the plan reaches zero at window end
+    expect(last.remaining).not.toBeNull(); // today is a real value
+    expect(last.scope).not.toBeNull();
+    expect(last.projection).toBe(2); // history hands off to the forecast here
+
+    const firstTail = data[buckets.length]!;
+    expect(firstTail.remaining).toBeNull(); // strictly future: unknowable
+    expect(firstTail.scope).toBeNull();
+    expect(firstTail.ideal).toBeNull(); // the plan ended at the window
+    expect(firstTail.projection).not.toBeNull();
+
+    expect(data[0]!.ideal).toBeGreaterThan(0); // the line starts at the window's opening remaining
+  });
+
+  it("future buckets: sized to window span or the ETA, empty without an ETA or for a past window", () => {
+    const { from, to } = win(7); // trailing window ends tomorrow
+    expect(futureBuckets(from, to, "day", 10, NOW)).toHaveLength(7); // span caps before a 10-day ETA
+    expect(futureBuckets(from, to, "day", 3, NOW)).toHaveLength(4); // zero at 3 days + 1
+    expect(futureBuckets(from, to, "day", null, NOW)).toEqual([]); // no ETA → no tail
+    const past = dayRange(new Date(2026, 9, 1), new Date(2026, 9, 10));
+    expect(futureBuckets(past.from, past.to, "day", 10, NOW)).toEqual([]); // window ends before today
+  });
+});

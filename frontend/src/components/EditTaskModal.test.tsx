@@ -1,0 +1,374 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MantineProvider } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { EditTaskModal } from "@/components/EditTaskModal";
+import { ApiError } from "@/lib/api";
+import { BOARD_STATUSES, GOAL, SIZE, STATUS, TASK } from "@/test/dataset";
+import type { EditTaskValues, Status, TaskRecord } from "@/lib/types";
+
+// EditTaskModal's own surface: value binding, unchanged-submit contract, the save
+// flow, inline validation, the status selector, and the live-record rebind
+// (the undo-under-modal seam). The deep-edit flow through the real action
+// route lives in tree-table.test.tsx's task-modals describe.
+
+function tagged(): TaskRecord {
+  return { ...TASK, priority: 2, size_id: SIZE.id, goals: [GOAL] };
+}
+
+function renderModal(
+  task: TaskRecord,
+  onSave = vi.fn().mockResolvedValue(undefined),
+  onClose = vi.fn(),
+  statuses: Status[] = [STATUS],
+  onJump = vi.fn(),
+) {
+  const view = render(
+    <MantineProvider env="test">
+      <EditTaskModal task={task} statuses={statuses} goals={[GOAL]} sizes={[SIZE]} onSave={onSave} onClose={onClose} onJump={onJump} />
+    </MantineProvider>,
+  );
+  return { onSave, onClose, onJump, ...view };
+}
+
+describe("EditTaskModal", () => {
+  it("binds the task's current values: title in, size label on the field", () => {
+    renderModal(tagged());
+
+    expect(screen.getByTestId("edit-title")).toHaveValue(TASK.title);
+    // The size Select shows the catalog label — letters only, no numbers.
+    expect(screen.getByTestId("edit-size")).toHaveValue(SIZE.name);
+  });
+
+  it("an unchanged submit still sends the current goals and size", async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderModal(tagged());
+
+    await user.click(screen.getByTestId("edit-save"));
+
+    expect(onSave).toHaveBeenCalled();
+    const values = onSave.mock.calls[0]![0] as EditTaskValues;
+    expect(values.title).toBe(TASK.title);
+    expect(values.goals).toEqual([GOAL.id]);
+    expect(values.size_id).toBe(SIZE.id);
+    expect(values.priority).toBe("2");
+  });
+
+  it("edits flow through onSave", async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderModal(tagged());
+
+    await user.clear(screen.getByTestId("edit-title"));
+    await user.type(screen.getByTestId("edit-title"), "Renamed task");
+    await user.click(screen.getByTestId("edit-save"));
+
+    const values = onSave.mock.calls[0]![0] as EditTaskValues;
+    expect(values.title).toBe("Renamed task");
+  });
+
+  it("refuses an empty title with an inline error", async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderModal(tagged());
+
+    await user.clear(screen.getByTestId("edit-title"));
+    await user.tab(); // on-blur validation (standing preference)
+    expect(await screen.findByText("Title is required")).toBeInTheDocument();
+
+    // The submit is refused client-side — nothing reached the write seam.
+    await user.click(screen.getByTestId("edit-save"));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("a refusal naming a field from the save lands on its field — the modal stays open", async () => {
+    const user = userEvent.setup();
+    const onSave = vi
+      .fn()
+      .mockRejectedValue(new ApiError("validation", "priority must be 1..4", "priority"));
+    const { onClose } = renderModal(tagged(), onSave);
+    const show = vi.spyOn(notifications, "show");
+
+    await user.click(screen.getByTestId("edit-save"));
+
+    expect(await screen.findByText("priority must be 1..4")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    // Routed, not toasted.
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it("a save failure without a field toasts — the modal stays open", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn().mockRejectedValue(new Error("bindings unavailable"));
+    const { onClose } = renderModal(tagged(), onSave);
+    const show = vi.spyOn(notifications, "show");
+
+    await user.click(screen.getByTestId("edit-save"));
+
+    await waitFor(() =>
+      expect(show).toHaveBeenCalledWith(expect.objectContaining({ message: "bindings unavailable", color: "red" })),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("the title is focused on open — the row-title click lands here", async () => {
+    renderModal(tagged());
+
+    // react-focus-lock applies data-autofocus in an effect, not at mount.
+    await waitFor(() => expect(screen.getByTestId("edit-title")).toHaveFocus());
+  });
+
+  it("a picked start date reaches onSave as a YYYY-MM-DD string", async () => {
+    // The picker opens at the current month, so the day under test only
+    // exists on screen while "today" sits in that month — freeze the clock
+    // or the assertion rots with the calendar.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 1));
+    try {
+      const user = userEvent.setup();
+      const { onSave } = renderModal(tagged());
+
+      // The date fields are Mantine DatePickerInput, bound by a manual
+      // onChange (not form.getInputProps) — this pins that the picked Date
+      // is written back to form state and rides the submit contract.
+      await user.click(screen.getByTestId("edit-start"));
+      await user.click(await screen.findByRole("button", { name: /22 October 2026/ }));
+      await user.click(screen.getByTestId("edit-save"));
+
+      const values = onSave.mock.calls[0]![0] as EditTaskValues;
+      expect(values.start_date).toBe("2026-10-22");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the approved D layout: the description is a real textarea and the journal lives in the modal", () => {
+    renderModal(tagged());
+
+    // The one-line TextInput is gone — a big writing surface.
+    expect(screen.getByTestId("edit-description").tagName).toBe("TEXTAREA");
+    // Work Notes ride inside the modal (draft composer included).
+    expect(screen.getByTestId("work-notes")).toBeInTheDocument();
+    expect(screen.getByTestId("work-note-draft")).toBeInTheDocument();
+    // The metadata band's small fields are all present.
+    for (const id of ["edit-priority", "edit-start", "edit-due", "edit-goals", "edit-size", "edit-status"]) {
+      expect(screen.getByTestId(id)).toBeInTheDocument();
+    }
+  });
+
+  it("the status selector binds the current pick and lists every status", async () => {
+    const user = userEvent.setup();
+    renderModal(tagged(), undefined, undefined, BOARD_STATUSES);
+
+    // The input shows the catalog label for the task's current status.
+    expect(screen.getByTestId("edit-status")).toHaveValue("Todo");
+
+    await user.click(screen.getByTestId("edit-status"));
+    for (const s of BOARD_STATUSES) {
+      expect(await screen.findByTestId(`edit-status-option-${s.id}`)).toBeInTheDocument();
+    }
+  });
+
+  it("a picked status reaches onSave as the pick", async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderModal(tagged(), undefined, undefined, BOARD_STATUSES);
+
+    await user.click(screen.getByTestId("edit-status"));
+    await user.click(await screen.findByTestId("edit-status-option-s-doing"));
+    await user.click(screen.getByTestId("edit-save"));
+
+    expect(onSave).toHaveBeenCalled();
+    const values = onSave.mock.calls[0]![0] as EditTaskValues;
+    expect(values.status_id).toBe("s-doing");
+  });
+
+  it("Cancel discards — onSave is never called", async () => {
+    const user = userEvent.setup();
+    const { onSave, onClose } = renderModal(tagged());
+
+    await user.click(screen.getByTestId("edit-cancel"));
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("Save disables while the save is in flight", async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    const onSave = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    renderModal(tagged(), onSave);
+
+    await user.click(screen.getByTestId("edit-save"));
+    expect(onSave).toHaveBeenCalled();
+    expect(screen.getByTestId("edit-save")).toBeDisabled();
+
+    release();
+    await waitFor(() => expect(screen.getByTestId("edit-save")).toBeEnabled());
+  });
+
+  it("a live change mid-save rebinds the moved field only — the captured edit survives the flight", async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    const onSave = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const view = (t: TaskRecord) => (
+      <MantineProvider env="test">
+        <EditTaskModal task={t} statuses={[STATUS]} goals={[GOAL]} sizes={[SIZE]} onSave={onSave} onClose={vi.fn()} onJump={vi.fn()} />
+      </MantineProvider>
+    );
+    const { rerender } = render(view(tagged()));
+
+    // A captured edit: the title a failed save's retry must keep.
+    await user.clear(screen.getByTestId("edit-title"));
+    await user.type(screen.getByTestId("edit-title"), "Captured title");
+    // Save in flight (the busy window)…
+    await user.click(screen.getByTestId("edit-save"));
+    expect(screen.getByTestId("edit-save")).toBeDisabled();
+
+    // …a live write lands mid-flight (the undo-under-save seam: priority
+    // moves under the open modal)…
+    rerender(view({ ...tagged(), priority: 4 }));
+
+    // …the moved field follows live immediately…
+    expect(screen.getByTestId("edit-priority")).toHaveValue("p4");
+    // …and the captured edit is untouched: the retry re-sends it instead of
+    // the pre-move value, and the moved field never reverts to it.
+    expect(screen.getByTestId("edit-title")).toHaveValue("Captured title");
+
+    release();
+    await waitFor(() => expect(screen.getByTestId("edit-save")).toBeEnabled());
+    expect(screen.getByTestId("edit-priority")).toHaveValue("p4");
+    expect(screen.getByTestId("edit-title")).toHaveValue("Captured title");
+  });
+
+  it("the status placeholder is the task's own status name — it carries the name the catalog can't", () => {
+    // Unmatched bound id: the Select's input renders empty, so the
+    // placeholder is what names the current status — the one case it shows.
+    renderModal(tagged(), undefined, undefined, []);
+    expect(screen.getByTestId("edit-status")).toHaveAttribute("placeholder", TASK.status_name);
+  });
+
+  it("a live-record change rebinds the form — the status pick tracks it", () => {
+    // The undo-under-modal seam: initialFromTask + the prevForm effect must
+    // cover the new field, or Save would write the pre-change pick back.
+    const { rerender } = renderModal(tagged());
+    expect(screen.getByTestId("edit-status")).toHaveValue("Todo");
+
+    const moved: TaskRecord = {
+      ...tagged(),
+      status_id: "s-doing",
+      status_name: "Doing",
+      status_display: "Doing",
+      status_type: "open",
+    };
+    rerender(
+      <MantineProvider env="test">
+        <EditTaskModal task={moved} statuses={BOARD_STATUSES} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={vi.fn()} />
+      </MantineProvider>,
+    );
+
+    expect(screen.getByTestId("edit-status")).toHaveValue("Doing");
+  });
+
+  it("a clean form jumps without asking — onJump fires with the view", async () => {
+    const user = userEvent.setup();
+    const { onJump, onClose } = renderModal(tagged());
+
+    await user.click(screen.getByTestId("edit-root-tree"));
+
+    // The modal leaves (close first — same-route navigation keeps the page
+    // mounted) and hands the view to the host, which resolves the target.
+    expect(onJump).toHaveBeenCalledWith("tree");
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByTestId("edit-root-ask")).not.toBeInTheDocument();
+  });
+
+  it("a dirty form asks first — cancel keeps the modal and the edits", async () => {
+    const user = userEvent.setup();
+    const { onJump, onClose } = renderModal(tagged());
+    await user.clear(screen.getByTestId("edit-title"));
+    await user.type(screen.getByTestId("edit-title"), "Renamed in flight");
+
+    await user.click(screen.getByTestId("edit-root-kanban"));
+
+    // The ask opens over the modal; nothing has left yet.
+    expect(await screen.findByTestId("edit-root-ask")).toBeInTheDocument();
+    expect(onJump).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTestId("edit-root-ask-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("edit-root-ask")).not.toBeInTheDocument());
+    expect(screen.getByTestId("edit-task-form")).toBeInTheDocument();
+    expect(screen.getByTestId("edit-title")).toHaveValue("Renamed in flight");
+    expect(onJump).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("confirming the ask discards the edits and jumps", async () => {
+    const user = userEvent.setup();
+    const { onJump, onClose } = renderModal(tagged());
+    await user.clear(screen.getByTestId("edit-title"));
+    await user.type(screen.getByTestId("edit-title"), "Renamed in flight");
+
+    await user.click(screen.getByTestId("edit-root-kanban"));
+    await user.click(await screen.findByTestId("edit-root-ask-confirm"));
+
+    expect(onJump).toHaveBeenCalledWith("kanban");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("Escape cancels the ask only — the modal and the edits stay", async () => {
+    const user = userEvent.setup();
+    const { onJump, onClose } = renderModal(tagged());
+    await user.clear(screen.getByTestId("edit-title"));
+    await user.type(screen.getByTestId("edit-title"), "Renamed in flight");
+    await user.click(screen.getByTestId("edit-root-tree"));
+    await screen.findByTestId("edit-root-ask");
+
+    // Both modals register a window-capture Escape listener; the modal's is
+    // gated while the ask is stacked, so one Escape peels one layer.
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByTestId("edit-root-ask")).not.toBeInTheDocument());
+    expect(screen.getByTestId("edit-task-form")).toBeInTheDocument();
+    expect(screen.getByTestId("edit-title")).toHaveValue("Renamed in flight");
+    expect(onJump).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("a rebind after undo never reads dirty — the jump goes through", async () => {
+    const user = userEvent.setup();
+    const { onJump, rerender } = renderModal(tagged());
+
+    // The undo-rebind seam: setValues resets the form to the LIVE record
+    // under the open modal. Mantine's isDirty would false-positive here (its
+    // snapshot is only taken at initialize/resetDirty — the rebind never
+    // resets it), so the dirty check compares against the live task instead.
+    const moved: TaskRecord = {
+      ...tagged(),
+      title: "Renamed by undo",
+      status_id: "s-doing",
+      status_name: "Doing",
+      status_display: "Doing",
+      status_type: "open",
+    };
+    rerender(
+      <MantineProvider env="test">
+        <EditTaskModal task={moved} statuses={BOARD_STATUSES} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={onJump} />
+      </MantineProvider>,
+    );
+
+    await user.click(screen.getByTestId("edit-root-tree"));
+
+    expect(screen.queryByTestId("edit-root-ask")).not.toBeInTheDocument();
+    expect(onJump).toHaveBeenCalledWith("tree");
+  });
+});
