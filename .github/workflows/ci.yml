@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The gates read the repo and nothing else; the release workflow declares
+# its own write permission.
+permissions:
+  contents: read
+
+# A newer push to the same ref supersedes the run in flight.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          # No packageManager field in package.json, so v6's auto-cache does
+          # not engage — cache explicitly on both lockfiles.
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            e2e/package-lock.json
+
+      # wails v3.1.0's own CI list at the pin (build-and-test-v3.yml), compile
+      # set only: the suite is display-negative by design (tests strip
+      # DISPLAY, none enters the event loop), and the -dev packages pull in
+      # the runtime libs the cgo test binaries load. Bindings generation
+      # typechecks this package under ambient CGO, so the headers must exist
+      # before any task runs.
+      - name: GTK/WebKit build dependencies
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-dev libwayland-dev \
+            build-essential pkg-config
+
+      # Pins follow CONTRIBUTING.md; GOPATH/bin is not on the runner PATH.
+      - name: Install tools
+        run: |
+          go install github.com/go-task/task/v3/cmd/task@latest
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('e2e/package-lock.json') }}
+
+      # task e2e's precondition requires e2e/node_modules; the Playwright
+      # config runs Desktop Chrome only.
+      - name: Install e2e dependencies
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: task gates
+        run: task gates
+

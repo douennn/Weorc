@@ -1,0 +1,148 @@
+name: Release
+
+# Manual dispatch only: a human decides when to release. The version input
+# (x.y.z) is the single source for the release: CI stamps it into every
+# version copy in the workspace via task common:version:bump — never
+# committed — so the binary, the signed manifest, the tag, and the Windows
+# metadata all carry the same value by construction (the input is the only
+# writer, which is what makes an input safe). No local git operations
+# anywhere: the tag is created server-side when the human publishes the
+# draft.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (x.y.z, no v prefix)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One release at a time; never cancel a run mid-publish.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      # Create the draft release and upload its assets.
+      contents: write
+    env:
+      # gh CLI auth for the guard, draft creation, and asset upload.
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Fail fast on a bad or duplicate version before any setup runs:
+      # gh release view resolves drafts by their pending tag (GraphQL),
+      # which REST cannot do. The input passes through env, never string
+      # interpolation into the script.
+      - name: Validate version and refuse duplicates
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$VERSION_INPUT" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "version must be three numeric parts (x.y.z), got: $VERSION_INPUT" >&2
+            exit 1
+          fi
+          echo "VERSION=$VERSION_INPUT" >> "$GITHUB_ENV"
+          if gh release view "v${VERSION_INPUT}" >/dev/null 2>&1; then
+            echo "v${VERSION_INPUT} already exists (draft or published)" >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            e2e/package-lock.json
+
+      # Same compile set as CI, plus nsis for the first-install installer
+      # (project.nsi writes bin/weorc-amd64-installer.exe).
+      - name: Build dependencies (GTK/WebKit + NSIS)
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-dev libwayland-dev \
+            build-essential pkg-config nsis
+
+      # Pins follow CONTRIBUTING.md; GOPATH/bin is not on the runner PATH.
+      - name: Install tools
+        run: |
+          go install github.com/go-task/task/v3/cmd/task@latest
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('e2e/package-lock.json') }}
+
+      - name: Install e2e dependencies
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # Workspace-only stamping: the input becomes every version copy
+      # (config.yml, internal/version, npm pair, Windows metadata) via the
+      # existing bump task — its precondition re-validates the format.
+      # Nothing is committed; the gates below validate the exact tree that
+      # ships, and task release reads the stamped config.yml for the
+      # manifest version.
+      - name: Stamp version into the workspace
+        run: task common:version:bump VERSION="$VERSION"
+
+      # The dispatched commit is provably green before anything builds.
+      - name: task gates
+        run: task gates
+
+      # task release: linux build -> AppImage -> windows build -> zip ->
+      # signed manifest (relative artifact URLs for the endpoint provider).
+      # The signing key exists only inside this step, on a 0600 temp file,
+      # and is removed on every exit path.
+      - name: Build artifacts and signed manifest
+        env:
+          WEORC_UPDATER_KEY: ${{ secrets.WEORC_UPDATER_KEY }}
+        run: |
+          set -euo pipefail
+          KEYFILE="$RUNNER_TEMP/updater.key"
+          trap 'rm -f "$KEYFILE"' EXIT
+          printf '%s' "$WEORC_UPDATER_KEY" > "$KEYFILE"
+          chmod 600 "$KEYFILE"
+          task release KEY="$KEYFILE"
+          task windows:create:nsis:installer
+          wails3 updater verify -manifest bin/manifest.json -publickey internal/updatecheck/updater.pub
+
+      # Draft is the human's review gate: installed apps never see it
+      # (releases/latest excludes drafts), and no git tag exists until the
+      # draft is published — --target pins it to the commit we built from.
+      - name: Open draft release
+        run: |
+          set -euo pipefail
+          gh release create "v${VERSION}" \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --generate-notes \
+            --title "v${VERSION}"
+
+      - name: Upload assets
+        run: |
+          set -euo pipefail
+          gh release upload "v${VERSION}" \
+            bin/weorc-linux-x86_64.AppImage \
+            bin/weorc-windows-amd64.zip \
+            bin/weorc-amd64-installer.exe \
+            bin/manifest.json

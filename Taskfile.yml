@@ -9,8 +9,8 @@ vars:
   APP_NAME: "weorc"
   BIN_DIR: "bin"
   PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
-  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
-  GOOS: '{{.GOOS | default OS}}'
+  VITE_PORT: "{{.WAILS_VITE_PORT | default 9245}}"
+  GOOS: "{{.GOOS | default OS}}"
 
 # The committed .env flips go-task's env-precedence experiment for both
 # runners (system task + wails3's embedded fork) — without it an ambient
@@ -122,10 +122,10 @@ tasks:
             exit fail
           }
           BEGIN {
-            floor["github.com/douenn/weorc"] = 23
-            floor["github.com/douenn/weorc/internal/database"] = 70
-            floor["github.com/douenn/weorc/internal/repository"] = 70
-            floor["github.com/douenn/weorc/internal/services"] = 40
+            floor["github.com/douennn/weorc"] = 23
+            floor["github.com/douennn/weorc/internal/database"] = 70
+            floor["github.com/douennn/weorc/internal/repository"] = 70
+            floor["github.com/douennn/weorc/internal/services"] = 40
           }
         ' "$out"
 
@@ -248,7 +248,7 @@ tasks:
     desc: Rebuild dev/demo seed data (wipes existing app data first, schema stays)
     deps: [build:web]
     env:
-      DB_PATH: '{{.TASKFILE_DIR}}/.data/weorc-dev.db'
+      DB_PATH: "{{.TASKFILE_DIR}}/.data/weorc-dev.db"
     cmds:
       - go run . seed
 
@@ -256,7 +256,7 @@ tasks:
     desc: Wipe all app data without touching the schema (seeded defaults stay)
     deps: [build:web]
     env:
-      DB_PATH: '{{.TASKFILE_DIR}}/.data/weorc-dev.db'
+      DB_PATH: "{{.TASKFILE_DIR}}/.data/weorc-dev.db"
     cmds:
       - go run . seed-reset
 
@@ -277,7 +277,7 @@ tasks:
       VERSION:
         sh: |
           sed -n 's/^  version: "\(.*\)".*/\1/p' build/config.yml
-      ARCH: '{{.ARCH | default ARCH}}'
+      ARCH: "{{.ARCH | default ARCH}}"
       KEY: '{{.KEY | default (printf "%s/.config/wails/weorc-updater.key" .HOME)}}'
     cmds:
       # Linux: the desktop binary the AppImage wraps, then the image —
@@ -296,4 +296,4 @@ tasks:
         echo "  {{.APP_NAME}}-linux-x86_64.AppImage   (Linux — ships)"
         echo "  {{.APP_NAME}}-windows-{{.ARCH}}.zip  (Windows updater payload)"
         echo "  manifest.json                        (signed)"
-        echo 'Publish once the remote exists: git tag v{{.VERSION}} && gh release create v{{.VERSION}} <files> manifest.json --title "v{{.VERSION}}"' 
+        echo 'Publish once the remote exists: git tag v{{.VERSION}} && gh release create v{{.VERSION}} <files> manifest.json --title "v{{.VERSION}}"'
