@@ -1,16 +1,15 @@
 -- Weorc schema (single consolidated migration).
 -- Schema contract: docs/weorc-design.md §4.
--- FROZEN at the alpha: every schema change after this ships as a NEW
--- versioned migration file. Never edit a committed migration — goose tracks
--- versions, not content, so an edited file silently leaves existing databases
--- on the old shape.
+-- A committed migration file is never edited — goose tracks versions, not
+-- content, so an edited file leaves existing databases silently on the old
+-- shape. Every schema change ships as a NEW versioned migration file.
 -- TEXT ids are ULID-compatible strings (time-sortable, hosted-ready).
 -- created_at/updated_at are ISO-8601 UTC TEXT; archived_at NULL = live.
 --
--- Statuses carry one semantic axis: type ∈ todo|doing|done|on-hold plus a
+-- Statuses carry one semantic axis: type ∈ open|done|cancelled plus a
 -- blocking flag; rules read type and blocking, never names or ranks. On hold
--- is the seeded on-hold + blocking status (rank 3, Done shifts to 4). No
--- override mechanism — a held task's status IS the hold.
+-- is the seeded on-hold status: open + blocking, ranked third (Done fourth).
+-- No override mechanism — a held task's status IS the hold.
 -- Sizes map to unitless Fibonacci-style points (S=2, M=3, L=5, XL=8); the
 -- number exists for arithmetic (Σ roll-up, ladder tiebreak) and never surfaces
 -- in the UI — parents bucket the sum back to the nearest letter.
@@ -20,7 +19,7 @@ CREATE TABLE statuses (
     id          TEXT PRIMARY KEY,
     name        TEXT NOT NULL,
     rank        INTEGER NOT NULL,
-    type        TEXT NOT NULL CHECK (type IN ('todo', 'doing', 'done', 'on-hold')),
+    type        TEXT NOT NULL CHECK (type IN ('open', 'done', 'cancelled')),
     blocking    INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -36,14 +35,6 @@ CREATE TABLE sizes (
     archived_at TEXT
 );
 
-CREATE TABLE users (
-    id            TEXT PRIMARY KEY,
-    username      TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL, -- argon2id, PHC format
-    created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-);
-
 CREATE TABLE settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -51,14 +42,12 @@ CREATE TABLE settings (
 
 CREATE TABLE tasks (
     id            TEXT PRIMARY KEY,
-    owner_id      TEXT NOT NULL REFERENCES users (id),
     parent_id     TEXT REFERENCES tasks (id),
     title         TEXT NOT NULL,
     description   TEXT,
     status_id     TEXT NOT NULL REFERENCES statuses (id),
     priority      INTEGER CHECK (priority BETWEEN 1 AND 4),
     size_id       TEXT REFERENCES sizes (id),
-    start_date    TEXT,
     due_date      TEXT,
     position      TEXT NOT NULL,
     completed_at  TEXT,
@@ -67,8 +56,8 @@ CREATE TABLE tasks (
     updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
-CREATE INDEX idx_tasks_owner_archived ON tasks (owner_id, archived_at);
-CREATE INDEX idx_tasks_tree ON tasks (owner_id, parent_id);
+CREATE INDEX idx_tasks_archived ON tasks (archived_at);
+CREATE INDEX idx_tasks_tree ON tasks (parent_id);
 
 CREATE TABLE goals (
     id          TEXT PRIMARY KEY,
@@ -124,10 +113,10 @@ CREATE INDEX idx_task_log_task ON task_log (task_id, start_at DESC);
 -- hold — and 4 sizes with the point mapping.
 
 INSERT INTO statuses (id, name, rank, type, blocking) VALUES
-    ('01JT1000000000000000000000', 'Todo',    1, 'todo',    0),
-    ('01JT2000000000000000000000', 'Doing',   2, 'doing',   0),
-    ('01JT4000000000000000000000', 'On hold', 3, 'on-hold', 1),
-    ('01JT3000000000000000000000', 'Done',    4, 'done',    0);
+    ('01JT1000000000000000000000', 'Todo',    1, 'open', 0),
+    ('01JT2000000000000000000000', 'Doing',   2, 'open', 0),
+    ('01JT4000000000000000000000', 'On hold', 3, 'open', 1),
+    ('01JT3000000000000000000000', 'Done',    4, 'done', 0);
 
 INSERT INTO sizes (id, name, points) VALUES
     ('01JS1000000000000000000000', 'S',  2),
@@ -137,14 +126,10 @@ INSERT INTO sizes (id, name, points) VALUES
 
 -- +goose Down
 DROP TABLE IF EXISTS task_log;
-DROP INDEX IF EXISTS idx_task_notes_task;
 DROP TABLE IF EXISTS task_notes;
 DROP TABLE IF EXISTS task_goals;
 DROP TABLE IF EXISTS goals;
-DROP INDEX IF EXISTS idx_tasks_tree;
-DROP INDEX IF EXISTS idx_tasks_owner_archived;
 DROP TABLE IF EXISTS tasks;
 DROP TABLE IF EXISTS settings;
-DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS sizes;
 DROP TABLE IF EXISTS statuses;
