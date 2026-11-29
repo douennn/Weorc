@@ -13,7 +13,7 @@ maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
 description: "A local-first personal task manager"
 vendor: "douennn"
 homepage: "https://github.com/douennn/weorc"
-license: "MIT"
+license: "AGPL-3.0"
 release: "1"
 
 contents:

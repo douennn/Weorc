@@ -118,10 +118,14 @@ jobs:
       # task release: linux build -> AppImage -> windows build -> zip ->
       # signed manifest (relative artifact URLs for the endpoint provider).
       # The signing key exists only inside this step, on a 0600 temp file,
-      # and is removed on every exit path.
+      # and is removed on every exit path. GIT_COMMITTER_* feed nfpm's
+      # maintainer expansion — unset, the deb control's Maintainer field
+      # renders empty (` <>`).
       - name: Build artifacts and signed manifest
         env:
           WEORC_UPDATER_KEY: ${{ secrets.WEORC_UPDATER_KEY }}
+          GIT_COMMITTER_NAME: douennn
+          GIT_COMMITTER_EMAIL: douennn@users.noreply.github.com
         run: |
           set -euo pipefail
           KEYFILE="$RUNNER_TEMP/updater.key"
@@ -129,7 +133,17 @@ jobs:
           printf '%s' "$WEORC_UPDATER_KEY" > "$KEYFILE"
           chmod 600 "$KEYFILE"
           task release KEY="$KEYFILE"
-          task windows:create:nsis:installer
+          # Per-user scope: no UAC prompt at install, $LOCALAPPDATA\Programs
+          # instead of Program Files — and the writable dir is what lets the
+          # updater's rename-into-place swap work: pkg/updater's Windows
+          # helper never elevates, so a machine-scope install could not
+          # self-update.
+          task windows:create:nsis:installer INSTALL_SCOPE=user
+          # Package-installed users are outside the in-app updater's reach
+          # (root-owned targets), which is why these stay out of the manifest
+          # below — they are install artifacts, not updater payloads.
+          task linux:create:deb
+          task linux:create:rpm
           wails3 updater verify -manifest bin/manifest.json -publickey internal/updatecheck/updater.pub
 
       # Draft is the human's review gate: installed apps never see it
@@ -151,4 +165,6 @@ jobs:
             bin/weorc-linux-x86_64.AppImage \
             bin/weorc-windows-amd64.zip \
             bin/weorc-amd64-installer.exe \
+            bin/weorc.deb \
+            bin/weorc.rpm \
             bin/manifest.json
