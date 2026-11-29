@@ -38,3 +38,22 @@ func TestConfig(t *testing.T) {
 		t.Fatalf("PublicKey is not a PEM PUBLIC KEY (got %q)", block.Type)
 	}
 }
+
+// The consent value convention, pinned where it lives: only the exact
+// string SetAutoUpdate writes enables silent installs.
+func TestEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want bool
+	}{
+		{"true", true},
+		{"false", false},
+		{"", false},
+		{"TRUE", false},
+		{"garbage", false},
+	} {
+		if got := Enabled(tc.raw); got != tc.want {
+			t.Errorf("Enabled(%q) = %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+}

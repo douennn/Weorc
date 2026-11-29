@@ -66,7 +66,7 @@ const bindings = vi.hoisted(() => {
       "ReorderStatuses",
     ]),
     goal: build(["ListGoals", "CreateGoal", "UpdateGoal", "DeleteGoal", "UnarchiveGoal"]),
-    system: build(["Version"]),
+    system: build(["Version", "AutoUpdateEnabled", "SetAutoUpdate"]),
   };
 });
 
@@ -89,7 +89,7 @@ export function stubBindings(answers: Record<string, unknown>): {
 } {
   for (const key of Object.keys(bindings.state.answers)) delete bindings.state.answers[key];
   Object.assign(bindings.state.answers, answers);
-  for (const namespace of [bindings.task, bindings.catalog, bindings.goal]) {
+  for (const namespace of [bindings.task, bindings.catalog, bindings.goal, bindings.system]) {
     for (const mock of Object.values(namespace)) mock.mockClear();
   }
   return {

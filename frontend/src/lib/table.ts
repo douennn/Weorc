@@ -19,7 +19,6 @@ export type ColumnId =
   | "progress"
   | "span"
   | "goals"
-  | "start"
   | "completed";
 
 /** Every field column is togglable from the Columns menu (the leading
@@ -44,7 +43,6 @@ export const DEFAULT_COLUMN_PREFS: ColumnPrefs = {
   progress: true,
   span: true,
   goals: true,
-  start: false,
   completed: false,
 };
 
@@ -58,7 +56,6 @@ export const COLUMN_DEFS: ColumnDef[] = [
   { id: "progress", label: "Progress", width: 96, sortable: "progress" },
   { id: "span", label: "Span", width: 112, sortable: "span" },
   { id: "goals", label: "Goals", width: "flex", sortable: null },
-  { id: "start", label: "Start", width: 112, sortable: null },
   { id: "completed", label: "Completed", width: 112, sortable: null },
 ];
 

@@ -71,12 +71,12 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 	// flow from events — checking the signed release manifest on GitHub
 	// Releases for a newer version. A misconfigured updater must never
 	// keep the window from opening.
-	if configureUpdater(logger, app) {
+	if configureUpdater(logger, app, repo) {
 		go func() {
 			// The page attaches its updater listeners as it loads; check
 			// after it has had the time to do so.
 			time.Sleep(5 * time.Second)
-			runUpdateCheck(logger, app)
+			runUpdateCheck(logger, app, repo)
 		}()
 	}
 
@@ -118,9 +118,10 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 
 // configureUpdater attaches the shipped updater to the app: the pinned
 // config (internal/updatecheck), the Settings row's re-check listener,
-// and the headless flow behind both. false means no checks will run —
-// the app still opens; a broken updater never blocks startup.
-func configureUpdater(logger *slog.Logger, app *application.App) bool {
+// the SPA's consent-flow seam (install/restart), and the headless flow
+// behind all of them. false means no checks will run — the app still
+// opens; a broken updater never blocks startup.
+func configureUpdater(logger *slog.Logger, app *application.App, repo *repository.Repository) bool {
 	cfg, err := updatecheck.Config(version.Version)
 	if err != nil {
 		logger.Warn("updater not configured", "error", err)
@@ -131,17 +132,50 @@ func configureUpdater(logger *slog.Logger, app *application.App) bool {
 		return false
 	}
 	app.Event.On(updatecheck.RecheckEvent, func(*application.CustomEvent) {
-		go runUpdateCheck(logger, app)
+		go runUpdateCheck(logger, app, repo)
+	})
+	// The framework's user:install / user:restart listeners exist only
+	// inside a CheckAndInstall session, which the ask-first path never
+	// opens — these custom events are the always-on seam both modes drive.
+	app.Event.On(updatecheck.InstallEvent, func(*application.CustomEvent) {
+		go func() {
+			if err := app.Updater.DownloadAndInstall(context.Background()); err != nil {
+				logger.Debug("update install", "error", err)
+			}
+		}()
+	})
+	app.Event.On(updatecheck.RestartEvent, func(*application.CustomEvent) {
+		go func() {
+			if err := app.Updater.Restart(context.Background()); err != nil {
+				logger.Debug("update restart", "error", err)
+			}
+		}()
 	})
 	return true
 }
 
-func runUpdateCheck(logger *slog.Logger, app *application.App) {
-	// A failed check (no releases yet, offline) is expected noise, not an
-	// app error — the SPA toasts only failures the user asked for.
-	if err := app.Updater.CheckAndInstall(context.Background()); err != nil {
+// runUpdateCheck runs one update round in the mode the consent setting
+// picks: CheckAndInstall (silent, background) when opted in, Check-only —
+// which surfaces update-available for the SPA to prompt on — when not.
+// A failed check (no releases yet, offline) is expected noise, not an app
+// error — the SPA toasts only failures the user asked for.
+func runUpdateCheck(logger *slog.Logger, app *application.App, repo *repository.Repository) {
+	var err error
+	if autoInstallEnabled(context.Background(), repo) {
+		err = app.Updater.CheckAndInstall(context.Background())
+	} else {
+		_, err = app.Updater.Check(context.Background())
+	}
+	if err != nil {
 		logger.Debug("update check", "error", err)
 	}
+}
+
+// autoInstallEnabled reads the consent checkbox; a failed read keeps the
+// ask-first path — an unreadable row must never switch to silent installs.
+func autoInstallEnabled(ctx context.Context, repo *repository.Repository) bool {
+	raw, _, err := repo.GetSetting(ctx, updatecheck.AutoSettingKey)
+	return err == nil && updatecheck.Enabled(raw)
 }
 
 // singleInstanceID derives the wails single-instance key from the absolute

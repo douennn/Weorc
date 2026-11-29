@@ -43,7 +43,7 @@ describe("viewPrefs persistence", () => {
   it("round-trips a saved prefs object", () => {
     const prefs = {
       filters: { ...DEFAULT_FILTERS, statuses: ["s1"], priority: [1, 2], dueWindow: "week" as const, showCompleted: false },
-      columns: { ...DEFAULT_COLUMN_PREFS, start: true },
+      columns: { ...DEFAULT_COLUMN_PREFS, completed: true },
       widths: { status: 180, title: 420 },
     };
     saveViewPrefs(prefs);

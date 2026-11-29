@@ -63,7 +63,7 @@ const RECORDS: TaskRecord[] = [
     status_display: "Done",
     is_display_done: true,
   }),
-  record({ id: "b", title: "Walk the dog", position: "0000000040", priority: 3, size_id: "sz-m", size_name: "M", due_date: "2999-10-10", start_date: "2026-10-05" }),
+  record({ id: "b", title: "Walk the dog", position: "0000000040", priority: 3, size_id: "sz-m", size_name: "M", due_date: "2999-10-10" }),
 ];
 
 function treeStubs(tasks: TaskRecord[] = RECORDS) {
@@ -333,19 +333,19 @@ describe("TreeTable — sorting & columns", () => {
     expect(titles()).toEqual(["Kitchen reno", "Pick tile samples", "Old chore", "Walk the dog"]);
   });
 
-  it("the columns menu toggles the start extra column", async () => {
+  it("the columns menu toggles the completed extra column", async () => {
     const user = userEvent.setup();
     stubBindings(treeStubs());
 
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
-    expect(screen.queryByRole("columnheader", { name: /start/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /completed/i })).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId("columns-menu"));
-    await waitFor(() => expect(screen.getByTestId("column-row-start")).toBeInTheDocument());
-    await user.click(screen.getByTestId("column-row-start"));
+    await waitFor(() => expect(screen.getByTestId("column-row-completed")).toBeInTheDocument());
+    await user.click(screen.getByTestId("column-row-completed"));
 
-    await waitFor(() => expect(screen.getByRole("columnheader", { name: /start/i })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("columnheader", { name: /completed/i })).toBeInTheDocument());
   });
 
   it("the columns menu toggles a default-on column off and back on", async () => {
@@ -387,14 +387,14 @@ describe("TreeTable — sorting & columns", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
     await user.click(screen.getByTestId("columns-menu"));
-    await waitFor(() => expect(screen.getByTestId("column-row-start")).toBeInTheDocument());
-    await user.click(screen.getByTestId("column-row-start"));
-    expect(screen.getByRole("columnheader", { name: /start/i })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("column-row-completed")).toBeInTheDocument());
+    await user.click(screen.getByTestId("column-row-completed"));
+    expect(screen.getByRole("columnheader", { name: /completed/i })).toBeInTheDocument();
 
     // A fresh mount (page revisit) reads the persisted pref.
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
-    expect(screen.getByRole("columnheader", { name: /start/i })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /completed/i })).toBeInTheDocument();
   });
 });
 
@@ -1087,50 +1087,6 @@ describe("TreeTable — cell editors", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Clear" }));
     await waitFor(() =>
       expect(world.wire.some((w) => w.method === "PatchTask" && w.id === "b" && w.body.due_date === "")).toBe(true),
-    );
-  });
-
-  it("start cell sets the date through the picker", async () => {
-    const world = stubWorld();
-
-    renderWithRouter(routes, ["/tree"]);
-    await screen.findByText("Walk the dog");
-
-    // Start is an extra column — turn it on from the columns menu first.
-    await userEvent.click(screen.getByTestId("columns-menu"));
-    await waitFor(() => expect(screen.getByTestId("column-row-start")).toBeInTheDocument());
-    await userEvent.click(screen.getByTestId("column-row-start"));
-    await waitFor(() => expect(screen.getByRole("columnheader", { name: /start/i })).toBeInTheDocument());
-
-    // Same DatePickerInput cell as due: pick a day and it commits on the
-    // start_date wire field. The fixture starts at 2026-10-05, so the
-    // calendar opens on October 2026.
-    await userEvent.click(screen.getByTestId("start-cell-b"));
-    await userEvent.click(await screen.findByRole("button", { name: /12 October 2026/ }));
-    await waitFor(() =>
-      expect(world.wire.some((w) => w.method === "PatchTask" && w.id === "b" && w.body.start_date === "2026-10-12")).toBe(true),
-    );
-  });
-
-  it("start cell clears through the dropdown's Clear preset", async () => {
-    const world = stubWorld();
-
-    renderWithRouter(routes, ["/tree"]);
-    await screen.findByText("Walk the dog");
-
-    // Start is an extra column — turn it on from the columns menu first.
-    await userEvent.click(screen.getByTestId("columns-menu"));
-    await waitFor(() => expect(screen.getByTestId("column-row-start")).toBeInTheDocument());
-    await userEvent.click(screen.getByTestId("column-row-start"));
-    await waitFor(() => expect(screen.getByRole("columnheader", { name: /start/i })).toBeInTheDocument());
-
-    // Clear is the preset row inside the dropdown, same as due. The wire
-    // sends "" for the nullable column. Only one dropdown is open at a
-    // time, so the Clear button is unambiguous.
-    await userEvent.click(screen.getByTestId("start-cell-b"));
-    await userEvent.click(await screen.findByRole("button", { name: "Clear" }));
-    await waitFor(() =>
-      expect(world.wire.some((w) => w.method === "PatchTask" && w.id === "b" && w.body.start_date === "")).toBe(true),
     );
   });
 

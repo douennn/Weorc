@@ -2,24 +2,13 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/douennn/weorc/internal/models"
 	"github.com/douennn/weorc/internal/utilities"
 )
-
-// nextUpAtLadderDay runs the ladder on its fixed day: NextUp derives today
-// from r.now() — the same UTC seam writes stamp with — so the read pins that
-// seam to the fixtures' day for the duration of the call and restores it
-// immediately (setup and later writes keep the real clock).
-func nextUpAtLadderDay(t *testing.T, ctx context.Context, r *Repository) ([]models.TaskRecord, error) {
-	t.Helper()
-	orig := r.now
-	r.now = func() string { return time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC).Format(utilities.TimeFormat) }
-	defer func() { r.now = orig }()
-	return r.NextUp(ctx)
-}
 
 // onHoldStatusID is a seeded BLOCKING status (tasks carry it as their own
 // status; descendants read the derived Blocked/Blockers labels).
@@ -62,7 +51,7 @@ func TestStatusRenameKeepsRules(t *testing.T) {
 		if _, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Started work", StatusID: idStatusDoing}); err != nil {
 			t.Fatalf("create doing task: %v", err)
 		}
-		ready, err := nextUpAtLadderDay(t, ctx, tasks)
+		ready, err := tasks.NextUp(ctx)
 		if err != nil {
 			t.Fatalf("next-up: %v", err)
 		}
@@ -396,7 +385,7 @@ func TestBlockedBlockersFacts(t *testing.T) {
 	})
 
 	t.Run("blocked work stays out of the ladder; open work is unaffected", func(t *testing.T) {
-		ready, err := nextUpAtLadderDay(t, ctx, tasks)
+		ready, err := tasks.NextUp(ctx)
 		if err != nil {
 			t.Fatalf("next-up: %v", err)
 		}
@@ -436,27 +425,51 @@ func TestProgressAndSpanFacts(t *testing.T) {
 		return recordByID(t, ctx, tasks, id)
 	}
 
-	root, err := tasks.CreateTask(ctx, models.CreateTaskRequest{
-		Title: "Reno", StartDate: "2026-10-01", DueDate: "2026-10-20",
-	})
-	if err != nil {
-		t.Fatalf("create root: %v", err)
+	// Creations run through the clock seam so logged work can predate the
+	// rows created after it (an entry never predates its own task), and
+	// time.Local is pinned off-UTC: the span's start half rolls to the
+	// VIEWER's calendar day, which only shows if local != UTC.
+	previousLocal := time.Local
+	time.Local = time.FixedZone("span-test", -7*60*60)
+	t.Cleanup(func() { time.Local = previousLocal })
+
+	createAt := func(t *testing.T, req models.CreateTaskRequest, age time.Duration) string {
+		t.Helper()
+		orig := tasks.now
+		tasks.now = func() string { return time.Now().UTC().Add(-age).Format(utilities.TimeFormat) }
+		defer func() { tasks.now = orig }()
+		created, err := tasks.CreateTask(ctx, req)
+		if err != nil {
+			t.Fatalf("create %s: %v", req.Title, err)
+		}
+		return created.Task.ID
 	}
-	rootID := root.Task.ID
-	a, err := tasks.CreateTask(ctx, models.CreateTaskRequest{
-		Title: "Paint", ParentID: rootID, StartDate: "2026-10-05", DueDate: "2026-10-12",
-	})
-	if err != nil {
-		t.Fatalf("create a: %v", err)
+	logInterval := func(t *testing.T, taskID string, start, end time.Time) {
+		t.Helper()
+		if _, err := tasks.CreateLogEntry(ctx, taskID,
+			start.Format(utilities.TimeFormat), end.Format(utilities.TimeFormat)); err != nil {
+			t.Fatalf("log on %s: %v", taskID, err)
+		}
 	}
-	if _, err := tasks.CreateTask(ctx, models.CreateTaskRequest{
-		Title: "Tile", ParentID: rootID, StartDate: "2026-10-08", DueDate: "2026-10-18",
-	}); err != nil {
-		t.Fatalf("create b: %v", err)
+	// 02:30 UTC falls on the PREVIOUS day at UTC-7, so the expected span
+	// day can only match if the read rolled the instant to local time.
+	dayAt := func(daysAgo int) time.Time {
+		base := time.Now().UTC().Add(-time.Duration(daysAgo) * 24 * time.Hour)
+		return time.Date(base.Year(), base.Month(), base.Day(), 2, 30, 0, 0, time.UTC)
 	}
 
+	rootID := createAt(t, models.CreateTaskRequest{
+		Title: "Reno", DueDate: "2026-10-20",
+	}, 6*24*time.Hour)
+	a := createAt(t, models.CreateTaskRequest{
+		Title: "Paint", ParentID: rootID, DueDate: "2026-10-12",
+	}, 5*24*time.Hour)
+	createAt(t, models.CreateTaskRequest{
+		Title: "Tile", ParentID: rootID, DueDate: "2026-10-18",
+	}, 5*24*time.Hour)
+
 	t.Run("a leaf carries no progress or span", func(t *testing.T) {
-		rec := record(t, a.Task.ID)
+		rec := record(t, a)
 		if rec.DoneCount != nil || rec.TotalCount != nil || rec.SpanStart != nil || rec.SpanEnd != nil {
 			t.Fatalf("leaf facts = %v/%v/%v/%v, want all nil", rec.DoneCount, rec.TotalCount, rec.SpanStart, rec.SpanEnd)
 		}
@@ -472,18 +485,43 @@ func TestProgressAndSpanFacts(t *testing.T) {
 		}
 	})
 
-	t.Run("the span is min-start/max-due over descendants, root's own dates excluded", func(t *testing.T) {
+	t.Run("the span's start half is the first logged interval over descendants, rolled local", func(t *testing.T) {
 		rec := record(t, rootID)
-		if rec.SpanStart == nil || *rec.SpanStart != "2026-10-05" {
-			t.Fatalf("span_start = %v, want 2026-10-05 (earliest child, not the root's 10-01)", rec.SpanStart)
+		if rec.SpanStart != nil {
+			t.Fatalf("span_start = %v, want nil with nothing logged", rec.SpanStart)
 		}
 		if rec.SpanEnd == nil || *rec.SpanEnd != "2026-10-18" {
 			t.Fatalf("span_end = %v, want 2026-10-18 (latest child, not the root's 10-20)", rec.SpanEnd)
 		}
+
+		rootLog := dayAt(5)
+		logInterval(t, rootID, rootLog, rootLog.Add(time.Hour))
+		rec = record(t, rootID)
+		if rec.SpanStart != nil {
+			t.Fatalf("span_start = %v, want nil — the root's own log stays out of its own span", rec.SpanStart)
+		}
+
+		childLog := dayAt(4)
+		logInterval(t, a, childLog, childLog.Add(time.Hour))
+		want := childLog.Add(-7 * time.Hour).UTC().Format("2006-01-02")
+		if want == rootLog.Add(-7*time.Hour).UTC().Format("2006-01-02") {
+			t.Fatal("fixture: the two logs share a local day, so the exclusion cannot show")
+		}
+		rec = record(t, rootID)
+		if rec.SpanStart == nil || *rec.SpanStart != want {
+			t.Fatalf("span_start = %v, want %s (the child's first log, rolled to local)", rec.SpanStart, want)
+		}
+		if rec.SpanEnd == nil || *rec.SpanEnd != "2026-10-18" {
+			t.Fatalf("span_end = %v, want 2026-10-18", rec.SpanEnd)
+		}
+		// Leaves never roll up: the logged leaf itself still has no span.
+		if leaf := record(t, a); leaf.SpanStart != nil {
+			t.Fatalf("leaf span_start = %v, want nil", leaf.SpanStart)
+		}
 	})
 
 	t.Run("completing one child moves progress to 1 of 2", func(t *testing.T) {
-		if _, err := tasks.CompleteTask(ctx, a.Task.ID, models.CompleteRequest{}); err != nil {
+		if _, err := tasks.CompleteTask(ctx, a, models.CompleteRequest{}); err != nil {
 			t.Fatalf("complete: %v", err)
 		}
 		rec := record(t, rootID)
@@ -505,6 +543,117 @@ func TestProgressAndSpanFacts(t *testing.T) {
 		}
 		if rec.SpanEnd == nil || *rec.SpanEnd != "2026-10-18" {
 			t.Fatalf("span_end = %v, want 2026-10-18 (MIN/MAX skips NULL dates)", rec.SpanEnd)
+		}
+	})
+}
+
+// TestCompleteTaskIsIdempotentAndStatusDirected pins the completion
+// contract: a completion lands
+// on the status the user PICKED, stamps only when the task actually CROSSES
+// into done, and the sweep never re-does a finished child.
+func TestCompleteTaskIsIdempotentAndStatusDirected(t *testing.T) {
+	ctx := context.Background()
+	tasks := setupTestTasks(t)
+	// Deterministic clock: a stamp the rules should not write lands in 2030
+	// and fails the comparison, instead of racing the wall clock.
+	tasks.now = advancingClock()
+	t.Cleanup(func() { tasks.now = utilities.NowISO })
+
+	// A second done status — the column the user picks when there is more
+	// than one way to be finished.
+	accepted, err := tasks.CreateStatus(ctx, models.CreateStatusRequest{Name: "Accepted", Type: statusTypeDone})
+	if err != nil {
+		t.Fatalf("second done status: %v", err)
+	}
+	completedOf := func(t *testing.T, id string) string {
+		t.Helper()
+		got := recordByID(t, ctx, tasks, id).CompletedAt
+		if got == nil {
+			return ""
+		}
+		return *got
+	}
+	fresh := func(t *testing.T, title, parentID string) string {
+		t.Helper()
+		created, err := tasks.CreateTask(ctx, testTaskInput(title, parentID, ""))
+		if err != nil {
+			t.Fatalf("create %s: %v", title, err)
+		}
+		return created.Task.ID
+	}
+
+	t.Run("a completion lands on the picked status", func(t *testing.T) {
+		id := fresh(t, "Picked", "")
+		if _, err := tasks.CompleteTask(ctx, id, models.CompleteRequest{StatusID: accepted.ID}); err != nil {
+			t.Fatalf("complete: %v", err)
+		}
+		rec := recordByID(t, ctx, tasks, id)
+		if rec.StatusID != accepted.ID {
+			t.Fatalf("status = %q, want the picked %q", rec.StatusID, accepted.ID)
+		}
+		if completedOf(t, id) == "" {
+			t.Fatal("crossing into done must stamp completed_at")
+		}
+	})
+
+	t.Run("an already-done task keeps its instant and still moves to the picked status", func(t *testing.T) {
+		id := fresh(t, "Twice", "")
+		if _, err := tasks.CompleteTask(ctx, id, models.CompleteRequest{}); err != nil {
+			t.Fatalf("first complete: %v", err)
+		}
+		stamped := completedOf(t, id)
+		if stamped == "" {
+			t.Fatal("the first completion must stamp")
+		}
+		if _, err := tasks.CompleteTask(ctx, id, models.CompleteRequest{StatusID: accepted.ID}); err != nil {
+			t.Fatalf("second complete: %v", err)
+		}
+		rec := recordByID(t, ctx, tasks, id)
+		if rec.StatusID != accepted.ID {
+			t.Fatalf("status = %q after the second completion, want the picked %q", rec.StatusID, accepted.ID)
+		}
+		if got := completedOf(t, id); got != stamped {
+			t.Fatalf("completed_at = %q after a completion that crossed nothing, want %q", got, stamped)
+		}
+	})
+
+	t.Run("completing onto a non-done status is refused", func(t *testing.T) {
+		id := fresh(t, "Open target", "")
+		before := recordByID(t, ctx, tasks, id)
+		_, err := tasks.CompleteTask(ctx, id, models.CompleteRequest{StatusID: idStatusTodo})
+		var bad *models.BadRequestError
+		if !errors.As(err, &bad) || bad.Field != "status_id" {
+			t.Fatalf("want BadRequest on status_id, got %v", err)
+		}
+		// The advancing clock makes any write visible: a refused completion
+		// must leave updated_at exactly where it was.
+		if after := recordByID(t, ctx, tasks, id); after.UpdatedAt != before.UpdatedAt {
+			t.Fatalf("updated_at = %q after a refused completion, want %q untouched", after.UpdatedAt, before.UpdatedAt)
+		}
+	})
+
+	t.Run("the sweep leaves a finished child's status and instant alone", func(t *testing.T) {
+		parent := fresh(t, "Parent", "")
+		openChild := fresh(t, "Open child", parent)
+		doneChild := fresh(t, "Done child", parent)
+		if _, err := tasks.CompleteTask(ctx, doneChild, models.CompleteRequest{}); err != nil {
+			t.Fatalf("complete the child: %v", err)
+		}
+		childStamp := completedOf(t, doneChild)
+		if childStamp == "" {
+			t.Fatal("the child's own completion must stamp")
+		}
+		if _, err := tasks.CompleteTask(ctx, parent, models.CompleteRequest{Sweep: true}); err != nil {
+			t.Fatalf("sweep: %v", err)
+		}
+		// The finished child keeps both its status and its instant.
+		rec := recordByID(t, ctx, tasks, doneChild)
+		if rec.StatusID != idStatusDone || completedOf(t, doneChild) != childStamp {
+			t.Fatalf("finished child: status %q completed_at %q, want its own %q untouched", rec.StatusID, completedOf(t, doneChild), childStamp)
+		}
+		// The open child crossed: stamped onto the target.
+		if rec2 := recordByID(t, ctx, tasks, openChild); rec2.StatusID != idStatusDone || completedOf(t, openChild) == "" {
+			t.Fatalf("open child: status %q completed_at %q, want a stamped crossing", rec2.StatusID, completedOf(t, openChild))
 		}
 	})
 }

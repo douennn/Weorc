@@ -31,7 +31,6 @@ export interface TaskRecord {
   total_count?: number;
   span_start?: string;
   span_end?: string;
-  start_date?: string;
   due_date?: string;
   position: string;
   created_at: string;
@@ -186,7 +185,6 @@ export type UpdateTaskRequest = Partial<{
   priority: number;
   clear_priority: boolean;
   size_id: string;
-  start_date: string;
   due_date: string;
   archived: boolean;
   dissolve: boolean;
@@ -201,7 +199,6 @@ export interface EditTaskValues {
   description: string;
   priority: string | null;
   due_date: string;
-  start_date: string;
   /** Selected goal ids (mapped to names by the caller before PATCHing). */
   goals: string[];
   /** Size id, or null when cleared (the caller sends "" → NULL server-side). */
@@ -227,7 +224,6 @@ export interface CreateTaskRequest {
   description?: string;
   priority?: number;
   size_id?: string;
-  start_date?: string;
   due_date?: string;
   goals?: string[];
   /** Work state to create in; absent = the server's default todo. */

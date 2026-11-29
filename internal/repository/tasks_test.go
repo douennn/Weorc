@@ -437,6 +437,44 @@ func TestInInboxFact(t *testing.T) {
 	if got[bare.Task.ID] {
 		t.Fatal("a root with children should not read untriaged")
 	}
+
+	// The start half of "nothing set" reads the Work Log now: any interval
+	// marks the capture triaged, and the rule re-derives both ways — delete
+	// the last interval and the task reads untriaged again.
+	logged, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Logged capture"})
+	if err != nil {
+		t.Fatalf("create logged: %v", err)
+	}
+	entry, err := tasks.CreateLogEntry(ctx, logged.Task.ID,
+		time.Now().UTC().Format(utilities.TimeFormat),
+		time.Now().UTC().Add(time.Hour).Format(utilities.TimeFormat))
+	if err != nil {
+		t.Fatalf("log: %v", err)
+	}
+	if got = inboxIDs(t); got[logged.Task.ID] {
+		t.Fatal("logging time is a triage act — not untriaged")
+	}
+	if err := tasks.DeleteLogEntry(ctx, logged.Task.ID, entry.ID); err != nil {
+		t.Fatalf("delete log: %v", err)
+	}
+	if got = inboxIDs(t); !got[logged.Task.ID] {
+		t.Fatal("with no intervals left the capture reads untriaged again")
+	}
+
+	// A future block counts too: planned = logged, so scheduling work is a
+	// triage act before any of it happens.
+	planned, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Planned capture"})
+	if err != nil {
+		t.Fatalf("create planned: %v", err)
+	}
+	if _, err := tasks.CreateLogEntry(ctx, planned.Task.ID,
+		time.Now().UTC().Add(2*time.Hour).Format(utilities.TimeFormat),
+		time.Now().UTC().Add(3*time.Hour).Format(utilities.TimeFormat)); err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if got = inboxIDs(t); got[planned.Task.ID] {
+		t.Fatal("a planned block is an interval — the capture is triaged")
+	}
 }
 
 func TestMoveTaskReorderingAndReparenting(t *testing.T) {
@@ -964,11 +1002,6 @@ func TestDateInvariant(t *testing.T) {
 		assertDateBadRequest(t, err, "due_date")
 	})
 
-	t.Run("create refuses a malformed start_date", func(t *testing.T) {
-		_, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Bad start", StartDate: "2026-13-99"})
-		assertDateBadRequest(t, err, "start_date")
-	})
-
 	t.Run("update refuses a malformed due_date and changes nothing", func(t *testing.T) {
 		created, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Keeper", DueDate: "2026-10-10"})
 		if err != nil {
@@ -990,25 +1023,13 @@ func TestDateInvariant(t *testing.T) {
 		}
 	})
 
-	t.Run("update refuses a malformed start_date too", func(t *testing.T) {
-		created, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Start keeper"})
-		if err != nil {
-			t.Fatalf("create: %v", err)
-		}
-		_, err = tasks.UpdateTask(ctx, created.Task.ID, models.UpdateTaskRequest{StartDate: strPtr("next tuesday")})
-		assertDateBadRequest(t, err, "start_date")
-	})
-
 	t.Run("valid dates land", func(t *testing.T) {
-		created, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Dated", DueDate: "2026-10-12", StartDate: "2026-10-08"})
+		created, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Dated", DueDate: "2026-10-12"})
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}
 		if created.Task.DueDate == nil || *created.Task.DueDate != "2026-10-12" {
 			t.Fatalf("due_date = %v, want 2026-10-12", created.Task.DueDate)
-		}
-		if created.Task.StartDate == nil || *created.Task.StartDate != "2026-10-08" {
-			t.Fatalf("start_date = %v, want 2026-10-08", created.Task.StartDate)
 		}
 	})
 
@@ -1023,7 +1044,7 @@ func TestDateInvariant(t *testing.T) {
 		}
 		ladderOrder := func() []string {
 			t.Helper()
-			ready, err := nextUpAtLadderDay(t, ctx, tasks)
+			ready, err := tasks.NextUp(ctx)
 			if err != nil {
 				t.Fatalf("next-up: %v", err)
 			}

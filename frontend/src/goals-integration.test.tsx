@@ -269,8 +269,10 @@ describe("goals integration", () => {
       "CompleteTask:gp-sow",
       "PatchTask:gp-sow",
     ]);
-    expect(writesOf(wire)[0]!.args[1]).toEqual({ sweep: false });
-    expect(writesOf(wire)[1]!.args[1]).toEqual({ sweep: true });
+    // The completion carries the status the save picked — the
+    // sweep retry carries it too — and the field PATCH sends none.
+    expect(writesOf(wire)[0]!.args[1]).toEqual({ sweep: false, status_id: "s-done" });
+    expect(writesOf(wire)[1]!.args[1]).toEqual({ sweep: true, status_id: "s-done" });
     // The completion carried the status — the field PATCH sends no status_id.
     expect(writesOf(wire)[2]!.args[1]).not.toHaveProperty("status_id");
     expect(showErrorToastMock).not.toHaveBeenCalled();

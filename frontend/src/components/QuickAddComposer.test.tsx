@@ -198,7 +198,7 @@ describe("QuickAddComposer", () => {
     expect(backend.posts[0]).toMatchObject({ title: "Paint", goals: ["Reno"], priority: 2 });
   });
 
-  it("start/size tokens ride the wire — size by catalog id, dates ISO; ! stays title", async () => {
+  it("size rides the wire by catalog id, the retired >date claim sets nothing; ! stays title", async () => {
     const user = userEvent.setup();
     const backend = stubBackend({ sizes: [{ id: "sz-l", name: "L", points: 8 }] });
     renderWithRouter(routes, ["/home"]);
@@ -211,15 +211,17 @@ describe("QuickAddComposer", () => {
       expect(backend.posts).toHaveLength(1);
     });
     // Size NAME resolved to the catalog id at the wire (same seam as goals
-    // names). The old pin sigil is retired: "!2026-11-03" is now a bare
-    // date (the due date) with the stray "!" left in the title.
+    // names). The `>date` sigil retired with the start date: its date is
+    // claimed and dropped — no start field, no due from it. The old pin
+    // sigil is retired too: "!2026-11-03" is now a bare date (the due date)
+    // with the stray "!" left in the title.
     expect(backend.posts[0]).toMatchObject({
       title: "Deck !",
       size_id: "sz-l",
-      start_date: "2026-11-01",
       due_date: "2026-11-03",
       description: "tiles budget",
     });
+    expect(backend.posts[0]).not.toHaveProperty("start_date");
   });
 
   it("a saved paste lands in the dataset — the loader refetched and the raw page shows it", async () => {

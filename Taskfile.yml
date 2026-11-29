@@ -41,6 +41,10 @@ tasks:
       # default ./... run above excludes them (package main only; the tag
       # touches nothing else).
       - go test -tags server .
+      # The production tag drops seed_dev.go: the shipper registers no seed
+      # hook, so its seed argument is inert. This run proves package main
+      # still compiles under the release flags with nothing to leak.
+      - go test -tags production .
 
   test:web:
     desc: Vitest web tests

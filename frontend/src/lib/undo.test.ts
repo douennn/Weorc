@@ -463,7 +463,6 @@ describe("write-back wire contract", () => {
       completed_at: "",
       priority: 2,
       size_id: "sz-m",
-      start_date: "",
       due_date: "2026-11-01",
       goals: [],
     });

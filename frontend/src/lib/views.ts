@@ -154,7 +154,12 @@ type KanbanDrop =
 export function resolveKanbanDrop(task: TaskRecord, column: Status | undefined): KanbanDrop {
   if (!column || column.id === task.status_id) return { kind: "none" };
   if (column.type === "done") {
-    return task.is_display_done ? { kind: "none" } : { kind: "complete" };
+    // Drag-to-Done IS completion — even for a card that already reads
+    // display-done: the act is idempotent server-side (it keeps the instant
+    // and lands on the picked column), so the drop routes instead of
+    // vanishing. Dropping onto the card's own status
+    // is caught by the same-column check above.
+    return { kind: "complete" };
   }
   return { kind: "move", statusID: column.id };
 }

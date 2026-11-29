@@ -8,6 +8,7 @@ import {
   TaskService,
   CatalogService,
   GoalService,
+  SystemService,
 } from "../../bindings/github.com/douennn/weorc/internal/services";
 
 // Typed against the generated TaskRecord: tsc guards the fixture's shape, so
@@ -54,7 +55,6 @@ describe("bindingsStub", () => {
       status_id: "",
       priority: null,
       size_id: "",
-      start_date: "",
       due_date: "",
       goals: [],
     };
@@ -78,7 +78,6 @@ describe("bindingsStub", () => {
       status_id: "",
       priority: null,
       size_id: "",
-      start_date: "",
       due_date: "",
       goals: [],
     };
@@ -108,5 +107,6 @@ describe("bindingsStub", () => {
     expect(names(TaskService)).toEqual(names(actual.TaskService));
     expect(names(CatalogService)).toEqual(names(actual.CatalogService));
     expect(names(GoalService)).toEqual(names(actual.GoalService));
+    expect(names(SystemService)).toEqual(names(actual.SystemService));
   });
 });

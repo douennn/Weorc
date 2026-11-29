@@ -10,6 +10,7 @@ import {
   startUpdaterWatch,
   useUpdater,
 } from "@/lib/updater";
+import { resetBindings, stubBindings } from "@/test/bindingsStub";
 
 // The SPA's updater half: host events drive the store and the two toasts;
 // user actions cross back to the host as events. The runtime is mocked —
@@ -23,10 +24,6 @@ vi.mock("@wailsio/runtime", () => ({
       UpdateAvailable: "wails:updater:update-available",
       UpdateReady: "wails:updater:update-ready",
       Error: "wails:updater:error",
-      User: {
-        Install: "wails:updater:user:install",
-        Restart: "wails:updater:user:restart",
-      },
     },
   },
 }));
@@ -52,6 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  resetBindings();
 });
 
 describe("updater watch", () => {
@@ -61,12 +59,28 @@ describe("updater watch", () => {
     expect(on).toHaveBeenCalledTimes(3);
   });
 
-  it("an available update lands in the store and offers Install", () => {
+  it("ask-first (the default): an available update prompts before anything downloads", async () => {
     startUpdaterWatch();
     handler(AVAILABLE)({ data: { version: "0.0.2" } });
 
+    // The settings read resolves before the prompt: the host chose the
+    // mode at check time, the SPA only renders the ask-first half.
+    await vi.waitFor(() =>
+      expect(show).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "update-available", color: "teal" }),
+      ),
+    );
     expect(useUpdater.getState().available).toBe("0.0.2");
-    expect(show).toHaveBeenCalledWith(expect.objectContaining({ id: "update-available", color: "teal" }));
+  });
+
+  it("silent mode: the available event never prompts — the host installs in the background", async () => {
+    stubBindings({ AutoUpdateEnabled: true });
+    startUpdaterWatch();
+    handler(AVAILABLE)({ data: { version: "0.0.2" } });
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(show).not.toHaveBeenCalled();
+    expect(useUpdater.getState().available).toBeNull();
   });
 
   it("a staged update flips the store to ready", () => {
@@ -89,10 +103,10 @@ describe("updater watch", () => {
 
   it("the user actions cross back as host events", () => {
     installUpdate();
-    expect(emit).toHaveBeenCalledWith("wails:updater:user:install");
+    expect(emit).toHaveBeenCalledWith("weorc:updater:install");
 
     restartUpdate();
-    expect(emit).toHaveBeenCalledWith("wails:updater:user:restart");
+    expect(emit).toHaveBeenCalledWith("weorc:updater:restart");
 
     recheckForUpdates();
     expect(emit).toHaveBeenCalledWith(RECHECK_EVENT);

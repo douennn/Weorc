@@ -42,7 +42,17 @@ func parseLogInstant(value, field string) (time.Time, error) {
 // task twice at once — the invariant is enforced at the server, not just
 // the grid). Future intervals are legal — planning IS logging. excludeID
 // skips one entry (update rewrites itself).
-func (r *Repository) normalizeLogEntry(ctx context.Context, taskID, excludeID, startAt, endAt string) (start, end time.Time, err error) {
+//
+// It runs on the CALLER's executor, so the check and the write share one
+// transaction. As separate statements the pair is check-then-write: two
+// writers can both pass the overlap test before either inserts and both
+// land (the pool's single connection serializes statements, not the pair),
+// and the loser would then be invisible to a rule the grid enforces.
+// The transaction covers this process's writers only — the app is the
+// database's sole writer — so a second process sharing the database file
+// can still surface a busy/snapshot error the invariant cannot prevent;
+// that failure is the caller's to retry or report.
+func (r *Repository) normalizeLogEntry(ctx context.Context, e dbtx, taskID, excludeID, startAt, endAt string) (start, end time.Time, err error) {
 	start, err = parseLogInstant(startAt, "start_at")
 	if err != nil {
 		return time.Time{}, time.Time{}, err
@@ -63,7 +73,7 @@ func (r *Repository) normalizeLogEntry(ctx context.Context, taskID, excludeID, s
 	// exist; unlike Work Notes, archived tasks ACCEPT writes (you remember
 	// Friday's hour after archiving).
 	var createdAt string
-	err = r.db.QueryRowContext(ctx, "SELECT created_at FROM tasks WHERE id = ?", taskID).Scan(&createdAt)
+	err = e.QueryRowContext(ctx, "SELECT created_at FROM tasks WHERE id = ?", taskID).Scan(&createdAt)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return time.Time{}, time.Time{}, models.ErrNotFound
@@ -78,7 +88,7 @@ func (r *Repository) normalizeLogEntry(ctx context.Context, taskID, excludeID, s
 	// Overlap: entries on one task are disjoint — you can't work the same
 	// task twice at once. Adjacent intervals (end == next start) are legal.
 	var clash int
-	err = r.db.QueryRowContext(ctx, `
+	err = e.QueryRowContext(ctx, `
 SELECT 1 FROM task_log
 WHERE task_id = ? AND id != ? AND start_at < ? AND end_at > ? LIMIT 1`,
 		taskID, excludeID, end.UTC().Format(utilities.TimeFormat), start.UTC().Format(utilities.TimeFormat)).Scan(&clash)
@@ -173,8 +183,16 @@ ORDER BY l.start_at ASC, l.id ASC`, strings.Join(conds, " AND "))
 // CreateLogEntry appends an interval to the task's log. The task must
 // exist and may be archived (backdating into archived work).
 func (r *Repository) CreateLogEntry(ctx context.Context, taskID, startAt, endAt string) (models.WorkLogEntry, error) {
-	start, end, err := r.normalizeLogEntry(ctx, taskID, "", startAt, endAt)
+	// One tx: the overlap check and the insert are one unit, so the second
+	// writer's check runs only after the first one's commit — both writers
+	// passing the check and both inserting is what the rule forbids.
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
+		return models.WorkLogEntry{}, fmt.Errorf("begin log entry: %w", err)
+	}
+	start, end, err := r.normalizeLogEntry(ctx, tx, taskID, "", startAt, endAt)
+	if err != nil {
+		_ = tx.Rollback()
 		return models.WorkLogEntry{}, err
 	}
 	now := r.now()
@@ -186,11 +204,15 @@ func (r *Repository) CreateLogEntry(ctx context.Context, taskID, startAt, endAt 
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	if _, err := r.db.ExecContext(ctx, `
+	if _, err := tx.ExecContext(ctx, `
 INSERT INTO task_log (id, task_id, start_at, end_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?)`,
 		entry.ID, entry.TaskID, entry.StartAt, entry.EndAt, entry.CreatedAt, entry.UpdatedAt); err != nil {
+		_ = tx.Rollback()
 		return models.WorkLogEntry{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return models.WorkLogEntry{}, fmt.Errorf("commit log entry: %w", err)
 	}
 	r.logger.Info("work log entry created", "task_id", taskID, "entry_id", entry.ID)
 	return entry, nil
@@ -199,21 +221,33 @@ VALUES (?, ?, ?, ?, ?, ?)`,
 // UpdateLogEntry rewrites an entry's interval (updated_at advances,
 // created_at is preserved — the Work Notes contract shape).
 func (r *Repository) UpdateLogEntry(ctx context.Context, taskID, entryID, startAt, endAt string) (models.WorkLogEntry, error) {
-	start, end, err := r.normalizeLogEntry(ctx, taskID, entryID, startAt, endAt)
+	// One tx, for the same reason as create: the overlap check must not run
+	// against a state the rewrite then invalidates.
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
+		return models.WorkLogEntry{}, fmt.Errorf("begin log entry rewrite: %w", err)
+	}
+	start, end, err := r.normalizeLogEntry(ctx, tx, taskID, entryID, startAt, endAt)
+	if err != nil {
+		_ = tx.Rollback()
 		return models.WorkLogEntry{}, err
 	}
 	now := r.now()
-	result, err := r.db.ExecContext(ctx, `
+	result, err := tx.ExecContext(ctx, `
 UPDATE task_log SET start_at = ?, end_at = ?, updated_at = ?
 WHERE id = ? AND task_id = ?`,
 		start.UTC().Format(utilities.TimeFormat), end.UTC().Format(utilities.TimeFormat),
 		now, entryID, taskID)
 	if err != nil {
+		_ = tx.Rollback()
 		return models.WorkLogEntry{}, err
 	}
 	if rows, _ := result.RowsAffected(); rows == 0 {
+		_ = tx.Rollback()
 		return models.WorkLogEntry{}, models.ErrNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return models.WorkLogEntry{}, fmt.Errorf("commit log entry rewrite: %w", err)
 	}
 	r.logger.Info("work log entry updated", "task_id", taskID, "entry_id", entryID)
 	return r.getLogEntry(ctx, taskID, entryID)

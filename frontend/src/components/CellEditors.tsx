@@ -2,9 +2,9 @@
 // Each editor = a control showing the current value
 // (dimmed "—" when unset) plus its picker; every commit routes through the
 // task-actions adapter's single-field intents (setPriority/setSize/
-// setStartDate/setDueDate/setGoals/moveStatus). Due and Start are Mantine
-// DatePickerInput cells — they commit on pick, clear via their × affordance,
-// and bind YYYY-MM-DD (the wire format, same as the deep-edit modal's
+// setDueDate/setGoals/moveStatus). Due is a Mantine DatePickerInput cell —
+// it commits on pick, clears via its × affordance,
+// and binds YYYY-MM-DD (the wire format, same as the deep-edit modal's
 // fields).
 import { useState } from "react";
 import { Badge, Button, Group, Menu, MultiSelect, Popover, Stack, Text, Tooltip } from "@mantine/core";
@@ -201,11 +201,6 @@ function DateEditor({
 // DueEditor: the due date with its overdue/today display facts.
 export function DueEditor({ task, meta, onSet, testid }: { task: TaskRecord; meta: DueMeta | null; onSet: (date: string | null) => void; testid: string }) {
   return <DateEditor aria={`Due date of ${task.title}`} value={task.due_date} meta={meta} onSet={onSet} testid={testid} />;
-}
-
-// StartEditor: the start date — plain date, no overdue/today facts.
-export function StartEditor({ task, onSet, testid }: { task: TaskRecord; onSet: (date: string | null) => void; testid: string }) {
-  return <DateEditor aria={`Start date of ${task.title}`} value={task.start_date} onSet={onSet} testid={testid} />;
 }
 
 // GoalsEditor: the chip row is the edit trigger (goal chips never link —

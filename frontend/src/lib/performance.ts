@@ -12,6 +12,9 @@
 
 import dayjs, { type Dayjs } from "dayjs";
 import { localShortDate } from "@/lib/day";
+// The id→points and id→rank maps are the same lookup the tree's sorting
+// builds — one rule, one construction.
+import { sizeSortRank, statusSortRank } from "@/lib/table";
 import type { Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
 
 export const WINDOW_PRESETS = [7, 30, 90] as const;
@@ -255,8 +258,8 @@ function ownPoints(task: TaskRecord, pointsOf: Map<string, number>): number {
  *  points (unestimated = 1). NOT `points_total` — that is the descendant
  *  roll-up; summing it across tasks double-counts subtrees. */
 export function workloadSegments(tasks: TaskRecord[], sizes: Size[], statuses: Status[], goalId: string | null): WorkloadSegment[] {
-  const pointsOf = new Map(sizes.map((s) => [s.id, s.points]));
-  const rankOf = new Map(statuses.map((s) => [s.id, s.rank]));
+  const pointsOf = sizeSortRank(sizes);
+  const rankOf = statusSortRank(statuses);
   const byStatus = new Map<string, WorkloadSegment>();
   for (const task of openTasks(tasks, goalId)) {
     const seg = byStatus.get(task.status_id) ?? { statusId: task.status_id, name: task.status_name, count: 0, points: 0 };
@@ -289,7 +292,7 @@ export function freshnessBuckets(tasks: TaskRecord[], goalId: string | null, now
  *  archived out): points cleared per day of the window, so an XL task
  *  counts as its weight — the window is both the lens and the rate. */
 export function forecast(tasks: TaskRecord[], sizes: Size[], goalId: string | null, from: Dayjs, to: Dayjs): Forecast {
-  const pointsOf = new Map(sizes.map((s) => [s.id, s.points]));
+  const pointsOf = sizeSortRank(sizes);
   const fromMs = from.valueOf();
   const toMs = to.valueOf();
   const spanDays = Math.max(1, to.diff(from, "day"));

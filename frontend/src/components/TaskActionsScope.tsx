@@ -37,7 +37,7 @@ export function TaskActionsScope({ children }: { children: ReactNode }) {
     <TaskActionsContext.Provider value={actions}>
       {children}
       <SweepPromptModal
-        task={actions.sweepTarget}
+        task={actions.sweepTarget?.task ?? null}
         onCancel={actions.cancelSweep}
         onConfirm={actions.confirmSweep}
       />

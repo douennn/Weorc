@@ -357,7 +357,7 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
 
   const rowActions: TaskRowActions = useMemo(
     () => ({
-      onComplete: (task) => actionsRef.current.complete(task),
+      onComplete: (task, statusID) => actionsRef.current.complete(task, statusID),
       // Title click and Enter-on-row open the deep-edit modal — the
       // same seam the row menu's "Edit details…" opens.
       onOpenEdit: (task) => actionsRef.current.editDetails(task),
@@ -374,7 +374,6 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
       onSetPriority: (task, priority) => actionsRef.current.setPriority(task, priority),
       onSetSize: (task, sizeID) => actionsRef.current.setSize(task, sizeID),
       onSetDueDate: (task, date) => actionsRef.current.setDueDate(task, date),
-      onSetStartDate: (task, date) => actionsRef.current.setStartDate(task, date),
       onSetGoals: (task, goalNames) => actionsRef.current.setGoals(task, goalNames),
       onAddChildOpen: (task) => actionsRef.current.openAddChild(task),
       onEditDetails: (task) => actionsRef.current.editDetails(task),

@@ -115,8 +115,8 @@ export async function duplicateTask(id: string, cascade: boolean): Promise<Mutat
   return wire(res.task);
 }
 
-export async function completeTask(id: string, sweep: boolean): Promise<MutationResponse> {
-  const res = await unwrap(TaskService.CompleteTask(id, { sweep }));
+export async function completeTask(id: string, sweep: boolean, statusID?: string): Promise<MutationResponse> {
+  const res = await unwrap(TaskService.CompleteTask(id, { sweep, status_id: statusID ?? "" }));
   return wire(res.task);
 }
 

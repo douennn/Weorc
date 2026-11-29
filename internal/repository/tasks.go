@@ -48,9 +48,12 @@ sub(id) AS (
 
 const tasksDisplaySQL = `
 WITH RECURSIVE
-live AS (
+-- MATERIALIZED: the recursive walk below joins this CTE once per work row;
+-- without the keyword SQLite re-evaluates it per row (measured O(n²): 2000
+-- rows = 1180 ms without it, 31 ms with — see BenchmarkListTasks).
+live AS MATERIALIZED (
     SELECT t.id, t.parent_id, t.title, t.description, t.status_id,
-           t.priority, t.size_id, t.start_date, t.due_date, t.position,
+           t.priority, t.size_id, t.due_date, t.position,
            t.completed_at, t.created_at, t.updated_at,
            s.name AS status_name, (s.type = 'done') AS own_done,
            -- Terminal = done OR cancelled: the roll-up reads terminal, the
@@ -68,6 +71,13 @@ subtree(root_id, member_id) AS (
     FROM subtree s
     JOIN live ch ON ch.parent_id = s.member_id
 ),
+-- The Work Log's earliest interval per task: the derived start's only
+-- source (a task's start is when work first began or is next planned).
+logstart AS MATERIALIZED (
+    SELECT task_id, MIN(start_at) AS first_start
+    FROM task_log
+    GROUP BY task_id
+),
 agg AS (
     SELECT s.root_id,
            COUNT(*) AS member_count,
@@ -83,15 +93,18 @@ agg AS (
            -- root itself excluded — it is the container, not its own progress).
            SUM(CASE WHEN m.id != s.root_id AND m.own_done THEN 1 ELSE 0 END) AS done_count,
            SUM(CASE WHEN m.id != s.root_id THEN 1 ELSE 0 END) AS total_count,
-           -- Date span: earliest descendant start, latest descendant due
-           -- (MIN/MAX skip NULLs; ISO text compares lexicographically). The
-           -- root's own dates stay out — the span is the subtree's footprint,
-           -- never written back to any row.
-           MIN(CASE WHEN m.id = s.root_id THEN NULL ELSE m.start_date END) AS span_start,
+           -- Date span: the descendants' first logged interval and latest
+           -- due (MIN/MAX skip NULLs; ISO text compares lexicographically).
+           -- The root's own dates stay out — the span is the subtree's
+           -- footprint, never written back to any row. The start side
+           -- arrives as an INSTANT here; the read rolls it to the viewer's
+           -- local day.
+           MIN(CASE WHEN m.id = s.root_id THEN NULL ELSE ls.first_start END) AS span_start_at,
            MAX(CASE WHEN m.id = s.root_id THEN NULL ELSE m.due_date END) AS span_end
     FROM subtree s
     JOIN live m ON m.id = s.member_id
     LEFT JOIN sizes sz ON sz.id = m.size_id
+    LEFT JOIN logstart ls ON ls.task_id = m.id
     GROUP BY s.root_id
 ),
 -- Every (node, ancestor, depth) triple for the blocked label and breadcrumbs.
@@ -105,7 +118,7 @@ ancestors(node_id, ancestor_id, depth) AS (
 )
 SELECT
     t.id, t.parent_id, t.title, t.description, t.status_id,
-    t.priority, t.size_id, sz.name, t.start_date, t.due_date, t.position,
+    t.priority, t.size_id, sz.name, t.due_date, t.position,
     t.created_at, t.updated_at,
     st.name AS status_name,
     CASE WHEN ag.points_total = 0 THEN NULL ELSE ag.points_total END,
@@ -113,7 +126,7 @@ SELECT
     -- to show, same gate as compute-up) and the descendant date span.
     CASE WHEN ag.member_count > 1 THEN ag.done_count END,
     CASE WHEN ag.member_count > 1 THEN ag.total_count END,
-    ag.span_start,
+    ag.span_start_at,
     ag.span_end,
     CASE WHEN ag.member_count > 1 AND ag.min_desc_terminal = 1 THEN 1 ELSE 0 END,
     -- Effective display status: a hold leads (its type IS the task's
@@ -136,10 +149,14 @@ SELECT
          WHEN ag.member_count > 1 THEN ag.min_desc_terminal
          ELSE CASE WHEN st.type IN ('done', 'cancelled') THEN 1 ELSE 0 END END AS is_display_done,
     -- Derived Inbox (data model doc §4): untriaged = live root, not
-    -- display-done, and nothing set — no due, start, priority, size, goals,
-    -- or children. Each property is a triage act; capture stamps nothing.
+    -- display-done, and nothing set — no due, priority, size, goals, logged
+    -- time, or children. Each property is a triage act; capture stamps
+    -- nothing. Any interval counts — a future block included (planned =
+    -- logged) — and the rule re-derives both ways: delete the last one and
+    -- the task reads untriaged again.
     CASE WHEN t.parent_id IS NULL
-              AND t.due_date IS NULL AND t.start_date IS NULL
+              AND t.due_date IS NULL
+              AND NOT EXISTS (SELECT 1 FROM task_log lg WHERE lg.task_id = t.id)
               AND t.priority IS NULL AND t.size_id IS NULL
               AND ag.member_count = 1
               AND NOT EXISTS (SELECT 1 FROM task_goals tg WHERE tg.task_id = t.id)
@@ -236,12 +253,21 @@ ORDER BY c.node_id, c.depth DESC
 // exception to inline SQL (docs/weorc-architecture.md).
 const insertTaskSQL = `
 INSERT INTO tasks (id, parent_id, title, description, status_id, completed_at, priority,
-                   size_id, start_date, due_date, position, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                   size_id, due_date, position, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-// completeTaskSQL runs twice in CompleteTask: the swept ids and the task
-// itself — byte-identical, so one definition.
-const completeTaskSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`
+// completeStampSQL runs a completion on a CROSSING into done: onto the
+// picked status with a fresh instant. completeKeepSQL is the other half of
+// the same crossing rule: an already-done task moves onto
+// the status the user picked but keeps the instant it earned — the sweep
+// variant guards its descendants the same way, so a finished child keeps
+// both its status and its instant (a sweep completes open work; it does not
+// re-do finished work).
+const completeStampSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`
+const completeKeepSQL = `UPDATE tasks SET status_id = ?, updated_at = ? WHERE id = ?`
+const completeSweepSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ?
+WHERE id = ? AND NOT EXISTS (
+    SELECT 1 FROM statuses s WHERE s.id = tasks.status_id AND s.type = 'done')`
 
 // insertTaskGoalSQL tags a task in attachGoalIDs and restoreGoalMembers.
 const insertTaskGoalSQL = `INSERT OR IGNORE INTO task_goals (task_id, goal_id) VALUES (?, ?)`
@@ -293,7 +319,6 @@ func (r *Repository) queryDisplay(ctx context.Context, sqlText string, args []an
 			totalCount    sql.NullInt64
 			spanStart     sql.NullString
 			spanEnd       sql.NullString
-			startDate     sql.NullString
 			dueDate       sql.NullString
 			completedAt   sql.NullString
 			statusType    string
@@ -307,7 +332,7 @@ func (r *Repository) queryDisplay(ctx context.Context, sqlText string, args []an
 		)
 		if err := rows.Scan(
 			&rec.ID, &parentID, &rec.Title, &description, &rec.StatusID,
-			&priority, &sizeID, &sizeName, &startDate, &dueDate, &rec.Position,
+			&priority, &sizeID, &sizeName, &dueDate, &rec.Position,
 			&rec.CreatedAt, &rec.UpdatedAt, &rec.StatusName,
 			&pointsTotal, &doneCount, &totalCount, &spanStart, &spanEnd, &ready, &rec.StatusDisplay, &isDisplayDone, &inInbox, &completedAt,
 			&statusType, &ownDone, &held, &blocked, &blockers,
@@ -322,9 +347,8 @@ func (r *Repository) queryDisplay(ctx context.Context, sqlText string, args []an
 		rec.PointsTotal = nullIntPtr(pointsTotal)
 		rec.DoneCount = nullIntPtr(doneCount)
 		rec.TotalCount = nullIntPtr(totalCount)
-		rec.SpanStart = nullStringPtr(spanStart)
+		rec.SpanStart = spanDay(spanStart)
 		rec.SpanEnd = nullStringPtr(spanEnd)
-		rec.StartDate = nullStringPtr(startDate)
 		rec.DueDate = nullStringPtr(dueDate)
 		rec.Ready = ready == 1
 		rec.IsDisplayDone = isDisplayDone == 1
@@ -342,6 +366,22 @@ func (r *Repository) queryDisplay(ctx context.Context, sqlText string, args []an
 		return nil, fmt.Errorf("iterate tasks: %w", err)
 	}
 	return records, nil
+}
+
+// spanDay rolls the work log's earliest interval (a canonical UTC instant)
+// to the viewer's local calendar day — the span's start half is a date, and
+// only the day is local; instants stay UTC on the wire. An unparseable
+// instant is absent rather than guessed.
+func spanDay(instant sql.NullString) *string {
+	if !instant.Valid {
+		return nil
+	}
+	parsed, err := time.Parse(utilities.TimeFormat, instant.String)
+	if err != nil {
+		return nil
+	}
+	day := parsed.In(time.Local).Format("2006-01-02")
+	return &day
 }
 
 // attachBreadcrumbs fills each record's ancestor path (root → parent).
@@ -510,9 +550,6 @@ func (r *Repository) CreateTask(ctx context.Context, req models.CreateTaskReques
 	if req.Priority != nil && (*req.Priority < 1 || *req.Priority > 4) {
 		return models.MutationResponse{}, &models.BadRequestError{Code: models.CodeValidation, Message: "priority must be 1..4", Field: fieldPriority}
 	}
-	if err := requireDateString(req.StartDate, "start_date"); err != nil {
-		return models.MutationResponse{}, err
-	}
 	if err := requireDateString(req.DueDate, "due_date"); err != nil {
 		return models.MutationResponse{}, err
 	}
@@ -549,7 +586,6 @@ func (r *Repository) CreateTask(ctx context.Context, req models.CreateTaskReques
 		title, sql.NullString{String: req.Description, Valid: req.Description != ""},
 		statusID, completedAt, req.Priority,
 		sql.NullString{String: req.SizeID, Valid: req.SizeID != ""},
-		sql.NullString{String: req.StartDate, Valid: req.StartDate != ""},
 		sql.NullString{String: req.DueDate, Valid: req.DueDate != ""},
 		positionKey, now, now,
 	); err != nil {
@@ -634,7 +670,7 @@ func (r *Repository) DuplicateTask(ctx context.Context, taskID string, req model
 		if _, err := tx.ExecContext(ctx, insertTaskSQL,
 			newID[s.id], parent,
 			s.title, s.description, s.statusID, completedAt, s.priority,
-			s.sizeID, s.startDate, s.dueDate, position, now, now,
+			s.sizeID, s.dueDate, position, now, now,
 		); err != nil {
 			_ = tx.Rollback()
 			return models.MutationResponse{}, fmt.Errorf("insert duplicate: %w", err)
@@ -669,7 +705,6 @@ type sourceRow struct {
 	statusID    string
 	priority    sql.NullInt64
 	sizeID      sql.NullString
-	startDate   sql.NullString
 	dueDate     sql.NullString
 	position    string
 }
@@ -679,7 +714,7 @@ type sourceRow struct {
 // parent is already mapped.
 func (r *Repository) duplicateSources(ctx context.Context, taskID string, cascade bool) ([]sourceRow, error) {
 	const rootOnly = `SELECT id, parent_id, title, description, status_id, priority, size_id,
-		start_date, due_date, position
+		due_date, position
 		FROM tasks WHERE id = ? AND archived_at IS NULL`
 	const liveSubtree = `WITH RECURSIVE
 sub(id, depth) AS (
@@ -688,7 +723,7 @@ sub(id, depth) AS (
     SELECT t.id, c.depth + 1 FROM sub c JOIN tasks t ON t.parent_id = c.id AND t.archived_at IS NULL
 )
 SELECT t.id, t.parent_id, t.title, t.description, t.status_id, t.priority, t.size_id,
-       t.start_date, t.due_date, t.position
+       t.due_date, t.position
 FROM sub JOIN tasks t ON t.id = sub.id
 ORDER BY sub.depth, t.position, t.id`
 	query := rootOnly
@@ -704,7 +739,7 @@ ORDER BY sub.depth, t.position, t.id`
 	for rows.Next() {
 		var s sourceRow
 		if err := rows.Scan(&s.id, &s.parentID, &s.title, &s.description, &s.statusID,
-			&s.priority, &s.sizeID, &s.startDate, &s.dueDate, &s.position); err != nil {
+			&s.priority, &s.sizeID, &s.dueDate, &s.position); err != nil {
 			return nil, fmt.Errorf("scan duplicate source: %w", err)
 		}
 		sources = append(sources, s)
@@ -1007,13 +1042,6 @@ func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.U
 		sets = append(sets, "size_id = ?")
 		args = append(args, nullIfEmpty(*req.SizeID))
 	}
-	if req.StartDate != nil {
-		if err := requireDateString(*req.StartDate, "start_date"); err != nil {
-			return models.MutationResponse{}, err
-		}
-		sets = append(sets, "start_date = ?")
-		args = append(args, nullIfEmpty(*req.StartDate))
-	}
 	if req.DueDate != nil {
 		if err := requireDateString(*req.DueDate, "due_date"); err != nil {
 			return models.MutationResponse{}, err
@@ -1056,7 +1084,7 @@ func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.U
 }
 
 // requireDateString enforces the YYYY-MM-DD invariant on the date-keyed
-// fields the ladder orders by; "" means absent and passes (create NULLs it,
+// field the ladder orders by; "" means absent and passes (create NULLs it,
 // update clears to NULL — the size_id convention).
 func requireDateString(value, field string) error {
 	if value == "" {

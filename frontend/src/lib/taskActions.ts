@@ -70,7 +70,9 @@ export function useTaskActionsState() {
   const goals = useGoals();
   const statuses = useStatuses();
 
-  const [sweepTarget, setSweepTarget] = useState<TaskRecord | null>(null);
+  const [sweepTarget, setSweepTarget] = useState<{ task: TaskRecord; statusID?: string } | null>(null);
+  // The target carries the done status the user was aiming at: the sweep
+  // retry must land on the PICKED column, not the create-default one.
   // The save flow's sweep waiter: a done-status save that hits open_children
   // parks HERE (the page prompt opens) until confirm/cancel answers it —
   // the row gesture below has no waiter and keeps its fire-and-forget path.
@@ -144,19 +146,22 @@ export function useTaskActionsState() {
     }
   };
 
-  const complete = (task: TaskRecord) => {
-    // The display-done fact guards — no client re-derivation.
-    if (task.is_display_done) return;
+  // statusID is the cell or column the user aimed at — the completion lands
+  // on it (the server defaults when it is absent). A task that already reads
+  // display-done routes too: the completion act is idempotent server-side
+  // (it keeps the instant and still moves onto the picked status), so a pick
+  // on finished work changes the status instead of vanishing.
+  const complete = (task: TaskRecord, statusID?: string) => {
     // Completion is deliberate, never automatic (locked design).
     fire(async () => {
       try {
-        await write(() => completeTask(task.id, false));
+        await write(() => completeTask(task.id, false, statusID));
       } catch (err) {
         // The refusal reads back as the ApiError it is, so the ported
         // classifier routes the sweep conflict to the prompt; everything
         // else throws into the toast policy.
         if (classifyCompletionError(err)) {
-          setSweepTarget(task);
+          setSweepTarget({ task, statusID });
           return;
         }
         throw err;
@@ -178,10 +183,10 @@ export function useTaskActionsState() {
 
   const confirmSweep = () => {
     if (resolveSweep(true)) return;
-    const task = sweepTarget;
+    const target = sweepTarget;
     setSweepTarget(null);
-    if (!task) return;
-    fire(() => write(() => completeTask(task.id, true)));
+    if (!target) return;
+    fire(() => write(() => completeTask(target.task.id, true, target.statusID)));
   };
   const cancelSweep = () => {
     if (resolveSweep(false)) return;
@@ -234,10 +239,6 @@ export function useTaskActionsState() {
 
   const setDueDate = (task: TaskRecord, date: string | null) => {
     fire(() => write(() => updateTask(task.id, { due_date: date ?? "" })));
-  };
-
-  const setStartDate = (task: TaskRecord, date: string | null) => {
-    fire(() => write(() => updateTask(task.id, { start_date: date ?? "" })));
   };
 
   // Goals write by NAME (the wire contract): the picker selects ids; the
@@ -299,7 +300,7 @@ export function useTaskActionsState() {
       // failSave.
       let completed: boolean;
       try {
-        completed = await completeForSave(task);
+        completed = await completeForSave(task, values.status_id);
       } catch (err) {
         return failSave(err);
       }
@@ -317,10 +318,10 @@ export function useTaskActionsState() {
   // first; on open_children the page prompt opens and this promise waits
   // for its answer — confirm retries sweep=true, cancel resolves false with
   // nothing written. Any other refusal throws into the caller's toast policy.
-  const completeForSave = async (task: TaskRecord): Promise<boolean> => {
+  const completeForSave = async (task: TaskRecord, statusID?: string): Promise<boolean> => {
     const send = async (sweep: boolean): Promise<ApiError | null> => {
       try {
-        await write(() => completeTask(task.id, sweep));
+        await write(() => completeTask(task.id, sweep, statusID));
         return null;
       } catch (err) {
         if (err instanceof ApiError) return err;
@@ -331,7 +332,7 @@ export function useTaskActionsState() {
     const first = await send(false);
     if (!first) return true;
     if (!classifyCompletionError(first)) throw first;
-    setSweepTarget(task);
+    setSweepTarget({ task, statusID });
     const confirmed = await new Promise<boolean>((resolve) => {
       sweepWaiter.current = resolve;
     });
@@ -359,7 +360,6 @@ export function useTaskActionsState() {
     setPriority,
     setSize,
     setDueDate,
-    setStartDate,
     setGoals,
     archive,
     archiveSubtree,

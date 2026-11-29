@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { Events, Updater } from "@wailsio/runtime";
 import { Button, Group, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { hideNotification, notifications } from "@mantine/notifications";
+import { SystemService } from "../../bindings/github.com/douennn/weorc/internal/services";
 
 // The SPA's half of the shipped updater (internal/updatecheck). The host
 // runs every check — on launch, and when the Settings row asks — because
@@ -10,9 +11,14 @@ import { notifications } from "@mantine/notifications";
 // through the same bus. Server mode never configures the updater, so
 // every subscription there stays inert (the e2e suite runs server-tag).
 
-// Mirrors updatecheck.RecheckEvent (Go) — the event-name seam has no
-// generated path.
+// Mirrors updatecheck.RecheckEvent/InstallEvent/RestartEvent (Go) — the
+// event-name seam has no generated path. The framework's own
+// User.Install/User.Restart listeners exist only inside a CheckAndInstall
+// session, which the ask-first path never opens, so the consent flow
+// drives these always-on custom events instead.
 export const RECHECK_EVENT = "weorc:updater:recheck";
+export const INSTALL_EVENT = "weorc:updater:install";
+export const RESTART_EVENT = "weorc:updater:restart";
 
 interface UpdaterState {
   /** The version the host's check found, once it has. */
@@ -34,11 +40,25 @@ let userAsked = false;
 
 export function installUpdate(): void {
   userAsked = true;
-  void Events.Emit(Updater.Events.User.Install);
+  void Events.Emit(INSTALL_EVENT);
 }
 
 export function restartUpdate(): void {
-  void Events.Emit(Updater.Events.User.Restart);
+  userAsked = true;
+  void Events.Emit(RESTART_EVENT);
+}
+
+/**
+ * Reads the consent checkbox. A failed read answers false — ask-first is
+ * the safe default, and an unreadable settings row must never switch the
+ * host to silent installs.
+ */
+export async function loadAutoUpdate(): Promise<boolean> {
+  try {
+    return await SystemService.AutoUpdateEnabled();
+  } catch {
+    return false;
+  }
 }
 
 export function recheckForUpdates(): void {
@@ -55,21 +75,39 @@ export function startUpdaterWatch(): void {
 
   Events.On(Updater.Events.UpdateAvailable, (e) => {
     const version: string = e.data?.version ?? "a new version";
-    useUpdater.getState().set({ available: version });
-    notifications.show({
-      id: "update-available",
-      color: "teal",
-      title: "Update available",
-      autoClose: false,
-      withCloseButton: true,
-      message: (
-        <Group gap="xs" wrap="nowrap">
-          <Text size="sm">Weorc {version} is ready to download.</Text>
-          <Button size="xs" variant="light" onClick={installUpdate} data-testid="update-install">
-            Install
-          </Button>
-        </Group>
-      ),
+    // The host picked the mode at check time: silent mode is already
+    // downloading in the background and announces nothing until ready —
+    // only the ask-first path (the default) prompts here.
+    void loadAutoUpdate().then((auto) => {
+      if (auto) return;
+      useUpdater.getState().set({ available: version });
+      notifications.show({
+        id: "update-available",
+        color: "teal",
+        title: "Update available",
+        autoClose: false,
+        withCloseButton: true,
+        message: (
+          <div>
+            <Text size="sm">Weorc {version} is available — download and install?</Text>
+            {/* Own row: a nowrap Group with two buttons overflows the
+                toast's fixed width and clips the trailing one. */}
+            <Group gap="xs" mt="xs">
+              <Button size="xs" variant="light" onClick={installUpdate} data-testid="update-install">
+                Download
+              </Button>
+              <Button
+                size="xs"
+                variant="subtle"
+                onClick={() => hideNotification("update-available")}
+                data-testid="update-later"
+              >
+                Later
+              </Button>
+            </Group>
+          </div>
+        ),
+      });
     });
   });
 

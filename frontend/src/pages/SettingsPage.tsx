@@ -1,15 +1,18 @@
-import { Text } from "@mantine/core";
+import { Checkbox, Text } from "@mantine/core";
 import { ActionIcon, Button, Group, Menu } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { IconFlask } from "@tabler/icons-react";
 import { StatusesSection } from "@/components/StatusesSection";
 import { appVersion } from "@/lib/api";
 import {
   installUpdate,
+  loadAutoUpdate,
   recheckForUpdates,
   restartUpdate,
   simulateHostEvent,
   useUpdater,
 } from "@/lib/updater";
+import { SystemService } from "../../bindings/github.com/douennn/weorc/internal/services";
 import { useEffect, useState } from "react";
 
 // The settings surface. Statuses are its first section — sizes and daily
@@ -20,6 +23,7 @@ import { useEffect, useState } from "react";
 // was found, restart when it is staged.
 export default function SettingsPage() {
   const [version, setVersion] = useState<string | null>(null);
+  const [auto, setAuto] = useState<boolean | null>(null);
   const available = useUpdater((s) => s.available);
   const ready = useUpdater((s) => s.ready);
 
@@ -33,6 +37,11 @@ export default function SettingsPage() {
         // Degrade to the bare name — the version line is never worth an
         // error surface (the read is a pure constant in the real app).
       });
+    // loadAutoUpdate never rejects (it degrades to ask-first), so a
+    // settings read failure leaves the box unchecked, not broken.
+    void loadAutoUpdate().then((v) => {
+      if (alive) setAuto(v);
+    });
     return () => {
       alive = false;
     };
@@ -60,6 +69,25 @@ export default function SettingsPage() {
           <Text size="sm" c="dimmed" data-testid="app-version">
             {version ? `Weorc ${version}` : "Weorc"}
           </Text>
+          {/* Consent lives with the row it governs: unchecked (the
+              default, and what any failed read degrades to) means the
+              host prompts before downloading; checked means silent. */}
+          <Checkbox
+            mt="xs"
+            size="sm"
+            label="Automatically download and install updates"
+            checked={auto ?? false}
+            disabled={auto === null}
+            data-testid="auto-update"
+            onChange={(event) => {
+              const on = event.currentTarget.checked;
+              setAuto(on);
+              void SystemService.SetAutoUpdate(on).catch(() => {
+                setAuto(!on);
+                notifications.show({ color: "red", message: "Couldn't save that setting" });
+              });
+            }}
+          />
         </div>
         <Group gap="xs">
           <Button

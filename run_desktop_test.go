@@ -15,6 +15,7 @@ import (
 
 	"github.com/douennn/weorc/internal/database"
 	"github.com/douennn/weorc/internal/repository"
+	"github.com/douennn/weorc/internal/updatecheck"
 	"github.com/douennn/weorc/internal/version"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -278,8 +279,9 @@ func TestHandoffHelperProcess(t *testing.T) {
 // Run, the same posture as the handoff test above.
 func TestConfigureUpdater(t *testing.T) {
 	app := application.New(application.Options{Name: "weorc-updater-test"})
+	repo := newTestRepo(t)
 
-	if !configureUpdater(testLogger(), app) {
+	if !configureUpdater(testLogger(), app, repo) {
 		t.Fatal("configureUpdater refused a valid config")
 	}
 	if got := app.Updater.CurrentVersion(); got != version.Version {
@@ -289,8 +291,35 @@ func TestConfigureUpdater(t *testing.T) {
 
 // TestRunUpdateCheckUnconfigured: the launch path must never panic —
 // against an unconfigured updater the check fails, logs, and returns.
-func TestRunUpdateCheckUnconfigured(_ *testing.T) {
+func TestRunUpdateCheckUnconfigured(t *testing.T) {
 	app := application.New(application.Options{Name: "weorc-updater-test"})
 
-	runUpdateCheck(testLogger(), app)
+	runUpdateCheck(testLogger(), app, newTestRepo(t))
+}
+
+// TestAutoInstallEnabled pins the consent default: absent — or anything
+// but SetAutoUpdate's own "true" — keeps the ask-first path, so a fresh
+// or corrupt settings row can never switch the launch check to silent
+// installs.
+func TestAutoInstallEnabled(t *testing.T) {
+	repo := newTestRepo(t)
+	ctx := context.Background()
+
+	if autoInstallEnabled(ctx, repo) {
+		t.Error("absent setting must default to ask-first")
+	}
+	for _, raw := range []string{"false", "garbage", ""} {
+		if err := repo.SetSetting(ctx, updatecheck.AutoSettingKey, raw); err != nil {
+			t.Fatalf("SetSetting(%q): %v", raw, err)
+		}
+		if autoInstallEnabled(ctx, repo) {
+			t.Errorf("value %q must not enable silent installs", raw)
+		}
+	}
+	if err := repo.SetSetting(ctx, updatecheck.AutoSettingKey, "true"); err != nil {
+		t.Fatalf("SetSetting: %v", err)
+	}
+	if !autoInstallEnabled(ctx, repo) {
+		t.Error(`"true" must enable silent installs`)
+	}
 }

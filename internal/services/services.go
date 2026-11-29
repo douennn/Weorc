@@ -28,7 +28,7 @@ func New(repo *repository.Repository, logger *slog.Logger) *Set {
 		Tasks:   &TaskService{repo: repo, logger: logger},
 		Catalog: &CatalogService{repo: repo, logger: logger},
 		Goals:   &GoalService{repo: repo, logger: logger},
-		System:  SystemService{},
+		System:  SystemService{repo: repo},
 	}
 }
 

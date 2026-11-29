@@ -107,11 +107,13 @@ describe("GoalsView", () => {
     expect(screen.queryByTestId("goal-overdue")).toBeNull();
   });
 
-  it("the hero band aggregates across every goal", () => {
+  it("the hero band aggregates goals and counts each task once", () => {
     renderGoals([health, work]);
     const hero = screen.getByTestId("goals-hero");
     expect(hero).toHaveTextContent("Goals2");
-    expect(hero).toHaveTextContent("Tasks done2/3");
+    // Distinct tasks: Swim carries both goals but is one task, and it is the
+    // only done one — a per-goal sum would read 2/3.
+    expect(hero).toHaveTextContent("Tasks done1/2");
     expect(hero).toHaveTextContent("In progress1");
     expect(hero).toHaveTextContent("Complete1");
   });

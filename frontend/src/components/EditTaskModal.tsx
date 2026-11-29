@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Grid, Group, Modal, MultiSelect, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Button, Grid, Group, Modal, MultiSelect, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { useForm } from "@mantine/form";
 import { IconLayoutKanban, IconListTree } from "@tabler/icons-react";
@@ -39,7 +39,6 @@ const initialFromTask = (task: TaskRecord) => ({
   status_id: task.status_id,
   priority: task.priority !== undefined ? String(task.priority) : null,
   due_date: task.due_date ?? "",
-  start_date: task.start_date ?? "",
   goals: (task.goals ?? []).map((g) => g.id),
   size_id: task.size_id ?? null,
 });
@@ -49,7 +48,7 @@ type FormShape = ReturnType<typeof initialFromTask>;
 // EditTaskModal: the deep edit — Mantine useForm, on-blur validation, inline
 // errors (standing preference: deep edit is a modal, never a route).
 // Everything the row gestures don't cover: title, status, description,
-// priority, dates, goal tags, size — plus the Work Notes journal and the
+// priority, the due date, goal tags, size — plus the Work Notes journal and the
 // Work Log calendar, whose writes are immediate (never gated on Save).
 // The status selector is save-gated like the other fields: the pick binds
 // the form, Save writes it (the adapter routes a done pick through the
@@ -72,7 +71,7 @@ type FormShape = ReturnType<typeof initialFromTask>;
 // Layout: at 88vh, two equal field columns (10) + a wider scheduler
 // column (4 of 14); the description — the large input — spans both field
 // columns. The left column reads top-down: other inputs, description,
-// dates, then the journal at the bottom. The left region scrolls as one;
+// the due date, then the journal at the bottom. The left region scrolls as one;
 // the scheduler fills the height. Stacks to one column below md.
 // The title autofocuses — the row-title click lands here.
 // (EditTaskValues lives in lib/types — the write module consumes it and lib
@@ -402,28 +401,16 @@ export function EditTaskModal({ task, statuses, goals, sizes, onClose, onJump, o
                   data-testid="edit-description"
                 />
 
-                <SimpleGrid cols={2}>
-                  <DatePickerInput
-                    label="Start date"
-                    placeholder="Pick a date"
-                    valueFormatter={({ date }) => (typeof date === "string" ? localDateLabel(date) ?? "" : "")}
-                    size="sm"
-                    value={form.values.start_date || null}
-                    onChange={(v) => form.setFieldValue("start_date", v ?? "")}
-                    clearable
-                    data-testid="edit-start"
-                  />
-                  <DatePickerInput
-                    label="Due date"
-                    placeholder="Pick a date"
-                    valueFormatter={({ date }) => (typeof date === "string" ? localDateLabel(date) ?? "" : "")}
-                    size="sm"
-                    value={form.values.due_date || null}
-                    onChange={(v) => form.setFieldValue("due_date", v ?? "")}
-                    clearable
-                    data-testid="edit-due"
-                  />
-                </SimpleGrid>
+                <DatePickerInput
+                  label="Due date"
+                  placeholder="Pick a date"
+                  valueFormatter={({ date }) => (typeof date === "string" ? localDateLabel(date) ?? "" : "")}
+                  size="sm"
+                  value={form.values.due_date || null}
+                  onChange={(v) => form.setFieldValue("due_date", v ?? "")}
+                  clearable
+                  data-testid="edit-due"
+                />
 
                 {/* The journal, at the bottom, spanning both columns. Its
                     buttons are Mantine's default type="button", so they never

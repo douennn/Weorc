@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/douennn/weorc/internal/database"
@@ -29,6 +30,19 @@ func BenchmarkListTasks(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// TestDisplayLiveCTEIsMaterialized pins the keyword that keeps the read
+// linear. It carries a measured 38×: without it SQLite re-evaluates the live
+// CTE once per row of the recursive subtree walk (2000 rows = 1180 ms; with
+// the keyword 31 ms — BenchmarkListTasks). A timing gate would be the other
+// way to catch a regression and would be flaky on any slower machine, so the
+// cause is pinned instead: a "simplification" that drops the keyword goes
+// red here rather than reintroducing the O(n²) read silently.
+func TestDisplayLiveCTEIsMaterialized(t *testing.T) {
+	if !strings.Contains(tasksDisplaySQL, "live AS MATERIALIZED (") {
+		t.Fatal("tasksDisplaySQL must declare its live CTE MATERIALIZED — dropping it re-evaluates the CTE per walk row (O(n²), see BenchmarkListTasks)")
 	}
 }
 
@@ -79,9 +93,9 @@ func seedBenchTree(b *testing.B, r *Repository, n int) {
 
 	stmt, err := tx.PrepareContext(ctx, `
 INSERT INTO tasks (id, parent_id, title, description, status_id, priority,
-                   size_id, start_date, due_date, position, completed_at,
+                   size_id, due_date, position, completed_at,
                    created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		rollback(err)
 	}
@@ -126,10 +140,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 		case 2:
 			sizeID = idSizeL
 		}
-		var startDate, dueDate, description any
-		if i%7 == 0 {
-			startDate = "2026-11-10"
-		}
+		var dueDate, description any
 		if i%4 == 1 {
 			dueDate = "2026-11-20"
 		}
@@ -139,7 +150,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 
 		if _, err := stmt.ExecContext(ctx, id, nullString(parentID),
 			fmt.Sprintf("Bench task %05d", i), description, statusID, priority,
-			sizeID, startDate, dueDate,
+			sizeID, dueDate,
 			fmt.Sprintf("%010d", sibling[parentID]), completedAt,
 			benchStamp, benchStamp); err != nil {
 			rollback(err)

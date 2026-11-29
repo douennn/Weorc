@@ -14,7 +14,6 @@ function record(overrides: Partial<TaskRecord> & { id: string; title: string }):
     size_id: undefined,
     size_name: undefined,
     points_total: undefined,
-    start_date: undefined,
     due_date: undefined,
     in_inbox: false,
     position: "0000000010",

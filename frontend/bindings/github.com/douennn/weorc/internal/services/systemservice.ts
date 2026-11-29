@@ -12,6 +12,24 @@
 import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 /**
+ * AutoUpdateEnabled reports the consent checkbox. The row is absent until
+ * the user opts in, so a fresh install answers false — ask before
+ * downloading.
+ */
+export function AutoUpdateEnabled(): $CancellablePromise<boolean> {
+    return $Call.ByID(2915747666);
+}
+
+/**
+ * SetAutoUpdate persists the consent checkbox: the value the launch check
+ * branches on, written only by this method so its semantics stay one
+ * string wide.
+ */
+export function SetAutoUpdate(enabled: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3097878659, enabled);
+}
+
+/**
  * Version reports the running build's semver: build/config.yml's
  * info.version, kept in step by task common:version:sync (a drift test
  * fails the gate when the copies disagree).

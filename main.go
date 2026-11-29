@@ -31,12 +31,15 @@ func run(w io.Writer, args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	// Subcommands run instead of serving: the dev/demo seed pair (dev loop
-	// only — never part of product installs).
-	if len(args) > 1 {
+	// Seeding is dev-only: seed_dev.go registers the hook, and a production
+	// build compiles no seed_dev.go — so `seed` is not an argument the shipped
+	// binary has (it falls through to the window), and nothing in a release can
+	// wipe a database. Dev builds still answer the
+	// argument, and runSeed refuses without an explicit DB_PATH.
+	if len(args) > 1 && seedHook != nil {
 		switch args[1] {
 		case "seed", "seed-reset":
-			return runSeed(ctx, args[1] == "seed-reset")
+			return seedHook(ctx, args[1] == "seed-reset")
 		}
 	}
 
@@ -62,33 +65,10 @@ func run(w io.Writer, args []string) error {
 	return serve(application.BundledAssetFileServer(distFS), logger, boundServices(svc), repo)
 }
 
-// runSeed applies (or resets) the unversioned dev/demo seed data against the
-// configured database. Dev-only support: neither direction touches the
-// schema. `seed` rebuilds — ResetSeed first, then ApplySeed — so it works on
-// any dev DB, including one carrying hand-made rows the fixed ids don't
-// match.
-func runSeed(ctx context.Context, reset bool) error {
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
-
-	db, err := database.NewDatabase(ctx, logger, database.DefaultPath())
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-
-	if err := database.ResetSeed(ctx, db); err != nil {
-		return err
-	}
-	if reset {
-		fmt.Fprintln(os.Stderr, "seed reset applied")
-		return nil
-	}
-	if err := database.ApplySeed(ctx, db); err != nil {
-		return err
-	}
-	fmt.Fprintln(os.Stderr, "seed applied")
-	return nil
-}
+// seedHook is the dev build's seed entry point — seed_dev.go registers it
+// from init. Production builds compile no seed_dev.go, so it stays nil there:
+// the seed argument simply does not exist for a shipped binary.
+var seedHook func(ctx context.Context, reset bool) error
 
 // parseLogLevel maps LOG_LEVEL (behavior config via environment) onto slog.
 func parseLogLevel(v string) slog.Level {

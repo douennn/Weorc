@@ -20,8 +20,6 @@ interface ParsedLine {
   /** The `//` suffix — the task's description column, called by its name. */
   description: string | null;
   dueDate: string | null;
-  /** `>date` — when work starts. */
-  startDate: string | null;
   /** `~s`/`~m`/`~l`/`~xl` — the size NAME; the composer maps it to the
    * catalog id on the wire (same name-language seam as goals). */
   sizeName: string | null;
@@ -35,7 +33,7 @@ interface ParsedLine {
 /**
  * Parse a line of quick-add input into title + tokens.
  * Conservative recognition — only exact existing goal/size names, p1-p4,
- * //description, NL dates, `>start`. Tokens claim character ranges
+ * //description, NL dates. Tokens claim character ranges
  * in extraction priority — description (the trailing // swallows the rest of
  * the line), start (the sigil claims before its inner date word can),
  * goal, priority, size, date — and any candidate overlapping a claimed range
@@ -51,8 +49,12 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = []): Pars
 
   const candidates: ParsedToken[] = [];
 
-  // `>date` (start): the sigil must start a token and the text right after
-  // it must open with a full NL date — ">soon" stays title.
+  // `>date` (retired start): the sigil must start a token and the text
+  // right after it must open with a full NL date — ">soon" stays title.
+  // The claim DROPS the token: the sigil only ever set the start date,
+  // which retired with the column, so nothing is extracted — but the range
+  // still goes, which keeps the date from falling through to the due rule
+  // and keeps the sigil out of the title.
   for (const m of scanned.matchAll(/(^|\s)(>)([a-z\d])/gi)) {
     const sigilIndex = m.index! + m[1]!.length;
     const rest = scanned.slice(sigilIndex + 1);
@@ -112,7 +114,7 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = []): Pars
     }
   }
 
-  // All NL date occurrences, positionally — the start sigil claims
+  // All NL date occurrences, positionally — the retired start sigil claims
   // its own copy; the first date left over becomes the due date.
   const dates = findNLDates(scanned);
   for (const d of dates) {
@@ -150,18 +152,18 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = []): Pars
   const priorityToken = claimed.find((t) => t.type === "priority");
   const descToken = claimed.find((t) => t.type === "description");
   const dateToken = claimed.find((t) => t.type === "date");
-  const startToken = claimed.find((t) => t.type === "start");
   const sizeToken = claimed.find((t) => t.type === "size");
   const goalTokens = claimed.filter((t) => t.type === "goal");
 
   return {
     title: cleaned || line,
-    tokens: claimed,
+    // The retired `>date` claim sets nothing, so it never surfaces as a
+    // token — it shaped the title only.
+    tokens: claimed.filter((t) => t.type !== "start"),
     priority: priorityToken ? parseInt(priorityToken.value[1]) : null,
     goalNames: goalTokens.map((t) => t.goalName!).filter(Boolean),
     description: descToken?.value ?? null,
     dueDate: dateToken ? parseDateToISO(dateToken.value) : null,
-    startDate: startToken ? parseDateToISO(startToken.value) : null,
     sizeName: sizeToken?.value ?? null,
     indentLevel: 0,
     parentLineIndex: null,
@@ -176,7 +178,7 @@ interface NLDateResult {
 /**
  * Every NL date in the text, in positional order — disjoint patterns (ISO,
  * month+day, word forms), merged and sorted; a month name alone is not a
- * date ("janitorial" must survive). The start sigil claims its own copy;
+ * date ("janitorial" must survive). The retired start sigil claims its own copy;
  * the first date left over becomes the due date.
  */
 function findNLDates(text: string): NLDateResult[] {

@@ -138,6 +138,18 @@ describe("WorkLogSection", () => {
     expect(screen.queryByTestId("work-log-note")).not.toBeInTheDocument();
   });
 
+  it("the total rounds through fmtDuration — a sub-minute remainder never prints 60 minutes", async () => {
+    // 59m40s: the hand-rolled formatter split hours first and printed
+    // "0h 60m"; fmtDuration rounds minutes first and prints "1h".
+    seedIntervals([entry("odd", "2026-10-15T09:00:00.000Z", "2026-10-15T09:59:40.000Z")]);
+    renderSection();
+
+    await screen.findByTestId("work-log-count");
+    expect(screen.getByTestId("work-log-count")).toHaveTextContent("1h total");
+    expect(screen.getByTestId("work-log-count")).not.toHaveTextContent("60m");
+    expect(screen.getByText(/Work log — 1h/)).toBeInTheDocument();
+  });
+
   it("drag-select creates, lands in the store slice, and records the undo entry", async () => {
     seedIntervals([entry("n1", "2026-10-15T09:00:00.000Z", "2026-10-15T10:00:00.000Z")]);
     stubLogWrites();

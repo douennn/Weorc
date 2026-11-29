@@ -63,9 +63,23 @@ export function GoalsView({ records, goals, goalActions, onCreate }: GoalsViewPr
       }),
     [records, goals, today],
   );
+  // The hero's task line counts TASKS: a task carrying two goals is one task.
+  // The cards below sum per goal — that is their point (the Performance
+  // page's goal rows carry the multi-tag disclaimer) — but a headline labelled
+  // "Tasks done" must count tasks, or every double-tagged task inflates it.
+  const heroTasks = useMemo(() => {
+    let total = 0;
+    let done = 0;
+    for (const record of records) {
+      if ((record.goals ?? []).length === 0) continue;
+      total += 1;
+      if (record.is_display_done) done += 1;
+    }
+    return { done, total };
+  }, [records]);
   const hero = [
     { label: "Goals", value: String(cards.length) },
-    { label: "Tasks done", value: `${cards.reduce((s, c) => s + c.stats.done, 0)}/${cards.reduce((s, c) => s + c.stats.total, 0)}` },
+    { label: "Tasks done", value: `${heroTasks.done}/${heroTasks.total}` },
     { label: "In progress", value: String(cards.filter((c) => c.stats.total > 0 && c.stats.done < c.stats.total).length) },
     { label: "Complete", value: String(cards.filter((c) => c.stats.total > 0 && c.stats.done === c.stats.total).length) },
   ];

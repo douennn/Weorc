@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -268,4 +269,65 @@ func TestWorkLog(t *testing.T) {
 			t.Fatalf("archived read = %d entries, want the one just written", len(entries))
 		}
 	})
+}
+
+// TestConcurrentOverlappingLogCreatesLandOnce pins the check-and-write
+// transaction. Eight writers race the same interval on one task: the pool's
+// single connection serializes whole transactions, so every loser's overlap
+// check runs after the winner's commit and sees its row. The invariant is
+// exact — one lands, the rest answer with the overlap refusal — which is what
+// check-then-write could not promise (both checks pass before either insert).
+// Green under the transaction by construction; without it, the interleaving
+// that lands two rows is a scheduling race rather than a guarantee.
+func TestConcurrentOverlappingLogCreatesLandOnce(t *testing.T) {
+	repo := setupTestTasks(t)
+	ctx := context.Background()
+	created, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Race"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	const writers = 8
+	// A future window: legal by contract (planning IS logging) and safely
+	// after the task's creation instant.
+	base := time.Now().UTC().Add(time.Hour)
+	startAt := base.Format(utilities.TimeFormat)
+	endAt := base.Add(time.Hour).Format(utilities.TimeFormat)
+	var wg sync.WaitGroup
+	results := make(chan error, writers)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := repo.CreateLogEntry(ctx, created.Task.ID, startAt, endAt)
+			results <- err
+		}()
+	}
+	wg.Wait()
+	close(results)
+
+	landed := 0
+	for err := range results {
+		if err == nil {
+			landed++
+			continue
+		}
+		// Every loser must answer with the rule's own refusal — an
+		// infrastructure failure would mean the transaction never gave the
+		// overlap check a chance to speak.
+		var conflict *models.ConflictError
+		if !errors.As(err, &conflict) || conflict.Code != "overlap" {
+			t.Fatalf("loser failed with %v, want the overlap refusal", err)
+		}
+	}
+	if landed != 1 {
+		t.Fatalf("%d of %d racing creates landed, want exactly 1", landed, writers)
+	}
+	entries, err := repo.ListLogEntries(ctx, created.Task.ID)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("the task holds %d entries after the race, want 1", len(entries))
+	}
 }

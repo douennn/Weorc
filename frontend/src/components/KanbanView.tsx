@@ -28,7 +28,7 @@ import {
 // single-field setters back the cards' inline editors — the same intents
 // the tree row's cell editors ride.
 interface KanbanActions {
-  onComplete: (task: TaskRecord) => void;
+  onComplete: (task: TaskRecord, statusID?: string) => void;
   onMoveStatus: (task: TaskRecord, statusID: string) => void;
   onReRoot: (id: string | null) => void;
   onAdd: (title: string, statusId: string) => Promise<boolean>;
@@ -111,8 +111,9 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, act
     if (!task) return;
     const drop = resolveKanbanDrop(task, status);
     if (drop.kind === "complete") {
-      // Drag-to-Done IS completion — the sweep-aware handler owns it.
-      actions.onComplete(task);
+      // Drag-to-Done IS completion — the sweep-aware handler owns it — and
+      // it lands on the column the user dropped onto.
+      actions.onComplete(task, status?.id);
     } else if (drop.kind === "move") {
       actions.onMoveStatus(task, drop.statusID);
     }
@@ -398,7 +399,7 @@ function KanbanCard({ leaf, board, actions }: KanbanCardProps) {
             <StatusEditor
               task={task}
               statuses={board.statuses}
-              onPick={(s) => (s.type === "done" ? actions.onComplete(task) : actions.onMoveStatus(task, s.id))}
+              onPick={(s) => (s.type === "done" ? actions.onComplete(task, s.id) : actions.onMoveStatus(task, s.id))}
               testid={`kanban-status-${task.id}`}
             />
           )}

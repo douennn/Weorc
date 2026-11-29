@@ -123,8 +123,6 @@ function stubHomeBackend() {
                     ? fields.priority
                     : task.priority,
               due_date: fields.due_date === "" ? undefined : ((fields.due_date as string | undefined) ?? task.due_date),
-              start_date:
-                fields.start_date === "" ? undefined : ((fields.start_date as string | undefined) ?? task.start_date),
             },
             String(fields.status_id ?? task.status_id),
           );
@@ -235,7 +233,7 @@ describe("home gestures", () => {
     // The write logs, then the background reconcile refreshes the nextUp
     // slice the ladder reads — the row leaving IS that staleness check.
     await waitFor(() =>
-      expect(wire).toContainEqual({ method: "CompleteTask", id: "h-overdue", body: { sweep: false } }),
+      expect(wire).toContainEqual({ method: "CompleteTask", id: "h-overdue", body: { sweep: false, status_id: "" } }),
     );
     await waitFor(() => expect(screen.getAllByTestId("next-up-row")).toHaveLength(2));
     expect(document.querySelector('[data-testid="next-up-row"][data-title="Pay the invoice"]')).toBeNull();

@@ -106,6 +106,7 @@ function Probe() {
   return (
     <div data-testid="probe">
       <button onClick={() => actions.complete(byId("c"))}>complete</button>
+      <button onClick={() => actions.complete(byId("c"), "s-accepted")}>complete-picked</button>
       <button onClick={() => actions.confirmSweep()}>confirm-sweep</button>
       <button onClick={() => actions.cancelSweep()}>cancel-sweep</button>
       <button onClick={() => actions.indentToggle(byId("c"), true)}>indent-child</button>
@@ -121,7 +122,6 @@ function Probe() {
             status_id: "s-todo", // p's own status — unchanged, must not ride
             priority: "3",
             due_date: "2026-11-01",
-            start_date: "",
             goals: ["g1"],
             size_id: null,
           })
@@ -137,7 +137,6 @@ function Probe() {
             status_id: "s-doing", // non-done change — rides the one PATCH
             priority: null,
             due_date: "",
-            start_date: "",
             goals: [],
             size_id: null,
           })
@@ -153,7 +152,6 @@ function Probe() {
             status_id: "s-done", // done change — complete-first, then PATCH
             priority: null,
             due_date: "",
-            start_date: "",
             goals: [],
             size_id: null,
           })
@@ -162,7 +160,7 @@ function Probe() {
         save-done
       </button>
       <button onClick={() => void actions.add("Fresh child", "p")}>add-child</button>
-      <span data-testid="sweep-target">{actions.sweepTarget?.id ?? "none"}</span>
+      <span data-testid="sweep-target">{actions.sweepTarget?.task.id ?? "none"}</span>
       <span data-testid="save-result">{saveResult}</span>
       <span data-testid="record-titles">{records.map((r) => r.title).join("|")}</span>
     </div>
@@ -192,6 +190,35 @@ const click = async (label: string) => {
 };
 
 describe("useTaskActions — gestures through the write path", () => {
+  it("a done pick on a task that already reads display-done still completes, with the picked status", async () => {
+    const backend = stubBackend();
+    renderProbe();
+    await screen.findByTestId("probe");
+
+    // The finished-parent case: "c" already reads display-done. The old guard
+    // returned here without touching the wire — the pick vanished.
+    await waitFor(() =>
+      expect((useAppStore.getState().tasks ?? []).some((r) => r.id === "c")).toBe(true),
+    );
+    const tasks = useAppStore.getState().tasks ?? [];
+    useAppStore.setState({
+      tasks: tasks.map((r) =>
+        r.id === "c" ? { ...r, is_display_done: true, status_type: "done", status_id: "s-done" } : r,
+      ),
+    });
+    await waitFor(() =>
+      expect(useAppStore.getState().tasks?.find((r) => r.id === "c")?.is_display_done).toBe(true),
+    );
+
+    await click("complete-picked");
+
+    await waitFor(() => expect(backend.wire.some((w) => keyOf(w) === "CompleteTask:c")).toBe(true));
+    const wire = backend.wire.find((w) => keyOf(w) === "CompleteTask:c")!;
+    // The completion lands on the column the user aimed at (the server
+    // defaults when a caller sends no status).
+    expect(bodyOf(wire)).toMatchObject({ sweep: false, status_id: "s-accepted" });
+  });
+
   it("an open_children conflict opens the sweep prompt; confirming sweeps", async () => {
     const backend = stubBackend({ refuseFirst: { code: "open_children", message: "subtree still has open work" } });
 
@@ -302,7 +329,6 @@ describe("useTaskActions — gestures through the write path", () => {
       description: "v2",
       priority: 3,
       due_date: "2026-11-01",
-      start_date: "",
       size_id: "", // null clears — the wire signal, not an omission
       goals: ["Reno"], // ids translated to the wire's name-language
     });

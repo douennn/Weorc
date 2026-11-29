@@ -29,6 +29,23 @@ const manifestURL = "https://github.com/douennn/Weorc/releases/latest/download/m
 // crosses as a custom event.
 const RecheckEvent = "weorc:updater:recheck"
 
+// AutoSettingKey is the settings row behind the consent checkbox: "true"
+// installs updates silently; anything else — absent included — asks first.
+const AutoSettingKey = "updates.auto"
+
+// Enabled is what a row's value means for silent installs: only the exact
+// string SetAutoUpdate writes enables them — anything else keeps the
+// ask-first path, so a fresh or corrupt row can never switch the launch
+// check to silent installs.
+func Enabled(raw string) bool { return raw == "true" }
+
+// InstallEvent and RestartEvent are the SPA's consent seam. The framework
+// wires its user:install / user:restart listeners only inside a
+// CheckAndInstall session, which the ask-first path never opens — these
+// listeners are always registered, so both modes answer the same buttons.
+const InstallEvent = "weorc:updater:install"
+const RestartEvent = "weorc:updater:restart"
+
 // Config is the desktop updater configuration: the running version (no v
 // prefix — the release tag carries it), the endpoint provider reading the
 // signed manifest, the pinned public key (signatures mandatory — a release

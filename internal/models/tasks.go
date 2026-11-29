@@ -26,7 +26,6 @@ type TaskRecord struct {
 	TotalCount    *int    `json:"total_count,omitempty"`
 	SpanStart     *string `json:"span_start,omitempty"`
 	SpanEnd       *string `json:"span_end,omitempty"`
-	StartDate     *string `json:"start_date,omitempty"`
 	DueDate       *string `json:"due_date,omitempty"`
 	Position      string  `json:"position"`
 	CreatedAt     string  `json:"created_at"`
@@ -79,7 +78,6 @@ type CreateTaskRequest struct {
 	StatusID    string   `json:"status_id"`
 	Priority    *int     `json:"priority"`
 	SizeID      string   `json:"size_id"`
-	StartDate   string   `json:"start_date"`
 	DueDate     string   `json:"due_date"`
 	Goals       []string `json:"goals"`
 }
@@ -103,7 +101,6 @@ type UpdateTaskRequest struct {
 	// with Priority — sending both is a validation error.
 	ClearPriority *bool   `json:"clear_priority"`
 	SizeID        *string `json:"size_id"`
-	StartDate     *string `json:"start_date"`
 	DueDate       *string `json:"due_date"`
 	Archive       *bool   `json:"archived"`
 	// Dissolve narrows an archive to the node itself: its live children
@@ -129,7 +126,11 @@ type MoveRequest struct {
 
 // CompleteRequest drives the sweep semantics: sweep=true completes the whole
 // subtree (the sweep prompt's "Sweep children & complete");
-// sweep=false refuses when the subtree holds open work.
+// sweep=false refuses when the subtree holds open work. StatusID names the
+// done status to complete ONTO — the cell or column the user aimed at — and
+// "" takes the create-default done status (what every caller sent before the
+// field existed).
 type CompleteRequest struct {
-	Sweep bool `json:"sweep"`
+	Sweep    bool   `json:"sweep"`
+	StatusID string `json:"status_id"`
 }

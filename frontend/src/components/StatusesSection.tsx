@@ -243,19 +243,24 @@ interface LiveStatusRowProps {
   /** The grip's keyboard reorder (↑/↓) — hand-rolled, house pattern: custom
    * keys, pointer sensors only (no KeyboardSensor anywhere in the app). */
   onMoveBy: (id: string, delta: number) => void;
+  /** One reorder in flight — the grip is disabled so a second press is
+   *  refused visibly instead of posting the order the stale list computes. */
+  reordering: boolean;
 }
 
 // LiveStatusRow: one reorderable row — the dnd-kit pair (droppable row,
 // draggable grip with an 8px activation, handle-only like the tree and
 // board). The hooks live here because dnd-kit registers through them; the
 // parent owns the DndContext and the reorder policy.
-function LiveStatusRow({ status, onEdit, onMoveBy }: LiveStatusRowProps) {
+function LiveStatusRow({ status, onEdit, onMoveBy, reordering }: LiveStatusRowProps) {
   const { setNodeRef, isOver } = useDroppable({ id: status.id });
   // Deliberately keeps dnd-kit's defaults (role="button", tabIndex: 0):
   // this grip answers ArrowUp/ArrowDown, so its tab stop is NOT inert — it
   // is the one handle a keyboard user can operate, unlike the tree and board
   // grips (which take a presentation role and leave the tab order).
-  const { setNodeRef: setGripRef, listeners, attributes, isDragging } = useDraggable({ id: status.id });
+  // Disabled while a reorder runs — the press is refused visibly:
+  // against a stale list a second press would post the same order.
+  const { setNodeRef: setGripRef, listeners, attributes, isDragging } = useDraggable({ id: status.id, disabled: reordering });
   return (
     <div
       ref={setNodeRef}
@@ -269,6 +274,7 @@ function LiveStatusRow({ status, onEdit, onMoveBy }: LiveStatusRowProps) {
         {...listeners}
         {...attributes}
         type="button"
+        disabled={reordering}
         className={classes.grip}
         aria-label={`Reorder ${status.name}`}
         data-testid={`status-grip-${status.id}`}
@@ -315,6 +321,13 @@ export function StatusesSection() {
   // comes from dnd-kit's own collision detection, not state here.
   const [dragId, setDragId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  // One reorder in flight: the store only holds the new order after the
+  // server answers and the status world refreshes, so a gesture inside that
+  // window computes from a stale list and posts the SAME order — the second
+  // arrow press was swallowed silently and the announcement lied about it.
+  // The grip is disabled meanwhile, so the refusal is
+  // visible instead of silent.
+  const [reordering, setReordering] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
 
   const closeForm = () => {
@@ -323,16 +336,20 @@ export function StatusesSection() {
   };
 
   const persistOrder = async (next: Status[], moved: string, position: number) => {
+    setReordering(true);
     try {
       await statusActions.reorder(next.map((s) => s.id));
       setAnnouncement(`Moved ${moved} to position ${position} of ${next.length}`);
     } catch (err) {
       // The store keeps the old order — the list snaps back with the toast.
       showErrorToast(err);
+    } finally {
+      setReordering(false);
     }
   };
 
   const moveBy = (id: string, delta: number) => {
+    if (reordering) return; // the grip is disabled while a reorder runs
     const from = statuses.findIndex((s) => s.id === id);
     const to = from + delta;
     if (from < 0 || to < 0 || to >= statuses.length) return;
@@ -343,6 +360,7 @@ export function StatusesSection() {
   };
 
   const dropOn = (activeId: string, targetId: string) => {
+    if (reordering) return; // the grip is disabled while a reorder runs
     const from = statuses.findIndex((s) => s.id === activeId);
     const to = statuses.findIndex((s) => s.id === targetId);
     if (from < 0 || to < 0 || from === to) return;
@@ -406,6 +424,7 @@ export function StatusesSection() {
             <LiveStatusRow
               key={status.id}
               status={status}
+              reordering={reordering}
               onEdit={() => {
                 setCreating(false);
                 setEditingId(status.id);

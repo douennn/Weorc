@@ -17,7 +17,7 @@ import type { CreateTaskRequest } from "@/lib/types";
 // modal to close.
 //
 // Conservative recognition — NL dates, existing-goal #tags, p1-p4, //description,
-// >start, ~size;
+// ~size;
 // Tab-indented lines nest; Enter saves and continues. The parsed line carries
 // the create contract; this composer owns only I/O — threading the created
 // ids as responses arrive. A bare root line is an untriaged capture by
@@ -72,7 +72,6 @@ export function QuickAddComposer() {
         if (line.priority !== null) req.priority = line.priority;
         if (line.description) req.description = line.description;
         if (line.dueDate) req.due_date = line.dueDate;
-        if (line.startDate) req.start_date = line.startDate;
         // The size NAME from parse resolves to the catalog id here — same
         // name-language seam as goals (parse stays catalog-id-free).
         const size = line.sizeName
@@ -130,7 +129,6 @@ export function QuickAddComposer() {
     priority: "red",
     date: "blue",
     description: "gray",
-    start: "teal",
     size: "cyan",
   };
 
@@ -139,7 +137,7 @@ export function QuickAddComposer() {
       <Group gap="xs" align="center" wrap="nowrap">
         <Textarea
           ref={textareaRef}
-          placeholder={"Reno #home p2 ~m >monday tomorrow //tiles budget\n\tSub-task"}
+          placeholder={"Reno #home p2 ~m tomorrow //tiles budget\n\tSub-task"}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}

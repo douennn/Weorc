@@ -29,7 +29,6 @@ export function editValuesToUpdateRequest(
     title: values.title,
     description: values.description,
     due_date: values.due_date,
-    start_date: values.start_date,
     size_id: values.size_id ?? "",
     status_id: values.status_id,
     goals: values.goals.map(goalName).filter((n): n is string => Boolean(n)),
@@ -56,7 +55,6 @@ export function recordToUpdateRequest(r: TaskRecord): UpdateTaskRequest {
     completed_at: r.completed_at ?? "",
     ...(r.priority !== undefined ? { priority: r.priority } : { clear_priority: true }),
     size_id: r.size_id ?? "",
-    start_date: r.start_date ?? "",
     due_date: r.due_date ?? "",
     goals: (r.goals ?? []).map((g) => g.name),
   };
@@ -75,7 +73,6 @@ function normalizedPairs(a: TaskRecord, b: TaskRecord): Array<[unknown, unknown]
     [a.completed_at ?? "", b.completed_at ?? ""],
     [a.priority ?? null, b.priority ?? null],
     [a.size_id ?? "", b.size_id ?? ""],
-    [a.start_date ?? "", b.start_date ?? ""],
     [a.due_date ?? "", b.due_date ?? ""],
     [goalNames(a), goalNames(b)],
   ];

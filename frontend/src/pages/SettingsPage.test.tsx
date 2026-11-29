@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { notifications } from "@mantine/notifications";
@@ -6,7 +6,7 @@ import { renderWithRouter } from "@/test/render";
 import { stubBindings } from "@/test/bindingsStub";
 import { datasetStubs, TASK } from "@/test/dataset";
 import { routes } from "@/routes";
-import { useUpdater } from "@/lib/updater";
+import { resetUpdater, useUpdater } from "@/lib/updater";
 import type { Status, TaskRecord } from "@/lib/types";
 
 // The updater's event bus is mocked: these tests drive the row through the
@@ -129,9 +129,29 @@ function settingsStubs(tasks: TaskRecord[] = []) {
     ListTasks: [...tasks],
     NextUp: [...tasks],
     Version: () => "0.0.1",
+    AutoUpdateEnabled: () => false,
     ...statusBackend(),
   };
 }
+
+// hostEventBus points the dev simulator's dispatch at the mocked runtime's
+// handler map — the same wiring the real window._wails gets — and returns
+// the restore.
+function hostEventBus(): () => void {
+  const w = window as unknown as { _wails?: unknown };
+  w._wails = {
+    dispatchWailsEvent: (e: { name: string; data: unknown }) => handlers.get(e.name)?.(e),
+  };
+  return () => {
+    w._wails = undefined;
+  };
+}
+
+beforeEach(() => {
+  // The updater store is module-level: without a reset, one test's
+  // available/ready leaks into the next row's button label.
+  resetUpdater();
+});
 
 describe("SettingsPage — updates row", () => {
   it("shows the running version and offers the check", async () => {
@@ -178,10 +198,7 @@ describe("SettingsPage — updates row", () => {
 
     // The mocked runtime's On registrations are the bus the simulator
     // dispatches through (the real runtime wires window._wails to them).
-    const w = window as unknown as { _wails?: unknown };
-    w._wails = {
-      dispatchWailsEvent: (e: { name: string; data: unknown }) => handlers.get(e.name)?.(e),
-    };
+    const restore = hostEventBus();
     try {
       renderWithRouter(routes, ["/settings"]);
       await screen.findByTestId("app-version");
@@ -190,11 +207,124 @@ describe("SettingsPage — updates row", () => {
       // in production — the simulator exists exactly where it was asked for.
       await user.click(screen.getByTestId("simulate-update"));
       await user.click(await screen.findByTestId("simulate-available"));
+      // The consent prompt resolves through a settings read before it can
+      // render; the chain lands outside the click's act window, so drain
+      // it inside act or the notification's store write never flushes.
+      await act(async () => {});
 
+      // Ask-first is the default: the event renders the prompt before the
+      // row offers the install.
+      expect(
+        await screen.findByText("Weorc 9.9.9 is available — download and install?"),
+      ).toBeInTheDocument();
       expect(screen.getByTestId("update-action")).toHaveTextContent("Install 9.9.9");
     } finally {
-      w._wails = undefined;
+      restore();
     }
+  });
+});
+
+describe("SettingsPage — update consent", () => {
+  it("the prompt asks; Download consents through the install event", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+    const restore = hostEventBus();
+    try {
+      renderWithRouter(routes, ["/settings"]);
+      await screen.findByTestId("app-version");
+
+      await user.click(screen.getByTestId("simulate-update"));
+      await user.click(await screen.findByTestId("simulate-available"));
+      await act(async () => {});
+      await screen.findByText(/is available — download and install\?/);
+
+      await user.click(screen.getByTestId("update-install"));
+      expect(emit).toHaveBeenCalledWith("weorc:updater:install");
+    } finally {
+      restore();
+    }
+  });
+
+  it("Later dismisses the prompt without installing", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+    const restore = hostEventBus();
+    try {
+      renderWithRouter(routes, ["/settings"]);
+      await screen.findByTestId("app-version");
+
+      await user.click(screen.getByTestId("simulate-update"));
+      await user.click(await screen.findByTestId("simulate-available"));
+      await act(async () => {});
+      await screen.findByText(/is available — download and install\?/);
+
+      await user.click(screen.getByTestId("update-later"));
+      // Removal lands a beat after the store empties (the host unmounts
+      // on its own schedule) — the file's own pattern for removals.
+      await waitFor(() =>
+        expect(screen.queryByText(/is available — download and install\?/)).not.toBeInTheDocument(),
+      );
+      expect(emit).not.toHaveBeenCalledWith("weorc:updater:install");
+      // The row keeps the offer: Later only dismisses this prompt.
+      expect(screen.getByTestId("update-action")).toHaveTextContent("Install 9.9.9");
+    } finally {
+      restore();
+    }
+  });
+
+  it("silent mode: the available event never prompts", async () => {
+    const user = userEvent.setup();
+    stubBindings({ ...settingsStubs(), AutoUpdateEnabled: () => true });
+    const restore = hostEventBus();
+    try {
+      renderWithRouter(routes, ["/settings"]);
+      await screen.findByTestId("app-version");
+
+      await user.click(screen.getByTestId("simulate-update"));
+      await user.click(await screen.findByTestId("simulate-available"));
+      await act(async () => {});
+
+      expect(screen.queryByText(/is available — download and install\?/)).not.toBeInTheDocument();
+      expect(screen.getByTestId("update-action")).toHaveTextContent("Check for updates");
+    } finally {
+      restore();
+    }
+  });
+
+  it("the checkbox reads the setting and persists the toggle", async () => {
+    const user = userEvent.setup();
+    const { SystemService } = stubBindings({
+      ...settingsStubs(),
+      AutoUpdateEnabled: () => true,
+      SetAutoUpdate: vi.fn(),
+    });
+
+    renderWithRouter(routes, ["/settings"]);
+
+    const box = (await screen.findByTestId("auto-update")) as HTMLInputElement;
+    expect(box).toBeChecked();
+
+    await user.click(box);
+    expect(SystemService.SetAutoUpdate).toHaveBeenLastCalledWith(false);
+
+    await user.click(box);
+    expect(SystemService.SetAutoUpdate).toHaveBeenLastCalledWith(true);
+  });
+
+  it("a failed save reverts the checkbox and toasts", async () => {
+    const user = userEvent.setup();
+    stubBindings({ ...settingsStubs(), SetAutoUpdate: { reject: "database is locked" } });
+
+    renderWithRouter(routes, ["/settings"]);
+
+    const box = (await screen.findByTestId("auto-update")) as HTMLInputElement;
+    expect(box).not.toBeChecked();
+
+    await user.click(box);
+    await act(async () => {});
+
+    expect(await screen.findByText("Couldn't save that setting")).toBeInTheDocument();
+    expect(box).not.toBeChecked();
   });
 });
 
@@ -406,6 +536,43 @@ describe("SettingsPage", () => {
     );
     const rows = screen.getAllByTestId(/^status-row-/);
     expect(rows[0]).toHaveAttribute("data-testid", "status-row-s-doing");
+  });
+
+  it("a second arrow press while a reorder is in flight is refused — one request, one announcement", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(settingsStubs());
+
+    // Hold the first reorder open: the store only holds the new order after
+    // the server answers and the status world refreshes, so a press inside
+    // that window computes from a stale list.
+    let release!: (value: unknown) => void;
+    CatalogService.ReorderStatuses.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    const grip = screen.getByTestId("status-grip-s-todo");
+    grip.focus();
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
+
+    // The grip is disabled while the write runs, so the second press never
+    // reaches the handler — the old code posted the same stale order again
+    // and the announcement claimed two moves.
+    await user.keyboard("{ArrowDown}");
+    expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1);
+
+    release({ statuses: [TODO, DOING, ON_HOLD, DONE] });
+    await waitFor(() =>
+      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Todo to position 2 of 4"),
+    );
+    // Still one request: the refused press left no trace.
+    expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1);
   });
 
   it("a drag onto another row persists the same order", async () => {

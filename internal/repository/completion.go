@@ -31,9 +31,17 @@ func (r *Repository) CompletedStatus(ctx context.Context) (string, error) {
 // CompleteTask marks the task (and optionally its descendants) done; the
 // uniform envelope carries the swept records in `swept`.
 //
+// The completion is idempotent and status-directed: the caller names the done
+// status it picked (the cell or column the user aimed at), the task always
+// lands on that status, and the completion instant is stamped only when the
+// task actually CROSSES into done — an already-done task keeps the instant it
+// earned — the same crossing rule the PATCH's completion stamp follows.
+//
 //nolint:gocognit // sweep-or-cancel is one linear pipeline the review locked as-is; early-extraction would split the completion contract.
 func (r *Repository) CompleteTask(ctx context.Context, taskID string, req models.CompleteRequest) (models.MutationResponse, error) {
-	exists, err := r.taskExists(ctx, taskID)
+	// The live row's own status: the existence check and the crossing rule
+	// below read it together.
+	currentDone, exists, err := r.currentTaskDone(ctx, taskID)
 	if err != nil {
 		return models.MutationResponse{}, err
 	}
@@ -41,9 +49,23 @@ func (r *Repository) CompleteTask(ctx context.Context, taskID string, req models
 		return models.MutationResponse{}, models.ErrNotFound
 	}
 
-	doneStatus, err := r.CompletedStatus(ctx)
-	if err != nil {
-		return models.MutationResponse{}, err
+	// The target: the picked status when one is named — validated live and
+	// done, because completing onto open work would be a different act —
+	// else the create-default done status.
+	target := req.StatusID
+	if target == "" {
+		target, err = r.CompletedStatus(ctx)
+		if err != nil {
+			return models.MutationResponse{}, err
+		}
+	} else {
+		done, err := r.requireLiveStatus(ctx, target)
+		if err != nil {
+			return models.MutationResponse{}, err
+		}
+		if done != 1 {
+			return models.MutationResponse{}, &models.BadRequestError{Code: models.CodeValidation, Message: "completion requires a done status", Field: "status_id"}
+		}
 	}
 
 	// Open work detection: any live descendant that is not terminal (done
@@ -90,16 +112,24 @@ WHERE sub.id != ? AND s.type NOT IN ('done', 'cancelled')`, taskID, taskID).Scan
 	if err != nil {
 		return models.MutationResponse{}, fmt.Errorf("begin complete: %w", err)
 	}
-	if err := execEach(ctx, tx, swept, completeTaskSQL, func(id string) []any {
-		return []any{doneStatus, now, now, id}
+	if err := execEach(ctx, tx, swept, completeSweepSQL, func(id string) []any {
+		return []any{target, now, now, id}
 	}); err != nil {
 		_ = tx.Rollback()
 		return models.MutationResponse{}, fmt.Errorf("sweep %w", err)
 	}
-	if _, err := tx.ExecContext(ctx,
-		completeTaskSQL, doneStatus, now, now, taskID); err != nil {
-		_ = tx.Rollback()
-		return models.MutationResponse{}, fmt.Errorf("complete %s: %w", taskID, err)
+	// The task always lands on the picked status; the instant is stamped
+	// only on a crossing into done — an already-done task keeps it.
+	if currentDone {
+		if _, err := tx.ExecContext(ctx, completeKeepSQL, target, now, taskID); err != nil {
+			_ = tx.Rollback()
+			return models.MutationResponse{}, fmt.Errorf("complete %s: %w", taskID, err)
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, completeStampSQL, target, now, now, taskID); err != nil {
+			_ = tx.Rollback()
+			return models.MutationResponse{}, fmt.Errorf("complete %s: %w", taskID, err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return models.MutationResponse{}, fmt.Errorf("commit complete: %w", err)

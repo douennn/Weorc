@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
+import { Notifications } from "@mantine/notifications";
 import { RouterProvider, createMemoryRouter, type RouteObject } from "react-router";
 import { resetStore } from "@/lib/store";
 import { resetViewPrefs } from "@/lib/viewPrefs";
@@ -28,6 +29,7 @@ export function renderWithRouter(routes: RouteObject[], initialEntries: string[]
     // transitions and the floating-ui referenceHidden rule, which in jsdom
     // (zero-size rects) marks every dropdown hidden from role queries.
     <MantineProvider theme={theme} env="test">
+      <Notifications position="bottom-center" />
       <RouterProvider router={router} />
     </MantineProvider>,
   );

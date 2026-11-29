@@ -119,10 +119,12 @@ describe("parseLine", () => {
     expect(parsed.title).toContain("!");
   });
 
-  it(">date sets the start date; a bare date stays the due date", () => {
+  it(">date claims its date and sets nothing; a bare date stays the due date", () => {
+    // The `>date` sigil retired with the start date: it still claims its
+    // date (so the date cannot become due) but extracts nothing.
     const parsed = parseLine("Deck >monday tomorrow", goals);
-    expect(parsed.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(parsed.dueDate).toBe(tomorrowLocal());
+    expect(parsed.tokens.some((t) => t.type === "start")).toBe(false);
     expect(parsed.title).toBe("Deck");
   });
 
@@ -150,7 +152,8 @@ describe("parseLine", () => {
     expect(parsed.goalNames).toEqual(["Home"]);
     expect(parsed.priority).toBe(1);
     expect(parsed.sizeName).toBe("L");
-    expect(parsed.startDate).toBe("2026-11-01");
+    // The `>date` claim takes the date out of play — it sets no due either.
+    expect(parsed.dueDate).toBeNull();
     expect(parsed.description).toBe("tiles budget");
   });
 

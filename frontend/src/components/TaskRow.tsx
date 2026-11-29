@@ -6,7 +6,7 @@ import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 import type { ColumnDef, ColumnId, ProtoRow } from "@/lib/table";
 import { sizeLetterFor, TRAILING_FRAME } from "@/lib/table";
 import { dueMeta, plainDate, todayLocal } from "@/lib/day";
-import { DueEditor, GoalsEditor, PriorityEditor, SizeEditor, StartEditor, StatusEditor } from "@/components/CellEditors";
+import { DueEditor, GoalsEditor, PriorityEditor, SizeEditor, StatusEditor } from "@/components/CellEditors";
 import { BlockersTag, BlockedChip } from "@/components/HoldLabels";
 import { unset } from "@/components/Unset";
 import classes from "@/components/TreeTable.module.css";
@@ -18,7 +18,7 @@ export interface TaskRowActions {
   /** The sweep-aware complete — the server's open_children refusal routes
    * to the prompt through the adapter, never here. Completion gestures are
    * the Status cell's done-picks only. */
-  onComplete: (task: TaskRecord) => void;
+  onComplete: (task: TaskRecord, statusID?: string) => void;
   /** Title click / Enter on the focused row — opens the deep-edit modal. */
   onOpenEdit: (task: TaskRecord) => void;
   /** Single archive — the row only; on a parent the server dissolves it
@@ -43,12 +43,11 @@ export interface TaskRowActions {
   /** Status cell: non-done picks move the status; done picks route through
    * the sweep-aware complete (the view resolves which). */
   onMoveStatus: (task: TaskRecord, statusID: string) => void;
-  /** The five granular single-field intents — each one field through the
+  /** The four granular single-field intents — each one field through the
    * post-write seam; null/"" clears the nullable columns. */
   onSetPriority: (task: TaskRecord, priority: number | null) => void;
   onSetSize: (task: TaskRecord, sizeID: string | null) => void;
   onSetDueDate: (task: TaskRecord, date: string | null) => void;
-  onSetStartDate: (task: TaskRecord, date: string | null) => void;
   /** Goals write by NAME (the wire contract); the picker selects ids. */
   onSetGoals: (task: TaskRecord, goalNames: string[]) => void;
   /** Opens the add-child modal (the row menu's "Add child…" flow). */
@@ -187,7 +186,7 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
           <StatusEditor
             task={task}
             statuses={statuses}
-            onPick={(s) => (s.type === "done" ? actions.onComplete(task) : actions.onMoveStatus(task, s.id))}
+            onPick={(s) => (s.type === "done" ? actions.onComplete(task, s.id) : actions.onMoveStatus(task, s.id))}
             testid={`task-status-${task.id}`}
           />
         );
@@ -238,9 +237,9 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
           unset
         );
       case "span":
-        // The descendant date span — the subtree's footprint (min start /
-        // max due), shown only when it says something. Own dates stay
-        // authoritative (the due column).
+        // The descendant date span — the subtree's footprint (first logged
+        // interval / latest due), shown only when it says something. Own
+        // dates stay authoritative (the due column).
         return task.span_start || task.span_end ? (
           <Text size="xs" c="dimmed" data-testid={`span-${task.id}`} style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
             {task.span_start ? plainDate(task.span_start) : "…"}–{task.span_end ? plainDate(task.span_end) : "…"}
@@ -250,8 +249,6 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
         );
       case "goals":
         return <GoalsEditor task={task} goals={goals} onSet={(n) => actions.onSetGoals(task, n)} testid={`goals-cell-${task.id}`} />;
-      case "start":
-        return <StartEditor task={task} onSet={(d) => actions.onSetStartDate(task, d)} testid={`start-cell-${task.id}`} />;
       case "completed":
         return (
           <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>

@@ -232,7 +232,6 @@ test("the deep-edit modal: every field over the wire, then an immediate Work Not
   await taskRow.getByTestId("task-title").click();
   await page.getByTestId("edit-task-form").waitFor();
   await page.getByTestId("edit-description").fill("E2E trem description");
-  await pickDate(page, "edit-start", 15);
   await pickDate(page, "edit-due", 20);
   await page.getByTestId("edit-goals").click();
   await page.getByRole("option", { name: goalName }).click();
@@ -243,7 +242,6 @@ test("the deep-edit modal: every field over the wire, then an immediate Work Not
   await page.getByTestId("edit-size").click();
   await page.getByRole("option", { name: "L", exact: true }).click();
   await expect(page.getByTestId("edit-size")).toHaveValue("L");
-  const startShown = await page.getByTestId("edit-start").textContent();
   const dueShown = await page.getByTestId("edit-due").textContent();
   await page.getByTestId("edit-save").click();
   await expect(page.getByTestId("edit-task-form")).toHaveCount(0);
@@ -253,7 +251,6 @@ test("the deep-edit modal: every field over the wire, then an immediate Work Not
   await taskRow.getByTestId("task-title").click();
   await page.getByTestId("edit-task-form").waitFor();
   await expect(page.getByTestId("edit-description")).toHaveValue("E2E trem description");
-  await expect(page.getByTestId("edit-start")).toHaveText(startShown!);
   await expect(page.getByTestId("edit-due")).toHaveText(dueShown!);
   await expect(goalsPill()).toBeVisible();
   await expect(page.getByTestId("edit-size")).toHaveValue("L");

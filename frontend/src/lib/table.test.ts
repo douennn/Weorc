@@ -368,8 +368,8 @@ describe("column config", () => {
   });
 
   it("toggled extras join in canonical position, not at the end", () => {
-    const cols = activeColumns({ ...DEFAULT_COLUMN_PREFS, start: true, completed: true, progress: false, span: false });
-    expect(cols.map((c) => c.id)).toEqual(["title", "status", "priority", "size", "due", "goals", "start", "completed"]);
+    const cols = activeColumns({ ...DEFAULT_COLUMN_PREFS, completed: true, progress: false, span: false });
+    expect(cols.map((c) => c.id)).toEqual(["title", "status", "priority", "size", "due", "goals", "completed"]);
   });
 
   it("sortable mapping: declared keys only; goals is not sortable", () => {

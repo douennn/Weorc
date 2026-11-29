@@ -8,15 +8,22 @@ import { Create as $Create } from "@wailsio/runtime";
 /**
  * CompleteRequest drives the sweep semantics: sweep=true completes the whole
  * subtree (the sweep prompt's "Sweep children & complete");
- * sweep=false refuses when the subtree holds open work.
+ * sweep=false refuses when the subtree holds open work. StatusID names the
+ * done status to complete ONTO — the cell or column the user aimed at — and
+ * "" takes the create-default done status (what every caller sent before the
+ * field existed).
  */
 export class CompleteRequest {
     "sweep": boolean;
+    "status_id": string;
 
     /** Creates a new CompleteRequest instance. */
     constructor($$source: Partial<CompleteRequest> = {}) {
         if (!("sweep" in $$source)) {
             this["sweep"] = false;
+        }
+        if (!("status_id" in $$source)) {
+            this["status_id"] = "";
         }
 
         Object.assign(this, $$source);
@@ -113,7 +120,6 @@ export class CreateTaskRequest {
     "status_id": string;
     "priority": number | null;
     "size_id": string;
-    "start_date": string;
     "due_date": string;
     "goals": string[];
 
@@ -140,9 +146,6 @@ export class CreateTaskRequest {
         if (!("size_id" in $$source)) {
             this["size_id"] = "";
         }
-        if (!("start_date" in $$source)) {
-            this["start_date"] = "";
-        }
         if (!("due_date" in $$source)) {
             this["due_date"] = "";
         }
@@ -157,10 +160,10 @@ export class CreateTaskRequest {
      * Creates a new CreateTaskRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): CreateTaskRequest {
-        const $$createField9_0 = $$createType0;
+        const $$createField8_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("goals" in $$parsedSource) {
-            $$parsedSource["goals"] = $$createField9_0($$parsedSource["goals"]);
+            $$parsedSource["goals"] = $$createField8_0($$parsedSource["goals"]);
         }
         return new CreateTaskRequest($$parsedSource as Partial<CreateTaskRequest>);
     }
@@ -425,7 +428,6 @@ export class TaskRecord {
     "total_count"?: number | null;
     "span_start"?: string | null;
     "span_end"?: string | null;
-    "start_date"?: string | null;
     "due_date"?: string | null;
     "position": string;
     "created_at": string;
@@ -515,14 +517,14 @@ export class TaskRecord {
      * Creates a new TaskRecord instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskRecord {
-        const $$createField30_0 = $$createType4;
-        const $$createField31_0 = $$createType0;
+        const $$createField29_0 = $$createType4;
+        const $$createField30_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("goals" in $$parsedSource) {
-            $$parsedSource["goals"] = $$createField30_0($$parsedSource["goals"]);
+            $$parsedSource["goals"] = $$createField29_0($$parsedSource["goals"]);
         }
         if ("breadcrumbs" in $$parsedSource) {
-            $$parsedSource["breadcrumbs"] = $$createField31_0($$parsedSource["breadcrumbs"]);
+            $$parsedSource["breadcrumbs"] = $$createField30_0($$parsedSource["breadcrumbs"]);
         }
         return new TaskRecord($$parsedSource as Partial<TaskRecord>);
     }
@@ -621,7 +623,6 @@ export class UpdateTaskRequest {
      */
     "clear_priority": boolean | null;
     "size_id": string | null;
-    "start_date": string | null;
     "due_date": string | null;
     "archived": boolean | null;
 
@@ -656,9 +657,6 @@ export class UpdateTaskRequest {
         if (!("size_id" in $$source)) {
             this["size_id"] = null;
         }
-        if (!("start_date" in $$source)) {
-            this["start_date"] = null;
-        }
         if (!("due_date" in $$source)) {
             this["due_date"] = null;
         }
@@ -676,10 +674,10 @@ export class UpdateTaskRequest {
      * Creates a new UpdateTaskRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): UpdateTaskRequest {
-        const $$createField11_0 = $$createType5;
+        const $$createField10_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("goals" in $$parsedSource) {
-            $$parsedSource["goals"] = $$createField11_0($$parsedSource["goals"]);
+            $$parsedSource["goals"] = $$createField10_0($$parsedSource["goals"]);
         }
         return new UpdateTaskRequest($$parsedSource as Partial<UpdateTaskRequest>);
     }

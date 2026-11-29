@@ -146,7 +146,9 @@ describe("KanbanView", () => {
     });
     await user.click(screen.getByTestId("kanban-status-sink"));
     await user.click(await screen.findByTestId("status-option-done"));
-    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ id: "sink" }));
+    // The pick rides: the completion lands on the column the user chose
+    // (the server defaults when a caller sends none).
+    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ id: "sink" }), "done");
     expect(onMoveStatus).not.toHaveBeenCalled();
   });
 

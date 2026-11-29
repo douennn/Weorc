@@ -113,7 +113,7 @@ func TestCancelledIsTerminalButNotDone(t *testing.T) {
 			t.Fatalf("create open: %v", err)
 		}
 
-		ready, err := nextUpAtLadderDay(t, ctx, repo)
+		ready, err := repo.NextUp(ctx)
 		if err != nil {
 			t.Fatalf("next-up: %v", err)
 		}

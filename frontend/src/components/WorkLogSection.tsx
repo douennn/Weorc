@@ -92,7 +92,9 @@ export function WorkLogSection({ taskID, taskCreatedAt }: WorkLogSectionProps) {
     () => (entries ?? []).reduce((sum, e) => sum + (new Date(e.end_at).getTime() - new Date(e.start_at).getTime()), 0),
     [entries],
   );
-  const totalLabel = total > 0 ? `${Math.floor(total / 3600000)}h ${Math.round((total % 3600000) / 60000)}m` : null;
+  // fmtDuration rounds minutes FIRST — the hand-rolled split printed "0h 60m"
+  // for a 59m40s total, and it is the formatter the block labels already use.
+  const totalLabel = total > 0 ? fmtDuration(total) : null;
 
   // Centre on now. scrollTime puts its anchor at the TOP of the scroller
   // (FullCalendar scrolls to y = timeFrac × contentHeight), so the centred

@@ -25,12 +25,11 @@ const LIST_TASKS = "github.com/douennn/weorc/internal/services.TaskService.ListT
 const LIST_GOALS = "github.com/douennn/weorc/internal/services.GoalService.ListGoals";
 
 // The server record's read shape — only the fields this spec asserts off
-// the wire, because the tree cannot show them: start/due/size ride
-// off-by-default columns.
+// the wire, because the tree cannot show them: due/size ride columns whose
+// contents the row display does not prove.
 type ServerTask = {
   title: string;
   priority: number | null;
-  start_date: string | null;
   due_date: string | null;
   size_name: string | null;
   goals: { name: string }[];
@@ -66,13 +65,14 @@ test("the grammar storm: every live token rides one write into the server record
   await expect(stormRow.getByTestId("size-badge")).toContainText("L");
   await expect(stormRow.getByText(goalName)).toBeVisible();
 
-  // What the tree cannot show: start rides a column that is off by
-  // default. A read-only bindings call reads the server's own record —
-  // the strongest persistence proof available.
+  // What the tree cannot show: a read-only bindings call reads the
+  // server's own record — the strongest persistence proof available. The
+  // `>date` claim retired with the start date: it rides nothing and leaves
+  // no field behind.
   const tasks = await bindingsCall<ServerTask[]>(page, LIST_TASKS);
   const record = tasks.find((t) => t.title === title);
   expect(record.priority).toBe(2);
-  expect(record.start_date).toBe("2027-01-10");
+  expect("start_date" in record).toBe(false);
   expect(record.due_date).toBe("2027-01-20");
   expect(record.size_name).toBe("L");
   expect(record.goals.map((g: { name: string }) => g.name)).toContain(goalName);

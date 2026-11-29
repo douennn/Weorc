@@ -117,7 +117,7 @@ describe("EditTaskModal", () => {
     await waitFor(() => expect(screen.getByTestId("edit-title")).toHaveFocus());
   });
 
-  it("a picked start date reaches onSave as a YYYY-MM-DD string", async () => {
+  it("a picked due date reaches onSave as a YYYY-MM-DD string", async () => {
     // The picker opens at the current month, so the day under test only
     // exists on screen while "today" sits in that month — freeze the clock
     // or the assertion rots with the calendar.
@@ -127,15 +127,15 @@ describe("EditTaskModal", () => {
       const user = userEvent.setup();
       const { onSave } = renderModal(tagged());
 
-      // The date fields are Mantine DatePickerInput, bound by a manual
+      // The date field is a Mantine DatePickerInput, bound by a manual
       // onChange (not form.getInputProps) — this pins that the picked Date
       // is written back to form state and rides the submit contract.
-      await user.click(screen.getByTestId("edit-start"));
+      await user.click(screen.getByTestId("edit-due"));
       await user.click(await screen.findByRole("button", { name: /22 October 2026/ }));
       await user.click(screen.getByTestId("edit-save"));
 
       const values = onSave.mock.calls[0]![0] as EditTaskValues;
-      expect(values.start_date).toBe("2026-10-22");
+      expect(values.due_date).toBe("2026-10-22");
     } finally {
       vi.useRealTimers();
     }
@@ -150,7 +150,7 @@ describe("EditTaskModal", () => {
     expect(screen.getByTestId("work-notes")).toBeInTheDocument();
     expect(screen.getByTestId("work-note-draft")).toBeInTheDocument();
     // The metadata band's small fields are all present.
-    for (const id of ["edit-priority", "edit-start", "edit-due", "edit-goals", "edit-size", "edit-status"]) {
+    for (const id of ["edit-priority", "edit-due", "edit-goals", "edit-size", "edit-status"]) {
       expect(screen.getByTestId(id)).toBeInTheDocument();
     }
   });

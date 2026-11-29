@@ -226,10 +226,17 @@ describe("resolveKanbanDrop", () => {
   const doing = columns.find((c) => c.id === "doing")!;
   const done = columns.find((c) => c.id === "done")!;
 
-  it("drag-to-Done IS completion (unless display-done already)", () => {
+  it("drag-to-Done IS completion — even for a display-done card (the act is idempotent server-side)", () => {
     const open = record({ id: "a", title: "a", status_id: "todo" });
     expect(resolveKanbanDrop(open, done)).toEqual({ kind: "complete" });
 
+    // A display-done card whose OWN status is still open — a parent whose
+    // children all finished: the pick routes, it does not
+    // vanish the way the old guard made it.
+    const finishedParent = record({ id: "p", title: "p", status_id: "doing", is_display_done: true });
+    expect(resolveKanbanDrop(finishedParent, done)).toEqual({ kind: "complete" });
+
+    // The same column is still nothing — a card dropped onto its own status.
     const finished = record({
       id: "b",
       title: "b",
