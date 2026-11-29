@@ -19,7 +19,7 @@ import { ConfirmModal } from "@/components/ConfirmModal";
 import { FirstRun } from "@/components/FirstRun";
 import type { Goal, TaskRecord } from "@/lib/types";
 import type { GoalActions } from "@/lib/goals";
-import { todayUTC } from "@/lib/day";
+import { todayLocal } from "@/lib/day";
 import { goalStats, goalHref } from "@/lib/views";
 import { showFailure } from "@/lib/notify";
 import classes from "./GoalsView.module.css";
@@ -50,7 +50,7 @@ export function GoalsView({ records, goals, goalActions, onCreate }: GoalsViewPr
   // render: goalStats folds over every record, so the list was doing
   // goals × records work on every render of this page. The overdue count
   // reads the same calendar-day seam the ladder does.
-  const today = todayUTC();
+  const today = todayLocal();
   const cards = useMemo(
     () =>
       goals.map((goal) => {

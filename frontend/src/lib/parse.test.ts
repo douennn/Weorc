@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseLine, parseMultiLine } from "./parse";
-import { todayUTC, tomorrowUTC } from "./day";
+import { todayLocal, tomorrowLocal } from "./day";
 import type { Goal, Size } from "@/lib/types";
 
 const goals: Goal[] = [
@@ -115,14 +115,14 @@ describe("parseLine", () => {
   it("! is no longer a sigil — its inner date falls to the due date", () => {
     // Pins were cut (data model doc §5); "!today" is now a bare date word.
     const parsed = parseLine("Standup notes !today", goals);
-    expect(parsed.dueDate).toBe(todayUTC());
+    expect(parsed.dueDate).toBe(todayLocal());
     expect(parsed.title).toContain("!");
   });
 
   it(">date sets the start date; a bare date stays the due date", () => {
     const parsed = parseLine("Deck >monday tomorrow", goals);
     expect(parsed.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(parsed.dueDate).toBe(tomorrowUTC());
+    expect(parsed.dueDate).toBe(tomorrowLocal());
     expect(parsed.title).toBe("Deck");
   });
 

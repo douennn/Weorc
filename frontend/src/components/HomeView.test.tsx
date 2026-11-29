@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HomeView } from "./HomeView";
 import type { Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
-import { browserLocale, dueMeta, todayUTC } from "@/lib/day";
+import { browserLocale, dueMeta, todayLocal } from "@/lib/day";
 
 function record(overrides: Partial<TaskRecord> & { id: string; title: string }): TaskRecord {
   return {
@@ -80,7 +80,7 @@ describe("HomeView", () => {
     expect(row).toHaveAttribute("data-title", "Overdue thing");
     expect(within(row).getByTestId("next-up-priority")).toHaveTextContent("p2");
     const overdue = within(row).getByTestId("next-up-overdue");
-    const meta = dueMeta(yesterday, todayUTC());
+    const meta = dueMeta(yesterday, todayLocal());
     expect(overdue).toHaveTextContent(meta!.label);
   });
 

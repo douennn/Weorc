@@ -3,7 +3,7 @@ import { ActionIcon, Group, Paper, Stack, Text, TextInput } from "@mantine/core"
 import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { IconPlus, IconSubtask } from "@tabler/icons-react";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
-import { dueMeta, todayUTC } from "@/lib/day";
+import { dueMeta, todayLocal } from "@/lib/day";
 import { matchesQuery } from "@/lib/table";
 import { buildTree, type TreeNode } from "@/lib/tree";
 import { BlockedChip } from "@/components/HoldLabels";
@@ -414,7 +414,7 @@ function KanbanCard({ leaf, board, actions }: KanbanCardProps) {
           <SizeEditor task={task} sizes={board.sizes} onSet={(id) => actions.onSetSize(task, id)} testid={`kanban-size-${task.id}`} />
           <DueEditor
             task={task}
-            meta={dueMeta(task.due_date, todayUTC())}
+            meta={dueMeta(task.due_date, todayLocal())}
             onSet={(d) => actions.onSetDueDate(task, d)}
             testid={`kanban-due-${task.id}`}
           />

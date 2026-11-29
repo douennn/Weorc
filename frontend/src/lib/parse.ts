@@ -1,5 +1,5 @@
 import type { Goal, Size } from "@/lib/types";
-import { comingCalendarUTC, nextWeekUTC, nextWeekdayUTC, todayUTC, tomorrowUTC } from "@/lib/day";
+import { comingCalendarLocal, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "@/lib/day";
 
 interface ParsedToken {
   type: "goal" | "priority" | "description" | "date" | "start" | "size";
@@ -215,23 +215,23 @@ const MONTHS: Record<string, number> = {
 function parseDateToISO(text: string): string | null {
   const lower = text.toLowerCase();
 
-  // Month + day → the coming occurrence of that calendar date (UTC clock —
-  // the same day capture and review mean).
+  // Month + day → the coming occurrence of that calendar date on the
+  // viewer's calendar — capture and review read the same day.
   const monthDay = lower.match(/^([a-z]+)\s+(\d{1,2})$/);
   if (monthDay && MONTHS[monthDay[1]!.slice(0, 3)]) {
-    return comingCalendarUTC(MONTHS[monthDay[1]!.slice(0, 3)]!, parseInt(monthDay[2]!, 10));
+    return comingCalendarLocal(MONTHS[monthDay[1]!.slice(0, 3)]!, parseInt(monthDay[2]!, 10));
   }
 
-  if (lower === "tomorrow") return tomorrowUTC();
-  if (lower === "today") return todayUTC();
-  if (lower === "next week") return nextWeekUTC();
+  if (lower === "tomorrow") return tomorrowLocal();
+  if (lower === "today") return todayLocal();
+  if (lower === "next week") return nextWeekLocal();
 
   // Day name → next occurrence
   const days: Record<string, number> = {
     sunday: 0, monday: 1, tuesday: 2, wednesday: 3,
     thursday: 4, friday: 5, saturday: 6,
   };
-  if (lower in days) return nextWeekdayUTC(days[lower]!);
+  if (lower in days) return nextWeekdayLocal(days[lower]!);
 
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
 

@@ -5,7 +5,7 @@ import { IconChevronRight, IconSubtask, IconGripVertical } from "@tabler/icons-r
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 import type { ColumnDef, ColumnId, ProtoRow } from "@/lib/table";
 import { sizeLetterFor, TRAILING_FRAME } from "@/lib/table";
-import { dueMeta, plainDate, todayUTC } from "@/lib/day";
+import { dueMeta, plainDate, todayLocal } from "@/lib/day";
 import { DueEditor, GoalsEditor, PriorityEditor, SizeEditor, StartEditor, StatusEditor } from "@/components/CellEditors";
 import { BlockersTag, BlockedChip } from "@/components/HoldLabels";
 import { unset } from "@/components/Unset";
@@ -119,7 +119,7 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
   // Done-ness: the server's display-done fact — no client re-derivation.
   const done = task.is_display_done;
   const ready = task.ready_to_complete;
-  const meta = dueMeta(task.due_date, todayUTC());
+  const meta = dueMeta(task.due_date, todayLocal());
 
   // The title IS a button to the deep-edit modal — no inline edit
   // state lives in the row anymore.

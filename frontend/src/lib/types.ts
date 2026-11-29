@@ -179,6 +179,10 @@ export type UpdateTaskRequest = Partial<{
   title: string;
   description: string;
   status_id: string;
+  /** The snapshot's own completion instant — "" clears. The replay sends it
+   *  so restoring a state never re-stamps the time: the server stamps only
+   *  on a crossing into done. */
+  completed_at: string;
   priority: number;
   clear_priority: boolean;
   size_id: string;

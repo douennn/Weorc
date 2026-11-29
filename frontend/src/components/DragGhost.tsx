@@ -3,7 +3,7 @@ import { Badge, Group, Progress, Text } from "@mantine/core";
 import { DragOverlayCard } from "@/components/DragOverlayCard";
 import { HeldDot } from "@/components/StatusDot";
 import { unset } from "@/components/Unset";
-import { dueMeta, localDateLabel, todayUTC } from "@/lib/day";
+import { dueMeta, localDateLabel, todayLocal } from "@/lib/day";
 import type { ColumnDef, ColumnId } from "@/lib/table";
 import type { Status, TaskRecord } from "@/lib/types";
 
@@ -29,7 +29,7 @@ interface DragGhostProps {
 export function DragGhost({ task, columns, statuses }: DragGhostProps) {
   const done = task.is_display_done;
   const held = task.blocked || statuses.some((s) => s.id === task.status_id && s.blocking);
-  const meta = dueMeta(task.due_date, todayUTC());
+  const meta = dueMeta(task.due_date, todayLocal());
 
   const cell = (id: ColumnId) => {
     switch (id) {

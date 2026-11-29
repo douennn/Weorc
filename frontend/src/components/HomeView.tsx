@@ -9,7 +9,7 @@ import {
 } from "@tabler/icons-react";
 import { FirstRun } from "@/components/FirstRun";
 import type { Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
-import { browserLocale, dueMeta, localHM, todayUTC } from "@/lib/day";
+import { browserLocale, dueMeta, localHM, todayLocal } from "@/lib/day";
 import { NEXT_UP_SORTS, sortNextUp, type NextUpSort, type NextUpSortKey } from "@/lib/nextUpSort";
 import { sizeLetterFor, statusSortRank } from "@/lib/table";
 
@@ -46,7 +46,7 @@ const weekdayShort = (iso: string): string => new Date(iso).toLocaleDateString(b
 // dueMeta (overdue rides the flag), size points bucket to a letter —
 // numbers never surface (data model doc §sizes).
 export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun, schedule }: HomeViewProps) {
-  const today = todayUTC();
+  const today = todayLocal();
   // The sort picker: null = the ladder (server order, the default). Every
   // key opens at its canonical asc direction; only re-picking the ACTIVE
   // key flips it (the ruling's per-key rule — a fresh key never inherits a

@@ -1,9 +1,11 @@
-// The app's calendar day — UTC for date-only semantics, local for clock
-// faces. The server ladder agrees on UTC; capture resolves its
-// natural-language dates on the same clock so "tomorrow" means the same
-// calendar day in capture and in review. Clock faces (grid anchors,
-// scheduled chips, block times) render in the viewer's timezone, and
-// displayed date text follows the browser's language.
+// The app's calendar day is the VIEWER'S local day — the unit every day
+// comparison reads: overdue, due today, capture's "tomorrow", the ladder's
+// first rung. Timestamps stay UTC on the wire, and a stored date renders as
+// stored (localDateLabel's UTC pin), so only "what day is it now" is local.
+// The server ladder reads the same local day off the same machine (audit map
+// ticket 02 — the 2026-10-04 "one UTC lib/day.ts" lock was reopened for it).
+// Clock faces (grid anchors, scheduled chips, block times) render in the
+// viewer's timezone, and displayed date text follows the browser's language.
 
 /** The browser's own language preference. Intl's `undefined` default
  *  resolves from the OS locale env (LANG), which can disagree with the
@@ -16,6 +18,16 @@ function iso(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/** The viewer's calendar day for a local Date (YYYY-MM-DD). Local
+ *  components on purpose — toISOString() would render the UTC day. */
+function isoLocal(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
 /** A wire date (YYYY-MM-DD, or an instant's date part) into its numeric
  *  parts. Parsing lives here so every reader of a wire date reads it the
  *  same way; callers keep their own guards and defaults. */
@@ -24,8 +36,9 @@ function dateParts(value: string): [number, number, number] {
   return [y, m, d];
 }
 
-/** Add days to a YYYY-MM-DD string — UTC calendar arithmetic on the same
- *  clock the rest of this module runs on. */
+/** Add days to a YYYY-MM-DD string — pure calendar arithmetic on the
+ *  stored day. No clock reads here: the day after a due date is the same
+ *  in every timezone, which is why this one keeps UTC math. */
 export function shiftISO(day: string, days: number): string {
   const [y, m, d] = dateParts(day);
   const dt = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
@@ -33,29 +46,29 @@ export function shiftISO(day: string, days: number): string {
   return iso(dt);
 }
 
-// todayUTC: the current UTC calendar day.
-export function todayUTC(): string {
-  return iso(new Date());
+// todayLocal: the viewer's current calendar day.
+export function todayLocal(): string {
+  return isoLocal(new Date());
 }
 
-// tomorrowUTC: the UTC day after today.
-export function tomorrowUTC(): string {
+// tomorrowLocal: the viewer's day after today.
+export function tomorrowLocal(): string {
   const now = new Date();
-  return iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)));
+  return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
 }
 
-// nextWeekUTC: seven UTC days from today.
-export function nextWeekUTC(): string {
+// nextWeekLocal: seven viewer days from today.
+export function nextWeekLocal(): string {
   const now = new Date();
-  return iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 7)));
+  return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7));
 }
 
-// nextWeekdayUTC: the next occurrence of a weekday (0=Sun..6=Sat), strictly
-// in the future (a match today lands a week out).
-export function nextWeekdayUTC(target: number): string {
+// nextWeekdayLocal: the next occurrence of a weekday (0=Sun..6=Sat) on the
+// viewer's calendar, strictly in the future (a match today lands a week out).
+export function nextWeekdayLocal(target: number): string {
   const now = new Date();
-  const diff = (target - now.getUTCDay() + 7) % 7 || 7;
-  return iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + diff)));
+  const diff = (target - now.getDay() + 7) % 7 || 7;
+  return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff));
 }
 
 // --- instant display ------------------------------------------------------
@@ -76,16 +89,17 @@ export function fmtDuration(ms: number): string {
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
-// comingCalendarUTC: the coming occurrence of a month-day calendar date
-// (month 1-12) — this year's if not yet past, next year's otherwise.
-export function comingCalendarUTC(month: number, day: number): string {
+// comingCalendarLocal: the coming occurrence of a month-day calendar date
+// (month 1-12) on the viewer's calendar — this year's if not yet past,
+// next year's otherwise.
+export function comingCalendarLocal(month: number, day: number): string {
   const now = new Date();
-  const todayKey = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  let candidate = Date.UTC(now.getUTCFullYear(), month - 1, day);
-  if (candidate < todayKey) {
-    candidate = Date.UTC(now.getUTCFullYear() + 1, month - 1, day);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  let candidate = new Date(now.getFullYear(), month - 1, day).getTime();
+  if (candidate < today) {
+    candidate = new Date(now.getFullYear() + 1, month - 1, day).getTime();
   }
-  return iso(new Date(candidate));
+  return isoLocal(new Date(candidate));
 }
 
 // --- date display ----------------------------------------------------------
@@ -126,8 +140,9 @@ export interface DueMeta {
 }
 
 /** Display facts for a date against the injected today (YYYY-MM-DD).
- * Comparison is pure ISO-string ordering; the label formats on the UTC
- * calendar, matching the wire's UTC day. */
+ * Comparison is pure ISO-string ordering — both sides are calendar days,
+ * so the caller's clock (the viewer's local day) decides; the label
+ * formats on the UTC calendar, matching the wire's stored day. */
 export function dueMeta(date: string | undefined, today: string): DueMeta | null {
   if (!date) return null;
   const [y, m, d] = dateParts(date);

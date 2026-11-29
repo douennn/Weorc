@@ -45,12 +45,15 @@ export function editValuesToUpdateRequest(
 
 // Request ← record: the eager write-back's full-field table (undo replay).
 // Absent priority sends the explicit clear — a replayed write must not
-// resurrect a priority the snapshot never had.
+// resurrect a priority the snapshot never had. completed_at rides the
+// snapshot's own instant ("" clears), so a restore never re-stamps the time
+// the server would otherwise hand a fresh completion.
 export function recordToUpdateRequest(r: TaskRecord): UpdateTaskRequest {
   return {
     title: r.title,
     description: r.description ?? "",
     status_id: r.status_id,
+    completed_at: r.completed_at ?? "",
     ...(r.priority !== undefined ? { priority: r.priority } : { clear_priority: true }),
     size_id: r.size_id ?? "",
     start_date: r.start_date ?? "",
@@ -69,6 +72,7 @@ function normalizedPairs(a: TaskRecord, b: TaskRecord): Array<[unknown, unknown]
     [a.title, b.title],
     [a.description ?? "", b.description ?? ""],
     [a.status_id, b.status_id],
+    [a.completed_at ?? "", b.completed_at ?? ""],
     [a.priority ?? null, b.priority ?? null],
     [a.size_id ?? "", b.size_id ?? ""],
     [a.start_date ?? "", b.start_date ?? ""],

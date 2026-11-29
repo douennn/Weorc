@@ -14,7 +14,7 @@ import {
 import { Button, Checkbox, Group, Menu, Stack, Switch, Table, Text, Tooltip } from "@mantine/core";
 import { IconMinus, IconPlus } from "@tabler/icons-react";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
-import { todayUTC } from "@/lib/day";
+import { todayLocal } from "@/lib/day";
 import { buildTree } from "@/lib/tree";
 import type { TreeNode } from "@/lib/tree";
 import { worldNodes } from "@/lib/views";
@@ -218,7 +218,7 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
       sort,
       statusRank,
       sizeRank,
-      today: todayUTC(),
+      today: todayLocal(),
     });
   }, [world, collapse, query, prefs.filters, sort, statusRank, sizeRank]);
 

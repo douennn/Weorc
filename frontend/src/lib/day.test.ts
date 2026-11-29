@@ -1,82 +1,74 @@
 import { describe, expect, it } from "vitest";
-import { browserLocale, comingCalendarUTC, dueMeta, localDateLabel, localHM, localShortDate, nextWeekUTC, nextWeekdayUTC, todayUTC, tomorrowUTC } from "./day";
+import { browserLocale, comingCalendarLocal, dueMeta, localDateLabel, localHM, localShortDate, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "./day";
 
-// The app's calendar day is UTC for date-only semantics — capture and
-// review must agree. Clock-face helpers render the viewer's timezone;
-// these tests pin the UTC convention independently: expectations are
-// computed from the same UTC arithmetic, not from the module's own helpers.
+// The app's calendar day is the VIEWER'S local day — capture and review must
+// agree on it. Clock-face helpers render the viewer's timezone; these tests
+// pin the local convention independently: expectations are computed from the
+// same local arithmetic, not from the module's own helpers. The cases only a
+// NON-UTC machine can tell apart live in day.tz.test.ts — on a UTC box (this
+// one, CI) local and UTC read the same day, so nothing here would notice a
+// clock swap.
 
-describe("todayUTC / tomorrowUTC / nextWeekUTC", () => {
-  it("tomorrow is exactly one UTC day after today", () => {
-    const [y, m, d] = todayUTC().split("-").map(Number);
-    const expected = new Date(Date.UTC(y!, m! - 1, d! + 1)).toISOString().slice(0, 10);
-    expect(tomorrowUTC()).toBe(expected);
+const pad = (n: number) => String(n).padStart(2, "0");
+const localISO = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+describe("todayLocal / tomorrowLocal / nextWeekLocal", () => {
+  it("tomorrow is exactly one calendar day after today", () => {
+    const [y, m, d] = todayLocal().split("-").map(Number);
+    expect(tomorrowLocal()).toBe(localISO(new Date(y!, m! - 1, d! + 1)));
   });
 
-  it("next week is exactly seven UTC days after today", () => {
-    const [y, m, d] = todayUTC().split("-").map(Number);
-    const expected = new Date(Date.UTC(y!, m! - 1, d! + 7)).toISOString().slice(0, 10);
-    expect(nextWeekUTC()).toBe(expected);
+  it("next week is exactly seven calendar days after today", () => {
+    const [y, m, d] = todayLocal().split("-").map(Number);
+    expect(nextWeekLocal()).toBe(localISO(new Date(y!, m! - 1, d! + 7)));
   });
 
-  it("the UTC day never drifts across a local evening (the west-of-UTC regression)", () => {
-    // todayUTC is derived from the UTC instant directly — the formatted day
-    // must equal the UTC components of now, never a local-midnight round trip.
+  it("today is read from the LOCAL components of now, not the UTC ones", () => {
     const now = new Date();
-    const expected = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(now.getUTCDate()).padStart(2, "0")}`;
-    expect(todayUTC()).toBe(expected);
+    const expected = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    expect(todayLocal()).toBe(expected);
   });
 });
 
-describe("nextWeekdayUTC", () => {
+describe("nextWeekdayLocal", () => {
   it("lands on the requested weekday, strictly in the future", () => {
     const now = new Date();
-    const target = (now.getUTCDay() + 3) % 7;
-    const [y, m, d] = nextWeekdayUTC(target).split("-").map(Number);
-    const result = new Date(Date.UTC(y!, m! - 1, d!));
-    expect(result.getUTCDay()).toBe(target);
-    expect(result.getTime()).toBeGreaterThan(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-    );
+    const target = (now.getDay() + 3) % 7;
+    const [y, m, d] = nextWeekdayLocal(target).split("-").map(Number);
+    const result = new Date(y!, m! - 1, d!);
+    expect(result.getDay()).toBe(target);
+    expect(result.getTime()).toBeGreaterThan(new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime());
   });
 
   it("a weekday matching today lands a week out, not today", () => {
     const now = new Date();
-    const [y, m, d] = nextWeekdayUTC(now.getUTCDay()).split("-").map(Number);
-    const result = new Date(Date.UTC(y!, m! - 1, d!));
-    const todayKey = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-    expect(result.getTime()).toBe(todayKey + 7 * 86400000);
+    const [y, m, d] = nextWeekdayLocal(now.getDay()).split("-").map(Number);
+    const result = new Date(y!, m! - 1, d!);
+    const weekLater = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
+    expect(result.getTime()).toBe(weekLater.getTime());
   });
 });
 
-describe("comingCalendarUTC", () => {
+describe("comingCalendarLocal", () => {
   it("keeps this year's date when it has not passed", () => {
     const now = new Date();
-    // January 1 of the current year is past only if today is later in the year —
-    // Dec 31 edge aside, Jan 1 has usually passed; use next year's New Year as
-    // the guaranteed-future probe instead: Dec 31.
-    const result = comingCalendarUTC(12, 31);
+    // Dec 31 is the guaranteed probe: it is "coming" for every day of the
+    // year except Dec 31 itself, which still reads as coming (not past).
+    const result = comingCalendarLocal(12, 31);
     const [y, , d] = result.split("-").map(Number);
-    if (now.getUTCMonth() === 11 && now.getUTCDate() === 31) {
-      expect(result).toBe(`${now.getUTCFullYear()}-12-31`); // today IS the date → next year? coming = not past → today counts
-    } else if (Date.UTC(now.getUTCFullYear(), 11, 31) >= Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) {
-      expect(result).toBe(`${now.getUTCFullYear()}-12-31`);
-    } else {
-      expect(result).toBe(`${now.getUTCFullYear() + 1}-12-31`);
-    }
+    const endOfYear = new Date(now.getFullYear(), 11, 31).getTime();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    expect(result).toBe(`${endOfYear >= today ? now.getFullYear() : now.getFullYear() + 1}-12-31`);
     expect(d).toBe(31);
-    expect(y).toBeGreaterThanOrEqual(now.getUTCFullYear());
+    expect(y).toBeGreaterThanOrEqual(now.getFullYear());
   });
 
   it("rolls to next year once this year's date has passed", () => {
     const now = new Date();
     // January 1: passed for every day of the year except Jan 1 itself.
-    const result = comingCalendarUTC(1, 1);
-    if (now.getUTCMonth() === 0 && now.getUTCDate() === 1) {
-      expect(result).toBe(`${now.getUTCFullYear()}-01-01`); // today counts as coming
-    } else {
-      expect(result).toBe(`${now.getUTCFullYear() + 1}-01-01`);
-    }
+    const result = comingCalendarLocal(1, 1);
+    const isJan1 = now.getMonth() === 0 && now.getDate() === 1;
+    expect(result).toBe(`${isJan1 ? now.getFullYear() : now.getFullYear() + 1}-01-01`);
   });
 });
 

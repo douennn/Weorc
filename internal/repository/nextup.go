@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/douennn/weorc/internal/models"
 )
@@ -15,9 +16,13 @@ import (
 // size-points asc, with the undated/unprioritised tail in tree-position
 // order — nothing hides until it's late.
 
-// NextUp returns the actionable tasks in ladder order. Today comes from the
-// repository clock (r.now()) — the same UTC seam every write stamps with, so
-// the ladder and the writes can never disagree about the day.
+// NextUp returns the actionable tasks in ladder order. Today is the
+// VIEWER's calendar day: this process and the window share a machine (the
+// single-user desktop posture), so the machine's local date is their day —
+// the same clock the SPA's due badges, filters and capture grammar read
+// (frontend/src/lib/day.ts). Timestamps stay UTC; only day comparisons are
+// local. A browser on another machine (server mode) reads the ladder against
+// this host's day — accepted, and recorded on the audit map's ticket 02.
 func (r *Repository) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
 	records, err := r.ListTasks(ctx)
 	if err != nil {
@@ -31,9 +36,8 @@ func (r *Repository) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
 		}
 	}
 
-	// TimeFormat is fixed ("2006-01-02T…Z"), so the calendar day is its
-	// first ten characters — one clock reading, no parse.
-	todayStr := r.now()[:10]
+	// The viewer's local calendar day — one reading, no parse.
+	todayStr := time.Now().Format("2006-01-02")
 	ready := []models.TaskRecord{}
 	for _, rec := range records {
 		// Everything open: own type open (facts ride the record — the ladder

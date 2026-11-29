@@ -156,6 +156,35 @@ describe("undo mechanism", () => {
     expect(useAppStore.temporal.getState().futureStates).toHaveLength(1);
   });
 
+  it("the replay PATCH carries the snapshot's completion time — an undo never moves it", async () => {
+    const completed = record({
+      id: "a",
+      title: "Alpha",
+      status_id: "done",
+      status_type: "done",
+      is_display_done: true,
+      completed_at: "2026-01-02T03:04:05.000Z",
+    });
+    const server = stubServer([completed]);
+    seed([completed]);
+
+    // A later edit lands: the live state is done with the same time.
+    const renamed = { ...completed, title: "Alpha renamed" };
+    server.records.set("a", renamed);
+    write([renamed]);
+
+    await undo();
+
+    const patch = server.wire.find((w) => w.method === "PatchTask" && w.id === "a" && w.body.title === "Alpha");
+    expect(patch).toBeDefined();
+    // The replay is full-field, so the status rides — and the snapshot's
+    // time rides with it. Without that, the server's crossing rule would
+    // stamp the completion at the moment of the undo instead.
+    expect(patch!.body.status_id).toBe("done");
+    expect(patch!.body.completed_at).toBe("2026-01-02T03:04:05.000Z");
+    expect(useAppStore.getState().tasks?.[0]?.completed_at).toBe("2026-01-02T03:04:05.000Z");
+  });
+
   it("redo replays forward; a new write after an undo kills the redo stack", async () => {
     stubServer([record({ id: "a", title: "Alpha" })]);
     seed([record({ id: "a", title: "Alpha" })]);
@@ -431,6 +460,7 @@ describe("write-back wire contract", () => {
       title: "T",
       description: "D",
       status_id: "todo",
+      completed_at: "",
       priority: 2,
       size_id: "sz-m",
       start_date: "",
@@ -441,6 +471,18 @@ describe("write-back wire contract", () => {
     const unset = record({ id: "a", title: "T" });
     expect(recordToUpdateRequest(unset).clear_priority).toBe(true);
     expect(recordToUpdateRequest(unset)).not.toHaveProperty("priority");
+  });
+
+  it("the snapshot's completion instant rides the replay — a restore never re-stamps", () => {
+    const done = record({ id: "a", title: "T", status_id: "done", completed_at: "2026-01-02T03:04:05.000Z" });
+    expect(recordToUpdateRequest(done).completed_at).toBe("2026-01-02T03:04:05.000Z");
+    // An absent time clears rather than resurrecting one.
+    expect(recordToUpdateRequest(record({ id: "a", title: "T" })).completed_at).toBe("");
+    // The drift detector notices a completion-time-only difference, so the
+    // replay fires when that is all that moved.
+    const earlier = record({ id: "a", title: "T", status_id: "done", completed_at: "2026-01-02T03:04:05.000Z" });
+    const later = record({ id: "a", title: "T", status_id: "done", completed_at: "2026-01-03T00:00:00.000Z" });
+    expect(differs(earlier, later)).toBe(true);
   });
 
   it("differs compares every field — including goals by name and placement-agnostic", () => {
