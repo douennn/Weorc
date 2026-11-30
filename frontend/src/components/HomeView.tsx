@@ -9,7 +9,7 @@ import {
 } from "@tabler/icons-react";
 import { FirstRun } from "@/components/FirstRun";
 import type { Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
-import { browserLocale, dueMeta, localHM, todayLocal } from "@/lib/day";
+import { dueMeta, fmtDuration, todayLocal, tomorrowLocal } from "@/lib/day";
 import { NEXT_UP_SORTS, sortNextUp, type NextUpSort, type NextUpSortKey } from "@/lib/nextUpSort";
 import { sizeLetterFor, statusSortRank } from "@/lib/table";
 
@@ -26,7 +26,7 @@ interface HomeViewProps {
   sizes: Size[];
   /** Status catalog — the picker's Status key orders by rank through it. */
   statuses: Status[];
-  /** The combined planned = logged slice — the scheduled chips read it. */
+  /** The combined planned = logged slice — the logged-today badge reads it. */
   intervals: WorkLogEntry[];
   actions: HomeViewActions;
   /** True while the account holds no tasks at all — the first-run welcome
@@ -38,13 +38,12 @@ interface HomeViewProps {
   schedule?: ReactNode;
 }
 
-const weekdayShort = (iso: string): string => new Date(iso).toLocaleDateString(browserLocale(), { weekday: "short" });
-
-// Home — the day's page: Next-up answers "what now" (its chips say where
-// the work is scheduled) beside the Time-Blocking Schedule that answers
-// "when". Row badges follow the shipped display contracts: dates through
+// Home — the day's page: Next-up answers "what now" beside the
+// Time-Blocking Schedule that answers "when". Row badges follow the
+// shipped display contracts: dates through
 // dueMeta (overdue rides the flag), size points bucket to a letter —
-// numbers never surface (data model doc §sizes).
+// numbers never surface (data model doc §sizes) — and the logged-today
+// badge names the task's own hours in the viewer's local day.
 export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun, schedule }: HomeViewProps) {
   const today = todayLocal();
   // The sort picker: null = the ladder (server order, the default). Every
@@ -57,22 +56,22 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
   const statusRank = statusSortRank(statuses);
   const ordered = sortNextUp(nextUp, sort, statusRank);
 
-  // The scheduled chip: the earliest block still ahead (ongoing counts),
-  // day named only when it isn't today, +N for the blocks behind it.
-  // "Today" and the weekday read the viewer's calendar day — the same day
-  // the schedule grid draws the block on.
-  const now = new Date();
-  const nowISO = now.toISOString();
-  const scheduledChip = (taskID: string): { label: string; more: number } | null => {
-    const blocks = intervals
-      .filter((e) => e.task_id === taskID && e.end_at > nowISO)
-      .sort((a, b) => a.start_at.localeCompare(b.start_at));
-    const first = blocks[0];
-    if (!first) return null;
-    const range = `${localHM(first.start_at)}–${localHM(first.end_at)}`;
-    const sameLocalDay = new Date(first.start_at).toDateString() === now.toDateString();
-    const day = sameLocalDay ? "" : `${weekdayShort(first.start_at)} `;
-    return { label: `${day}${range}`, more: blocks.length - 1 };
+  // The logged-today badge: the task's hours inside the viewer's local
+  // day, clipped at both ends (a block crossing midnight contributes only
+  // today's share). Planned counts — a block later today counts too,
+  // because planned = logged (the Inbox rule's reading of an interval).
+  // Null = no time today, no badge.
+  const dayStartMs = new Date(`${today}T00:00:00`).getTime();
+  const dayEndMs = new Date(`${tomorrowLocal()}T00:00:00`).getTime();
+  const loggedToday = (taskID: string): string | null => {
+    let ms = 0;
+    for (const e of intervals) {
+      if (e.task_id !== taskID) continue;
+      const overlap =
+        Math.min(new Date(e.end_at).getTime(), dayEndMs) - Math.max(new Date(e.start_at).getTime(), dayStartMs);
+      if (overlap > 0) ms += overlap;
+    }
+    return ms > 0 ? `${fmtDuration(ms)} today` : null;
   };
 
   // Gesture guard for the schedule's external drag: FullCalendar rides
@@ -207,23 +206,17 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
               <Stack gap={6}>
                 {ordered.map((task) => {
                   const meta = dueMeta(task.due_date, today);
-                  const chip = scheduledChip(task.id);
-                  // Style flips only on a FUTURE placement — the card
-                  // dulls exactly when the chip names an upcoming block;
-                  // past placements leave the card bright.
-                  const placed = chip !== null;
+                  const logged = loggedToday(task.id);
                   return (
                     // Card treatment mirrors the board's cards (Paper,
                     // bordered) — the card IS the row, so the schedule's
-                    // drag source and every testid ride it.
+                    // drag source and every testid ride it. The card stays
+                    // bright whatever the schedule says — dimming read as
+                    // "completed".
                     <Paper
                       key={task.id}
-                      p={placed ? 4 : "xs"}
+                      p="xs"
                       withBorder
-                      // A future-scheduled task dulls AND shrinks — the
-                      // bright, tall cards are the ones with no upcoming
-                      // block (the chip names it).
-                      style={placed ? { opacity: 0.45 } : undefined}
                       data-testid="next-up-row"
                       data-title={task.title}
                       data-task-id={task.id}
@@ -262,10 +255,9 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
                             {meta.label}
                           </Badge>
                         )}
-                        {chip && (
-                          <Badge color="gray" variant="light" size="xs" data-testid="next-up-scheduled">
-                            {chip.label}
-                            {chip.more > 0 ? ` (+${chip.more})` : ""}
+                        {logged !== null && (
+                          <Badge color="teal" variant="light" size="xs" data-testid="next-up-logged-today">
+                            {logged}
                           </Badge>
                         )}
                         {task.points_total !== undefined && (

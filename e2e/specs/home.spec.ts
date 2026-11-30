@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { capture, openApp, row } from "./helpers";
+import { bindingsCall, capture, openApp, row } from "./helpers";
 
 // Home: the ladder's badges and modal seam, and the Time-Blocking
 // Schedule's external drag — the seam only E2E can prove (real
@@ -9,6 +9,7 @@ import { capture, openApp, row } from "./helpers";
 
 const RUN = Date.now().toString(36);
 let attemptNo = 0;
+const LIST_LOG_RANGE = "github.com/douennn/weorc/internal/services.TaskService.ListLogEntriesInRange";
 const OVERDUE = () => `E2E home overdue ${RUN}-${++attemptNo}`;
 // The minted part must contain no parser token words — "p1" in the title
 // would itself be parsed, strip out of data-title, and break the locator.
@@ -32,24 +33,21 @@ const gridEvent = (page: Page, title: string) =>
 async function dragToSlot(page: Page, source: ReturnType<Page["locator"]>, attempt: number) {
   // Earlier attempts'/runs' blocks go first — eventOverlap:false natively
   // and silently refuses a drop on top of one — via the shipped click →
-  // × delete path. The store paints chips the moment the page renders
-  // (intervals come with the bootstrap), but FullCalendar paints its
-  // event SPANS a beat after its cells — a count taken between the two
-  // sees an empty grid, skips the cleanup, and the drop then collides
-  // with the invisible leftover (eventOverlap:false refuses it
-  // natively). So wait for the grid's span count to reach the chip count
-  // before counting for real. State attached, not visible: the first
-  // [data-time] is an axis gutter tick that can legitimately be hidden.
+  // × delete path. The store's intervals land with the bootstrap, but
+  // FullCalendar paints its event SPANS a beat after its cells — a count
+  // taken between the two sees an empty grid, skips the cleanup, and the
+  // drop then collides with the invisible leftover (eventOverlap:false
+  // refuses it natively). The wire is ground truth for how many blocks
+  // should paint: a fresh DB per run, every interval an E2E leftover,
+  // every drop clamped into the day the grid draws — so wait for the span
+  // count to reach it before counting for real. State attached, not
+  // visible: the first [data-time] is an axis gutter tick that can
+  // legitimately be hidden.
   await page.locator("[data-time]").first().waitFor({ state: "attached" });
-  const leftovers = page.getByTestId("schedule-grid").locator("span", { hasText: "E2E home" });
-  // Count chips on the SAME title population as the spans — counting every
-  // scheduled row makes the gate unpassable whenever another area's block
-  // exists (its chip has no "E2E home" span).
-  const chipCount = await page
-    .locator('[data-testid="next-up-row"][data-title^="E2E home"]:has([data-testid="next-up-scheduled"])')
-    .count();
-  if (chipCount > 0) {
-    await expect.poll(() => leftovers.count()).toBe(chipCount);
+  const leftovers = page.getByTestId("schedule-grid").locator("span", { hasText: "E2E " });
+  const expected = (await bindingsCall<unknown[]>(page, LIST_LOG_RANGE, "", "")).length;
+  if (expected > 0) {
+    await expect.poll(() => leftovers.count()).toBe(expected);
   }
   for (let i = 0; i < 10; i++) {
     const before = await leftovers.count();
@@ -134,7 +132,7 @@ test("ladder badges and the modal seam: overdue is red, p1 rides the badge, the 
   await expect(page.getByTestId("edit-task-form")).toHaveCount(0);
 });
 
-test("the schedule spine: drag-create wears the chip, Ctrl+Z removes both, a second drop survives reload", async ({ page }) => {
+test("the schedule spine: drag-create lands the block, Ctrl+Z removes it, a second drop survives reload", async ({ page }) => {
   await openApp(page);
 
   const title = DRAG();
@@ -146,17 +144,14 @@ test("the schedule spine: drag-create wears the chip, Ctrl+Z removes both, a sec
   await expect(nextUpRow).toBeVisible();
 
   // --- Creation seam: the drop writes a real interval — the block lands
-  // in the grid and the row wears the scheduled chip (the view's one
-  // in-view propagation fact).
+  // in the grid.
   let attempt = attemptNo;
   await dragToSlot(page, nextUpRow, attempt);
   await expect(gridEvent(page, title)).toBeVisible();
-  await expect(nextUpRow.getByTestId("next-up-scheduled")).toBeVisible();
 
-  // --- The area's undo seam: Ctrl+Z removes the interval — chip and
-  // block both go, the hotkey's write-back deleting on the wire.
+  // --- The area's undo seam: Ctrl+Z removes the interval — the block
+  // goes, the hotkey's write-back deleting on the wire.
   await page.keyboard.press("Control+z");
-  await expect(nextUpRow.getByTestId("next-up-scheduled")).toHaveCount(0);
   await expect(gridEvent(page, title)).toHaveCount(0);
 
   // --- The persistence seam: a second drop, then a hard reload — the
@@ -164,12 +159,9 @@ test("the schedule spine: drag-create wears the chip, Ctrl+Z removes both, a sec
   attempt += 1;
   await dragToSlot(page, nextUpRow, attempt);
   await expect(gridEvent(page, title)).toBeVisible();
-  await expect(nextUpRow.getByTestId("next-up-scheduled")).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("page-home")).toBeVisible();
-  const reloadedRow = page.locator(`[data-testid="next-up-row"][data-title="${title}"]`);
   await expect(gridEvent(page, title)).toBeVisible();
-  await expect(reloadedRow.getByTestId("next-up-scheduled")).toBeVisible();
 });
 
 test("grid → modal consistency: the scheduled block shows in the task's Work Log", async ({ page }) => {

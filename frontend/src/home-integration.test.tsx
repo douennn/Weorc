@@ -263,21 +263,26 @@ describe("home gestures", () => {
 });
 
 describe("home schedule", () => {
-  it("a drop schedules the task — receive → wire → the row wears the chip → Ctrl+Z removes it", async () => {
+  it("a drop schedules the task — receive → wire → the row wears the logged-today badge → Ctrl+Z removes it", async () => {
     const { wire } = stubHomeBackend();
 
     renderWithRouter(routes, ["/home"]);
     await screen.findByTestId("page-home");
     await waitFor(() => expect(screen.getAllByTestId("next-up-row")).toHaveLength(3));
     expect(
-      document.querySelector('[data-testid="next-up-row"][data-title="Call the dentist"] [data-testid="next-up-scheduled"]'),
+      document.querySelector('[data-testid="next-up-row"][data-title="Call the dentist"] [data-testid="next-up-logged-today"]'),
     ).toBeNull();
 
     // The schedule's captured props — invoke the receive exactly as
     // FullCalendar would (the event carries the task id from eventData).
+    // The block sits fully inside the viewer's local day (midnight →
+    // 02:00): the badge reads that day, so the times are built on the
+    // same calendar and its share is a deterministic 2h at any run hour.
     const props = (window as unknown as Record<string, Record<string, unknown>>).__fcProps!;
-    const start = new Date(Date.now() + 2 * 3600000);
-    const end = new Date(Date.now() + 3 * 3600000);
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setHours(2, 0, 0, 0);
     const setProp = vi.fn();
     const revert = vi.fn();
     const receive = props.eventReceive as (i: unknown) => void;
@@ -294,17 +299,17 @@ describe("home schedule", () => {
     );
     expect(setProp).toHaveBeenCalledWith("id", "iv-1");
     expect(revert).not.toHaveBeenCalled();
-    // The store landing put the chip on the ladder row — the schedule's
-    // whole read path (slice → chip) in one gesture.
+    // The store landing put the badge on the ladder row — the schedule's
+    // whole read path (slice → badge) in one gesture.
     await waitFor(() =>
       expect(
-        document.querySelector('[data-testid="next-up-row"][data-title="Call the dentist"] [data-testid="next-up-scheduled"]'),
+        document.querySelector('[data-testid="next-up-row"][data-title="Call the dentist"] [data-testid="next-up-logged-today"]'),
       ).not.toBeNull(),
     );
     expect(showErrorToastMock).not.toHaveBeenCalled();
 
     // The block write is undoable through the chrome hotkey: the eager
-    // delta deletes it on the wire, the chip leaves with the reconcile.
+    // delta deletes it on the wire, the badge leaves with the reconcile.
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
 
     await waitFor(() =>
@@ -312,7 +317,7 @@ describe("home schedule", () => {
     );
     await waitFor(() =>
       expect(
-        document.querySelector('[data-testid="next-up-row"][data-title="Call the dentist"] [data-testid="next-up-scheduled"]'),
+        document.querySelector('[data-testid="next-up-row"][data-title="Call the dentist"] [data-testid="next-up-logged-today"]'),
       ).toBeNull(),
     );
     expect(showErrorToastMock).not.toHaveBeenCalled();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { capture, openApp } from "./helpers";
+import { bindingsCall, capture, openApp } from "./helpers";
 
 // The schedule's own gestures, beyond home.spec's creation spine: event
 // move (the respan write), click-select → × delete, the native overlap
@@ -7,35 +7,34 @@ import { capture, openApp } from "./helpers";
 // deferred (named in the plan) — it rides the same respan handler move
 // pins. v7 hashes
 // every class, so the anchors are attributes and text: [data-time] cells
-// (the wide ones — each half-hour also carries an 8px gutter tick), the
-// event title span, the chip on the Next-up row.
+// (the wide ones — each half-hour also carries an 8px gutter tick) and
+// the event title span.
 
 const RUN = Date.now().toString(36);
 let attemptNo = 0;
+const LIST_LOG_RANGE = "github.com/douennn/weorc/internal/services.TaskService.ListLogEntriesInRange";
 const A = () => `E2E sched a ${RUN}-${++attemptNo}`;
 const B = () => `E2E sched b ${RUN}-${++attemptNo}`;
 
 const gridEvent = (page: Page, title: string) =>
   page.getByTestId("schedule-grid").locator("span", { hasText: title }).first();
-const chip = (page: Page, title: string) =>
-  page.locator(`[data-testid="next-up-row"][data-title="${title}"]`).getByTestId("next-up-scheduled");
 
 // Earlier attempts'/runs' blocks go first — eventOverlap:false natively
 // and silently refuses a drop on top of one.
 async function clearGrid(page: Page) {
-  // The store paints chips the moment the page renders (intervals come
-  // with the bootstrap), but FullCalendar paints its event SPANS a beat
-  // after its cells — a count taken between the two sees an empty grid,
-  // skips the cleanup, and the drop then collides with the invisible
-  // leftover (eventOverlap:false refuses it natively). So wait for the
-  // grid's span count to reach the chip count before counting for real.
+  // The store's intervals land with the bootstrap, but FullCalendar
+  // paints its event SPANS a beat after its cells — a count taken between
+  // the two sees an empty grid, skips the cleanup, and the drop then
+  // collides with the invisible leftover (eventOverlap:false refuses it
+  // natively). The wire is ground truth for how many blocks should paint:
+  // a fresh DB per run, every interval an E2E leftover, every drop
+  // clamped into the day the grid draws — wait for the span count to
+  // reach it before counting for real.
   await page.locator("[data-time]").first().waitFor({ state: "attached" });
   const leftovers = page.getByTestId("schedule-grid").locator("span", { hasText: "E2E " });
-  const chipCount = await page
-    .locator('[data-testid="next-up-row"]:has([data-testid="next-up-scheduled"])')
-    .count();
-  if (chipCount > 0) {
-    await expect.poll(() => leftovers.count()).toBe(chipCount);
+  const expected = (await bindingsCall<unknown[]>(page, LIST_LOG_RANGE, "", "")).length;
+  if (expected > 0) {
+    await expect.poll(() => leftovers.count()).toBe(expected);
   }
   for (let i = 0; i < 10; i++) {
     const before = await leftovers.count();
@@ -93,7 +92,7 @@ async function dropRow(page: Page, title: string, slotsAhead: number) {
 // lands, the calendar stays idle — intermittent across runs, no
 // reproducible cause found). A bounded re-drag absorbs it: the helper's
 // contract is "the block exists" — it returns only once the span
-// renders, so callers read chips and counts on a settled store.
+// renders, so callers read spans and counts on a settled store.
 async function dragRowTo(page: Page, title: string, slotsAhead: number) {
   for (let tryNo = 1; tryNo <= 5; tryNo++) {
     await dropRow(page, title, slotsAhead);
@@ -137,17 +136,15 @@ test("create → select → delete: the block, its Σ footer, and the ×", async
   await clearGrid(page);
   await dragRowTo(page, title, 1);
   await expect(gridEvent(page, title)).toBeVisible();
-  await expect(chip(page, title)).toBeVisible();
   await expect(page.getByTestId("schedule-total")).toContainText("scheduled");
 
   // Click selects; the × is the shipped delete path.
   await gridEvent(page, title).click();
   await page.getByTestId("schedule-delete").click();
   await expect(gridEvent(page, title)).toHaveCount(0);
-  await expect(chip(page, title)).toHaveCount(0);
 });
 
-test("move rewrites the span — the chip follows the block, duration untouched", async ({ page }) => {
+test("move rewrites the span — the event's times follow the block, duration untouched", async ({ page }) => {
   await openApp(page);
   const title = A();
   await capture(page, title);
@@ -156,16 +153,25 @@ test("move rewrites the span — the chip follows the block, duration untouched"
 
   await clearGrid(page);
   await dragRowTo(page, title, 1);
-  const before = await chip(page, title).textContent();
   await expect(gridEvent(page, title)).toBeVisible();
 
-  // Move: the chip names the block's range — a moved block renames it,
-  // and the duration survives the move (a move is a span SHIFT: the respan
-  // write path, which drag-resize shares — the resize GESTURE itself is
-  // deferred, see the plan).
+  // The event's own label carries the range (IntervalEventContent's
+  // compact line) — a selected event trades the times for the ×, and a
+  // drag never selects, so the unselected anchor always shows them.
+  const movedRange = async (): Promise<[string, string]> => {
+    const text = await page.getByTestId("schedule-grid").getByRole("button", { name: title }).textContent();
+    const m = text!.match(/(\d{2}:\d{2}) – (\d{2}:\d{2})/)!;
+    return [m[1]!, m[2]!];
+  };
+  const before = await movedRange();
+
+  // Move: a moved block renames its range, and the duration survives the
+  // move (a move is a span SHIFT: the respan write path, which
+  // drag-resize shares — the resize GESTURE itself is deferred, see the
+  // plan).
   await dragEventTo(page, title, 4);
-  await expect.poll(() => chip(page, title).textContent()).not.toBe(before);
-  const moved = (await chip(page, title).textContent())!.match(/\d{2}:\d{2}/g)!;
+  await expect.poll(async () => (await movedRange())[0]).not.toBe(before[0]);
+  const moved = await movedRange();
   const mins = (t: string) => {
     const [h, m] = t.split(":").map(Number);
     return h * 60 + m;
@@ -187,16 +193,14 @@ test("overlap refusal: a drop on an occupied slot lands nothing", async ({ page 
 
   await clearGrid(page);
   // Drag the FIRST onto now+1, then the SECOND onto the same cell: the
-  // grid refuses natively — no block, no chip, and the first block
+  // grid refuses natively — no block for the second, and the first block
   // untouched.
   await dragRowTo(page, first, 1);
   await expect(gridEvent(page, first)).toBeVisible();
   // The refusal drop: single-shot — the grid must NOT create for second.
   await dropRow(page, second, 1);
   await expect(gridEvent(page, second)).toHaveCount(0);
-  await expect(chip(page, second)).toHaveCount(0);
   await expect(gridEvent(page, first)).toBeVisible();
-  await expect(chip(page, first)).toBeVisible();
 });
 
 test("navigation and views: prev/today and the day | week toggle", async ({ page }) => {

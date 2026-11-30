@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HomeView } from "./HomeView";
 import type { Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
-import { browserLocale, dueMeta, todayLocal } from "@/lib/day";
+import { dueMeta, todayLocal } from "@/lib/day";
 
 function record(overrides: Partial<TaskRecord> & { id: string; title: string }): TaskRecord {
   return {
@@ -131,53 +131,8 @@ const block = (taskID: string, start: string, end: string): WorkLogEntry => ({
   updated_at: start,
 });
 
-describe("HomeView — scheduled chip", () => {
-  const todayRange = () => {
-    // The viewer's local today, midnight to 23:59: the chip reads local
-    // days and local clock faces, so the block is built on the same clock.
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setHours(23, 59, 0, 0);
-    return block("t-today", start.toISOString(), end.toISOString());
-  };
-
-  it("today's block chips as a bare time range", () => {
-    renderHome({
-      nextUp: [record({ id: "t-today", title: "Scheduled today" })],
-      intervals: [todayRange()],
-    });
-    expect(screen.getByTestId("next-up-scheduled")).toHaveTextContent("00:00–23:59");
-    expect(screen.getByTestId("next-up-scheduled")).not.toHaveTextContent("+");
-  });
-
-  it("another day's block names the weekday, and further blocks count", () => {
-    renderHome({
-      nextUp: [record({ id: "t-away", title: "Scheduled away" })],
-      intervals: [
-        block("t-away", "2027-03-05T14:00:00.000Z", "2027-03-05T15:00:00.000Z"),
-        block("t-away", "2027-03-06T09:00:00.000Z", "2027-03-06T10:00:00.000Z"),
-      ],
-    });
-    const chip = screen.getByTestId("next-up-scheduled");
-    // The chip renders the viewer's clock and calendar day — mirrored
-    // here so a drift back to UTC fails, not ships.
-    const start = new Date("2027-03-05T14:00:00.000Z");
-    const end = new Date("2027-03-05T15:00:00.000Z");
-    const hm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-    const weekday = start.toLocaleDateString(browserLocale(), { weekday: "short" });
-    expect(chip.textContent).toBe(`${weekday} ${hm(start)}–${hm(end)} (+1)`);
-  });
-
-  it("no chip when the task has no upcoming block", () => {
-    renderHome({
-      nextUp: [record({ id: "t-bare", title: "Unscheduled" })],
-      intervals: [block("t-other", "2027-03-05T14:00:00.000Z", "2027-03-05T15:00:00.000Z")],
-    });
-    expect(screen.queryByTestId("next-up-scheduled")).toBeNull();
-  });
-
-  it("styles flip only on a future placement — past blocks leave the card bright", () => {
+describe("HomeView — card treatment", () => {
+  it("cards stay bright whatever the schedule says — placement never dims a card", () => {
     renderHome({
       nextUp: [
         record({ id: "t-future", title: "Placed ahead" }),
@@ -193,13 +148,75 @@ describe("HomeView — scheduled chip", () => {
     const past = document.querySelector('[data-testid="next-up-row"][data-title="Placed back then"]') as HTMLElement;
     const open = document.querySelector('[data-testid="next-up-row"][data-title="Still open"]') as HTMLElement;
 
-    expect(future.style.opacity).toBe("0.45");
-    // Tighter padding than a bright card (Mantine renders spacing as calc).
-    expect(future.style.padding).not.toBe(open.style.padding);
-    // Past placement and no placement stay bright and tall.
+    // Neither placement wears the logged-today badge (both blocks sit
+    // outside the local day)…
+    expect(future.querySelector('[data-testid="next-up-logged-today"]')).toBeNull();
+    // …and every card keeps the bright, tall treatment — dimming read as
+    // "completed", which is exactly what a card with logged time must not
+    // look like.
+    expect(future.style.opacity).toBe("");
+    expect(future.style.padding).toBe(open.style.padding);
     expect(past.style.opacity).toBe("");
     expect(past.style.padding).toBe(open.style.padding);
     expect(open.style.opacity).toBe("");
+  });
+});
+
+describe("HomeView — logged-today badge", () => {
+  // A fixed clock: the badge reads the viewer's local day, so "now" is
+  // pinned and every block is built on that same local calendar (the
+  // centred-open tests' freeze pattern).
+  const freezeAt = (localDateTime: string) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(localDateTime));
+  };
+  const restore = () => vi.useRealTimers();
+
+  // A local wall-clock interval — constructed on the pinned calendar.
+  const at = (taskID: string, start: Date, end: Date): WorkLogEntry =>
+    block(taskID, start.toISOString(), end.toISOString());
+
+  it("a block later today counts — planned is logged", () => {
+    freezeAt("2026-11-14 08:00");
+    try {
+      renderHome({
+        nextUp: [record({ id: "t-plan", title: "Planned later" })],
+        intervals: [at("t-plan", new Date(2026, 10, 14, 14, 0), new Date(2026, 10, 14, 15, 0))],
+      });
+      expect(screen.getByTestId("next-up-logged-today")).toHaveTextContent("1h today");
+    } finally {
+      restore();
+    }
+  });
+
+  it("a block crossing midnight counts only today's share", () => {
+    freezeAt("2026-11-14 08:00");
+    try {
+      renderHome({
+        nextUp: [record({ id: "t-cross", title: "Crosses midnight" })],
+        // 23:00 yesterday → 01:00 today: one hour belongs to today.
+        intervals: [at("t-cross", new Date(2026, 10, 13, 23, 0), new Date(2026, 10, 14, 1, 0))],
+      });
+      expect(screen.getByTestId("next-up-logged-today")).toHaveTextContent("1h today");
+    } finally {
+      restore();
+    }
+  });
+
+  it("no badge without time today — yesterday's and tomorrow's blocks don't count", () => {
+    freezeAt("2026-11-14 08:00");
+    try {
+      renderHome({
+        nextUp: [record({ id: "t-else", title: "Other days" })],
+        intervals: [
+          at("t-else", new Date(2026, 10, 13, 9, 0), new Date(2026, 10, 13, 10, 0)),
+          at("t-else", new Date(2026, 10, 15, 9, 0), new Date(2026, 10, 15, 10, 0)),
+        ],
+      });
+      expect(screen.queryByTestId("next-up-logged-today")).toBeNull();
+    } finally {
+      restore();
+    }
   });
 });
 
