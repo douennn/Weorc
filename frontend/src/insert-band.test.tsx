@@ -47,10 +47,16 @@ const stubActions = (insertAt = vi.fn().mockResolvedValue("new-1")) =>
 
 // The layout the stubs describe: a scrollport at (100,50)-(1000,800) with
 // three 50px rows stacked from y=150. Seams land at 200 and 250; the tail
-// zone starts 24px above the last row's bottom (276).
+// zone starts 24px above the last row's bottom (276); the head sits at the
+// first row's top (150). The scrollport's centre is 550, and the child
+// picker's zone is the child rule's own span — 30%..70% of the scrollport,
+// [370,730] here — so x inside it means "add child" and x outside it means
+// "add task" wherever both acts exist.
 const SCROLL = { left: 100, right: 1000, top: 50, bottom: 800 };
 const ROW_TOPS = [150, 200, 250];
 const ROW_HEIGHT = 50;
+const CHILD_X = 550;
+const TASK_X = 900;
 
 function stubRect(el: Element, rect: Partial<DOMRect>) {
   Object.defineProperty(el, "getBoundingClientRect", {
@@ -99,6 +105,9 @@ function mount(rows: ProtoRow[], overrides: Partial<ComponentProps<typeof Insert
         actions={resolvedActions}
         onLanded={onLanded}
         {...props}
+        // Derived after the spread: an explicit `records` override wins,
+        // otherwise the band sees exactly the rows' tasks.
+        records={props.records ?? rows.map((r) => r.task)}
       />
     </MantineProvider>
   );
@@ -130,53 +139,126 @@ describe("InsertBand — arming and what a click commits", () => {
   const b = record("b", "Beta", "a");
   const c = record("c", "Gamma", "a");
 
-  it("arms a seam and commits before_id for the row below", async () => {
+  it("the centre of the band commits Add Child — first child of the row above", async () => {
     const insertAt = vi.fn().mockResolvedValue("new-1");
     const { onLanded } = mount([row(a, 0), row(b, 1), row(c, 1)], {}, stubActions(insertAt));
 
-    armAt(500, 200); // the A|B boundary
+    armAt(CHILD_X, 200); // the A|B seam, centre zone
     const band = screen.getByTestId("insert-band");
-    expect(band).toBeInTheDocument();
+    expect(band).toHaveAttribute("data-act", "child");
+    expect(band.children[1]).toHaveTextContent("+ Add child");
 
     fireEvent.click(band);
     expect(await screen.findByTestId("add-child-form")).toHaveTextContent("Enter saves; Esc cancels.");
+    // Three-dot parity: the child flow's subject line names the parent.
+    expect(screen.getByText("Add child to Alpha")).toBeInTheDocument();
+    expect(screen.getByTestId("add-child-confirm")).toHaveTextContent("Add child");
 
     await submitTitle("Nested");
+    // b IS Alpha's first child: before_id carries the parent (the wire
+    // refuses the pair) and lands the new row on the seam.
     expect(insertAt).toHaveBeenCalledWith("Nested", { beforeID: "b", parentID: undefined }, false);
     expect(onLanded).toHaveBeenCalledWith("new-1");
     // The modal closes on success.
     expect(screen.queryByTestId("add-child-form")).not.toBeInTheDocument();
   });
 
-  it("a gap between siblings targets that sibling", async () => {
+  it("outside the centre commits Add Task — before the view-top-level row below", async () => {
     const insertAt = vi.fn().mockResolvedValue("new-1");
-    mount([row(record("x", "Top one"), 0), row(record("y", "Top two"), 0), row(record("z", "Top three"), 0)], {}, stubActions(insertAt));
+    mount(
+      [row(record("x", "Top one"), 0), row(record("y", "Top two"), 0), row(record("z", "Top three"), 0)],
+      {},
+      stubActions(insertAt),
+    );
 
-    armAt(500, 200);
-    fireEvent.click(screen.getByTestId("insert-band"));
+    armAt(TASK_X, 200); // the X|Y seam, outside the centre zone
+    const band = screen.getByTestId("insert-band");
+    expect(band).toHaveAttribute("data-act", "task");
+    expect(band.children[1]).toHaveTextContent("+ Add task");
+
+    fireEvent.click(band);
+    expect(await screen.findByTestId("add-child-form")).toBeInTheDocument();
+    expect(screen.getByTestId("add-child-confirm")).toHaveTextContent("Add task");
+
     await submitTitle("Between");
     expect(insertAt).toHaveBeenCalledWith("Between", { beforeID: "y", parentID: undefined }, false);
   });
 
-  it("the tail appends to the last row's parent", async () => {
+  it("the picker swaps the act as the pointer crosses the centre", () => {
+    mount([row(record("x", "Top one"), 0), row(record("y", "Top two"), 0)]);
+
+    armAt(TASK_X, 200);
+    expect(screen.getByTestId("insert-band")).toHaveAttribute("data-act", "task");
+    armAt(CHILD_X, 200);
+    expect(screen.getByTestId("insert-band")).toHaveAttribute("data-act", "child");
+    armAt(300, 200); // inside the scrollport, left of the child zone
+    expect(screen.getByTestId("insert-band")).toHaveAttribute("data-act", "task");
+  });
+
+  it("the child trigger zone IS the rule's span — the visible line arms it", () => {
+    mount([row(record("x", "Top one"), 0), row(record("y", "Top two"), 0)]);
+
+    // The child rule spans 30%..70% of the scrollport → 370..730 here;
+    // the picker arms on exactly that span, so every point on the visible
+    // orange line means "add child" and a step off it means "add task".
+    armAt(375, 200); // just inside the line's left edge
+    expect(screen.getByTestId("insert-band")).toHaveAttribute("data-act", "child");
+    armAt(365, 200); // just outside
+    expect(screen.getByTestId("insert-band")).toHaveAttribute("data-act", "task");
+    armAt(725, 200); // just inside the right edge
+    expect(screen.getByTestId("insert-band")).toHaveAttribute("data-act", "child");
+    armAt(735, 200);
+    expect(screen.getByTestId("insert-band")).toHaveAttribute("data-act", "task");
+  });
+
+  it("a seam whose row below cannot take a parentless row offers the child act alone", () => {
+    // B is Alpha's child: a parentless row cannot render at that seam, so
+    // the task act is absent — even outside the centre zone.
+    mount([row(a, 0), row(b, 1), row(c, 1)]);
+    armAt(TASK_X, 200);
+    const band = screen.getByTestId("insert-band");
+    expect(band).toHaveAttribute("data-act", "child");
+    expect(band.children[1]).toHaveTextContent("+ Add child");
+  });
+
+  it("the child act aims at the first child even when a collapse hides it", async () => {
+    const insertAt = vi.fn().mockResolvedValue("new-1");
+    const parent = record("p", "Parent");
+    const hidden = record("h", "Hidden", "p");
+    const other = record("o", "Other");
+    // rows show Parent and the next top-level row; the hidden child is not
+    // on screen, but it is where the new first child must land before.
+    mount([row(parent, 0), row(other, 0)], { records: [parent, hidden, other] }, stubActions(insertAt));
+
+    armAt(CHILD_X, 200); // the Parent|Other seam, centre → child
+    fireEvent.click(screen.getByTestId("insert-band"));
+    await submitTitle("First");
+    expect(insertAt).toHaveBeenCalledWith("First", { beforeID: "h", parentID: undefined }, false);
+  });
+
+  it("the tail's child act lands under the last row", async () => {
     const insertAt = vi.fn().mockResolvedValue("new-1");
     mount([row(a, 0), row(b, 1), row(c, 1)], {}, stubActions(insertAt));
 
-    armAt(500, 290); // inside the last row's bottom 24px
+    armAt(CHILD_X, 290); // inside the last row's bottom 24px, centre zone
+    expect(screen.getByTestId("insert-band")).toHaveAttribute("data-act", "child");
     fireEvent.click(screen.getByTestId("insert-band"));
     expect(await screen.findByTestId("add-child-form")).toBeInTheDocument();
     await submitTitle("At the end");
-    expect(insertAt).toHaveBeenCalledWith("At the end", { beforeID: undefined, parentID: "a" }, false);
+    // Gamma is childless — the child appends as its only child.
+    expect(insertAt).toHaveBeenCalledWith("At the end", { beforeID: undefined, parentID: "c" }, false);
   });
 
-  it("a top-level tail carries no parent — the create appends at top level", async () => {
+  it("the tail's task act appends at the bottom of the view's top level", async () => {
     const insertAt = vi.fn().mockResolvedValue("new-1");
-    mount([row(record("t1", "One"), 0), row(record("t2", "Two"), 0)], {}, stubActions(insertAt));
+    mount([row(a, 0), row(b, 1), row(c, 1)], {}, stubActions(insertAt));
 
-    armAt(500, 290);
+    armAt(TASK_X, 290);
+    expect(screen.getByTestId("insert-band")).toHaveAttribute("data-act", "task");
     fireEvent.click(screen.getByTestId("insert-band"));
-    await submitTitle("Top tail");
-    expect(insertAt).toHaveBeenCalledWith("Top tail", { beforeID: undefined, parentID: undefined }, false);
+    await submitTitle("At the end");
+    // Parentless append — the bottom of the whole tree, on the tail line.
+    expect(insertAt).toHaveBeenCalledWith("At the end", { beforeID: undefined, parentID: undefined }, false);
   });
 
   it("a rooted view's tail appends under the root — never above it", async () => {
@@ -185,18 +267,38 @@ describe("InsertBand — arming and what a click commits", () => {
     // would land the task where the view cannot show it.
     mount([row(record("root-1", "Root task"), 0)], { rootId: "root-1" }, stubActions(insertAt));
 
-    armAt(500, 190); // the single row's bottom (200) − 24 → the tail
+    armAt(TASK_X, 190); // the single row's bottom (200) − 24 → the tail
     fireEvent.click(screen.getByTestId("insert-band"));
     await submitTitle("Under the root");
     expect(insertAt).toHaveBeenCalledWith("Under the root", { beforeID: undefined, parentID: "root-1" }, false);
+  });
+
+  it("the head band above the first row commits a parentless insert before it", async () => {
+    const insertAt = vi.fn().mockResolvedValue("new-1");
+    mount([row(record("t1", "One"), 0), row(record("t2", "Two"), 0)], {}, stubActions(insertAt));
+
+    armAt(CHILD_X, 145); // the first row's top (150) − 5
+    const band = screen.getByTestId("insert-band");
+    // No row above → the task act alone, wherever the pointer sits.
+    expect(band).toHaveAttribute("data-act", "task");
+    fireEvent.click(band);
+    await submitTitle("Above all");
+    expect(insertAt).toHaveBeenCalledWith("Above all", { beforeID: "t1", parentID: undefined }, false);
+  });
+
+  it("a rooted view has no head — above the root row cannot land inside the view", () => {
+    mount([row(record("root-1", "Root task"), 0)], { rootId: "root-1" });
+    armAt(CHILD_X, 145);
+    expect(screen.queryByTestId("insert-band")).not.toBeInTheDocument();
   });
 
   it("an empty tree arms one band that lands under the root", async () => {
     const insertAt = vi.fn().mockResolvedValue("new-1");
     const { onLanded } = mount([], { rootId: "root-1" }, stubActions(insertAt));
 
-    armAt(500, 300);
+    armAt(CHILD_X, 300);
     const band = screen.getByTestId("insert-band");
+    expect(band).toHaveAttribute("data-act", "task");
     fireEvent.click(band);
     expect(await screen.findByTestId("add-child-form")).toBeInTheDocument();
     await submitTitle("First");
@@ -208,7 +310,7 @@ describe("InsertBand — arming and what a click commits", () => {
     const insertAt = vi.fn().mockResolvedValue("new-1");
     mount([row(a, 0), row(b, 1), row(c, 1)], {}, stubActions(insertAt));
 
-    armAt(500, 200);
+    armAt(CHILD_X, 200);
     fireEvent.click(screen.getByTestId("insert-band"));
     const user = userEvent.setup();
     await user.type(screen.getByTestId("add-child-title-input"), "With details");
@@ -219,39 +321,39 @@ describe("InsertBand — arming and what a click commits", () => {
     expect(screen.queryByTestId("add-child-form")).not.toBeInTheDocument();
   });
 
-  it("the pill wears the cue's darker blue while the flash plays", () => {
+  it("the child pill wears the act's darker cue shade while the flash plays", () => {
     const fixture = [row(a, 0), row(b, 1), row(c, 1)];
     mount(fixture);
-    armAt(500, 200);
+    armAt(CHILD_X, 200);
     const restPill = screen.getByTestId("insert-band").children[1] as HTMLElement;
-    expect(restPill.style.backgroundColor).toMatch(/25, 113, 194|#1971c2/i);
+    expect(restPill.style.backgroundColor).toMatch(/232, 89, 12|#e8590c/i);
 
     cleanup();
 
     mount(fixture, { flashing: true });
-    armAt(500, 200);
+    armAt(CHILD_X, 200);
     const cuePill = screen.getByTestId("insert-band").children[1] as HTMLElement;
-    expect(cuePill.style.backgroundColor).toMatch(/11, 79, 158|#0b4f9e/i);
+    expect(cuePill.style.backgroundColor).toMatch(/217, 72, 15|#d9480f/i);
   });
 
   it("arms within ±9px of a seam and the tail's 24px — and nowhere between", () => {
     mount([row(a, 0), row(b, 1), row(c, 1)]);
 
-    armAt(500, 191); // seam at 200, −9
+    armAt(CHILD_X, 191); // seam at 200, −9
     expect(screen.getByTestId("insert-band")).toBeInTheDocument();
-    armAt(500, 209); // +9
+    armAt(CHILD_X, 209); // +9
     expect(screen.getByTestId("insert-band")).toBeInTheDocument();
 
     // The sticky keep-box IS the band's own box (±9, an 18px strip) — not a
     // whole row below the seam.
-    armAt(500, 190); // −10
+    armAt(CHILD_X, 190); // −10
     expect(screen.queryByTestId("insert-band")).not.toBeInTheDocument();
-    armAt(500, 210); // +10
+    armAt(CHILD_X, 210); // +10
     expect(screen.queryByTestId("insert-band")).not.toBeInTheDocument();
 
-    armAt(500, 276); // last row's bottom (300) − 24
+    armAt(CHILD_X, 276); // last row's bottom (300) − 24
     expect(screen.getByTestId("insert-band")).toBeInTheDocument();
-    armAt(500, 275); // −25
+    armAt(CHILD_X, 275); // −25
     expect(screen.queryByTestId("insert-band")).not.toBeInTheDocument();
   });
 });
@@ -261,23 +363,23 @@ describe("InsertBand — the gates", () => {
 
   it("stands down while a sibling sort or a content filter would lie", () => {
     mount(rows, { suppressed: true });
-    armAt(500, 200);
+    armAt(CHILD_X, 200);
     expect(screen.queryByTestId("insert-band")).not.toBeInTheDocument();
   });
 
   it("stands down while a drag owns the pointer", () => {
     mount(rows, { dragging: true });
-    armAt(500, 200);
+    armAt(CHILD_X, 200);
     expect(screen.queryByTestId("insert-band")).not.toBeInTheDocument();
   });
 
   it("arms again the moment the gate lifts", () => {
     const { rerenderWith } = mount(rows, { dragging: true });
-    armAt(500, 200);
+    armAt(CHILD_X, 200);
     expect(screen.queryByTestId("insert-band")).not.toBeInTheDocument();
 
     rerenderWith({ dragging: false });
-    armAt(500, 200);
+    armAt(CHILD_X, 200);
     expect(screen.getByTestId("insert-band")).toBeInTheDocument();
   });
 
@@ -292,22 +394,29 @@ describe("InsertBand — the gates", () => {
 describe("InsertBand — geometry the spec pins", () => {
   const rows = [row(record("a", "Alpha"), 0), row(record("b", "Beta", "a"), 1), row(record("c", "Gamma", "a"), 1)];
 
-  it("the rule is clamped clear of the rail lane (80% band, never the lane)", () => {
-    mount(rows);
-    armAt(500, 200);
+  it("the task rule is clamped clear of the rail lane (80% band, never the lane)", () => {
+    // The clamp is the task act's problem — its pill sits in the lane's
+    // neighbourhood, so pin the rule where that act actually arms.
+    mount([row(record("x", "Top one"), 0), row(record("y", "Top two"), 0)]);
+    armAt(TASK_X, 200);
     const band = screen.getByTestId("insert-band");
+    expect(band).toHaveAttribute("data-act", "task");
     const rule = band.children[0] as HTMLElement;
     expect(rule.style.left).toBe("10%");
     // 80 = TRAILING_FRAME (68) + 12px margin — ≥12px of clearance at every
     // scrollport width.
     expect(rule.style.right).toBe("max(10%, 80px)");
     expect(rule.style.height).toBe("1.6px");
+    expect(rule.style.backgroundColor).toMatch(/25, 113, 194|#1971c2/i);
   });
 
-  it("the pill sits at the depth indent, capped short of the lane", () => {
-    mount(rows);
-    armAt(500, 200);
+  it("the task pill sits at the depth indent, capped short of the lane", () => {
+    // The task act needs a seam whose row below is view-top-level — three
+    // top-level rows, pointer outside the centre zone.
+    mount([row(record("x", "Top one"), 0), row(record("y", "Top two"), 0)]);
+    armAt(TASK_X, 200);
     const band = screen.getByTestId("insert-band");
+    expect(band).toHaveAttribute("data-act", "task");
     const pill = band.children[1] as HTMLElement;
     // titleLeft (140) − scrollport left (100) − 10 = 30px from the band's
     // edge — and the lane cap: 164 = TRAILING_FRAME (68) + the pill's ~96.
@@ -315,13 +424,31 @@ describe("InsertBand — geometry the spec pins", () => {
     expect(pill.style.left).toContain("min(30px");
     expect(pill.style.left).toContain("164px");
     expect(pill.textContent).toBe("+ Add task");
+    expect(pill.style.backgroundColor).toMatch(/25, 113, 194|#1971c2/i);
+  });
+
+  it("the child pill rides the centre on the shorter orange rule", () => {
+    mount(rows);
+    armAt(CHILD_X, 200);
+    const band = screen.getByTestId("insert-band");
+    const rule = band.children[0] as HTMLElement;
+    // The child act's rule: the shorter centred span — half the task
+    // rule's reach, and nowhere near the lane it doesn't need to dodge.
+    expect(rule.style.left).toBe("30%");
+    expect(rule.style.right).toBe("30%");
+    expect(rule.style.backgroundColor).toMatch(/232, 89, 12|#e8590c/i);
+    const pill = band.children[1] as HTMLElement;
+    expect(pill.style.left).toBe("50%");
+    expect(pill.style.transform).toContain("translateX(-50%)");
+    expect(pill.textContent).toBe("+ Add child");
+    expect(pill.style.backgroundColor).toMatch(/232, 89, 12|#e8590c/i);
   });
 
   it("a refused save keeps the modal open and lands nothing", async () => {
     const insertAt = vi.fn().mockResolvedValue(null);
     const { onLanded } = mount(rows, {}, stubActions(insertAt));
 
-    armAt(500, 200);
+    armAt(CHILD_X, 200);
     fireEvent.click(screen.getByTestId("insert-band"));
     await submitTitle("Nope");
     expect(await screen.findByTestId("add-child-form")).toBeInTheDocument();

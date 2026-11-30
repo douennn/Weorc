@@ -110,6 +110,44 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   // × clears); default and ties are tree position (lib/table.compareTasks).
   const [sort, setSort] = useState<SortState | null>(null);
   const [collapse, setCollapse] = useState<Set<string>>(() => new Set());
+
+  // A create under a folded parent lands hidden — the landing cue would
+  // flash nothing. Any newly-arrived record whose parent is folded unfolds
+  // that parent, so every insert path (the band's child act, the row menu's
+  // Add child…) shows what it created where it was asked for. The ids are
+  // diffed against the previous records so an unrelated write never
+  // unfolds a parent the user folded on purpose.
+  const knownIds = useRef<Set<string> | null>(null);
+  const pendingUnfolds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const prev = knownIds.current;
+    knownIds.current = new Set(records.map((r) => r.id));
+    if (prev) {
+      for (const r of records) {
+        if (r.parent_id && !prev.has(r.id)) pendingUnfolds.current.add(r.parent_id);
+      }
+    }
+    if (pendingUnfolds.current.size === 0) return;
+    // Deferred a frame — setState belongs in a callback, not the effect
+    // body (the same seam InsertBand's first measure uses). The pending set
+    // survives a records change landing before the frame does, so a rapid
+    // second write cannot swallow the first one's unfold.
+    const frame = requestAnimationFrame(() => {
+      const unfolds = pendingUnfolds.current;
+      pendingUnfolds.current = new Set();
+      setCollapse((c) => {
+        let next = c;
+        for (const id of unfolds) {
+          if (next.has(id)) {
+            if (next === c) next = new Set(c);
+            next.delete(id);
+          }
+        }
+        return next;
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [records]);
   const { prefs, setFilters, setColumns, setWidths } = useViewPrefs();
 
   // Column resizing: a drag previews the
@@ -572,12 +610,14 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
         </Table>
       </Table.ScrollContainer>
       </Stack>
-      {/* The insertion band — hover a gap or the tail, click, title, done.
-          Fixed layer over the scrollport; the flash it triggers rides the
-          row through flashId. Suppressed while the screen would lie (sort /
+      {/* The insertion band — hover a seam or the tail; the pointer's x
+          picks the act (centre = add child, outside = add task). Fixed
+          layer over the scrollport; the flash it triggers rides the row
+          through flashId. Suppressed while the screen would lie (sort /
           filter) or while a drag owns the pointer. */}
       <InsertBand
         rows={rows}
+        records={records}
         rootId={rootId}
         suppressed={bandsSuppressed}
         dragging={draggedTask !== null}

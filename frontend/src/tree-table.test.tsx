@@ -751,6 +751,27 @@ describe("TreeTable — task modals", () => {
     await waitFor(() => expect(screen.queryByTestId("add-child-form")).not.toBeInTheDocument());
   });
 
+  it("a child landing under a folded parent unfolds it instead of hiding it", async () => {
+    stubWorld();
+
+    renderWithRouter(routes, ["/tree"]);
+    await screen.findByText("Kitchen reno");
+
+    // Fold the parent — its children leave the display.
+    await userEvent.click(screen.getByTestId("collapse-toggle-p"));
+    expect(screen.queryByText("Pick tile samples")).not.toBeInTheDocument();
+
+    // The row menu's Add child… creates under the folded parent.
+    await userEvent.click(screen.getByTestId("row-menu-p"));
+    await userEvent.click(await screen.findByTestId("menu-add-child-p"));
+    await userEvent.type(screen.getByTestId("add-child-title-input"), "Under the fold");
+    await userEvent.click(screen.getByTestId("add-child-confirm"));
+
+    // The new child unfolds its parent — the landing cue has a row to flash.
+    expect(await screen.findByText("Under the fold")).toBeInTheDocument();
+    expect(screen.getByText("Pick tile samples")).toBeInTheDocument();
+  });
+
   it("a refused add-child toasts and keeps the modal open for retry", async () => {
     // One backend whose first write answers with a refusal.
     stubWorld({ refuseFirst: { code: "validation", message: "title too long" } });
