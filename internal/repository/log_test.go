@@ -13,7 +13,8 @@ import (
 
 // Work Log contract: start+end UTC instants (pure time — no per-entry
 // note; the journal owns prose), end>start, ≤24h, future intervals legal
-// (planning IS logging), start >= task creation, no overlap,
+// (planning IS logging), any date loggable (back-fill may predate the
+// task), no overlap,
 // newest-start-first, edit keeps created_at, delete outright, archived
 // tasks ACCEPT writes (backdating).
 func TestWorkLog(t *testing.T) {
@@ -23,21 +24,14 @@ func TestWorkLog(t *testing.T) {
 	// One captured instant anchors every interval: subtests run
 	// milliseconds apart, and recomputing "now" per call let wall-clock
 	// drift turn intended adjacency (end == next start) into a hair
-	// overlap the server honestly refused. Instants must land after the
-	// task's backdated creation; past bands keep the overlap subtest's
-	// windows disjoint from the future ones.
+	// overlap the server honestly refused. Past bands keep the overlap
+	// subtest's windows disjoint from the future ones.
 	base := time.Now().UTC()
 	ago := func(d time.Duration) string { return base.Add(-d).Format(utilities.TimeFormat) }
 	inAnHour := time.Now().UTC().Add(time.Hour).Format(utilities.TimeFormat)
 	plus := func(d time.Duration) string { return base.Add(d).Format(utilities.TimeFormat) }
 
-	// Backdate the task through the clock seam (in-package test) so
-	// yesterday's work legitimately predates "now" but not the task —
-	// the predates-the-task rule still guards the real world.
-	origNow := tasks.now
-	tasks.now = func() string { return time.Now().UTC().Add(-26 * time.Hour).Format(utilities.TimeFormat) }
 	task, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Reno"})
-	tasks.now = origNow
 	if err != nil {
 		t.Fatalf("create task: %v", err)
 	}
@@ -78,7 +72,6 @@ func TestWorkLog(t *testing.T) {
 			{"zero-length", ago(time.Hour), ago(time.Hour), "end_at"},
 			{"over 24h", ago(25 * time.Hour), ago(30 * time.Minute), "end_at"},
 			{"malformed instant", "yesterday", ago(time.Hour), "start_at"},
-			{"predates the task", "2020-01-01T10:00:00.000Z", "2020-01-01T11:00:00.000Z", "start_at"},
 		}
 		for _, c := range cases {
 			_, err := tasks.CreateLogEntry(ctx, taskID, c.start, c.end)
@@ -89,6 +82,16 @@ func TestWorkLog(t *testing.T) {
 			if !errors.As(err, &bad) || bad.Field != c.field {
 				t.Fatalf("%s: error = %v, want field %q", c.name, err, c.field)
 			}
+		}
+	})
+
+	t.Run("back-fill: an interval predating the task's creation lands", func(t *testing.T) {
+		fresh, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Back-fill"})
+		if err != nil {
+			t.Fatalf("create task: %v", err)
+		}
+		if _, err := tasks.CreateLogEntry(ctx, fresh.Task.ID, "2020-01-01T10:00:00.000Z", "2020-01-01T11:00:00.000Z"); err != nil {
+			t.Fatalf("predating interval should land: %v", err)
 		}
 	})
 
@@ -247,10 +250,7 @@ func TestWorkLog(t *testing.T) {
 	})
 
 	t.Run("archived tasks accept writes and reads (backdating)", func(t *testing.T) {
-		origNow := tasks.now
-		tasks.now = func() string { return time.Now().UTC().Add(-26 * time.Hour).Format(utilities.TimeFormat) }
 		arch, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Archived reno"})
-		tasks.now = origNow
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}
@@ -288,8 +288,7 @@ func TestConcurrentOverlappingLogCreatesLandOnce(t *testing.T) {
 	}
 
 	const writers = 8
-	// A future window: legal by contract (planning IS logging) and safely
-	// after the task's creation instant.
+	// A future window: legal by contract (planning IS logging).
 	base := time.Now().UTC().Add(time.Hour)
 	startAt := base.Format(utilities.TimeFormat)
 	endAt := base.Add(time.Hour).Format(utilities.TimeFormat)

@@ -37,8 +37,8 @@ func parseLogInstant(value, field string) (time.Time, error) {
 }
 
 // normalizeLogEntry validates the interval against the contract: both
-// instants required, end > start, ≤ 24h, start >= the task's created_at,
-// and no overlap with another entry on the task (you cannot work one
+// instants required, end > start, ≤ 24h, the task exists, and no
+// overlap with another entry on the task (you cannot work one
 // task twice at once — the invariant is enforced at the server, not just
 // the grid). Future intervals are legal — planning IS logging. excludeID
 // skips one entry (update rewrites itself).
@@ -67,22 +67,17 @@ func (r *Repository) normalizeLogEntry(ctx context.Context, e dbtx, taskID, excl
 	if end.Sub(start) > logMaxDuration {
 		return time.Time{}, time.Time{}, &models.BadRequestError{Code: models.CodeValidation, Message: "an entry cannot exceed 24h", Field: "end_at"}
 	}
-	// start >= the task's created_at — time predating the task's existence
-	// is refused (archived tasks included: backdating INTO an archived
-	// task is legitimate, predating its creation is not). The task must
-	// exist; unlike Work Notes, archived tasks ACCEPT writes (you remember
-	// Friday's hour after archiving).
-	var createdAt string
-	err = e.QueryRowContext(ctx, "SELECT created_at FROM tasks WHERE id = ?", taskID).Scan(&createdAt)
+	// The task must exist — and any date is loggable against it,
+	// including one before its creation (back-fill: the work happened
+	// first, the task record after). Unlike Work Notes, archived tasks
+	// ACCEPT writes (you remember Friday's hour after archiving).
+	var exists int
+	err = e.QueryRowContext(ctx, "SELECT 1 FROM tasks WHERE id = ?", taskID).Scan(&exists)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return time.Time{}, time.Time{}, models.ErrNotFound
 	case err != nil:
 		return time.Time{}, time.Time{}, err
-	}
-	created, parseErr := time.Parse(utilities.TimeFormat, createdAt)
-	if parseErr == nil && start.Before(created) {
-		return time.Time{}, time.Time{}, &models.BadRequestError{Code: models.CodeValidation, Message: "start_at predates the task", Field: "start_at"}
 	}
 
 	// Overlap: entries on one task are disjoint — you can't work the same

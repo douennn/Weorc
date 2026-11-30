@@ -426,7 +426,7 @@ export function EditTaskModal({ task, statuses, goals, sizes, onClose, onJump, o
               span={{ base: 14, md: 4 }}
               style={{ minHeight: 0, display: "flex", flexDirection: "column" }}
             >
-              <WorkLogSection taskID={task.id} taskCreatedAt={task.created_at} />
+              <WorkLogSection taskID={task.id} />
             </Grid.Col>
           </Grid>
         </form>

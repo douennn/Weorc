@@ -27,8 +27,8 @@ const gridEvent = (page: Page, title: string) =>
 // source container, a 5px gate whose crossing move STARTS the drag —
 // unlike dnd-kit it does not consume it — and a receive that lands one
 // macrotask after mouseup): press → nudge past the gate → stepped travel
-// to a slot → release. The drop lands strictly AFTER now (the server
-// refuses a start_at predating the task's creation).
+// to a slot → release. The drop lands strictly AFTER now — one slot
+// below the now-index, clamped to the day's last slot.
 async function dragToSlot(page: Page, source: ReturnType<Page["locator"]>, attempt: number) {
   // Earlier attempts'/runs' blocks go first — eventOverlap:false natively
   // and silently refuses a drop on top of one — via the shipped click →
@@ -63,7 +63,7 @@ async function dragToSlot(page: Page, source: ReturnType<Page["locator"]>, attem
   // anywhere, so scroll the TARGET CELL into view (it walks the cell's own
   // ancestors — no guessing which element is FC's scroller) and aim one
   // slot (plus the per-attempt walk, capped at the day's last slot) below
-  // now — always after the task's creation, always in the viewport. Each
+  // now — deterministic and always in the viewport. Each
   // half-hour carries TWO data-time elements (an 8px gutter tick and the
   // wide droppable cell), so the cells are filtered by width.
   //

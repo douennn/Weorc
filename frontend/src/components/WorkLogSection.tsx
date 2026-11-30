@@ -42,8 +42,6 @@ const LOCALES = [enGb];
 
 interface WorkLogSectionProps {
   taskID: string;
-  /** The task's creation instant — the log refuses starts before it. */
-  taskCreatedAt: string;
 }
 
 /**
@@ -51,14 +49,15 @@ interface WorkLogSectionProps {
  * intervals — planned or logged (planned = logged: one table, one lens).
  * Drag a slot to create, click a block to select it (× deletes),
  * drag/resize to correct. NO timer ever and NO per-entry note: the log is
- * pure time — the journal owns prose. The grid refuses ranges predating
- * the task and ranges overlapping another entry; future ranges are legal
- * (planning IS logging). Entries render from the store's interval slice
+ * pure time — the journal owns prose. Overlap is the grid's only refusal
+ * (the server enforces it too); any date is loggable — back-fill
+ * predating the task's creation and future ranges alike (planning IS
+ * logging). Entries render from the store's interval slice
  * (no per-open fetch) and every write lands through the store's
  * history-recording action — undoable like any task gesture. The section
  * fills its parent (the modal's calendar column owns the height).
  */
-export function WorkLogSection({ taskID, taskCreatedAt }: WorkLogSectionProps) {
+export function WorkLogSection({ taskID }: WorkLogSectionProps) {
   const storeIntervals = useIntervalsOrNull();
   // This task's lens over the combined slice — the same records the
   // schedule's grid draws for this task.
@@ -205,13 +204,9 @@ export function WorkLogSection({ taskID, taskCreatedAt }: WorkLogSectionProps) {
           selectMinDistance={8}
           height="100%"
           events={events}
-          // Predating and overlapping ranges are refused at the grid (the
-          // server enforces both); future ranges are legal — planning IS
-          // logging, so the old future clause is gone.
-          selectAllow={(span) => {
-            const start = new Date(span.startStr).getTime();
-            return start >= new Date(taskCreatedAt).getTime() && !overlaps(span.startStr, span.endStr);
-          }}
+          // Overlap is the grid's only refusal (the server enforces it
+          // too) — any date is loggable, back-fill included.
+          selectAllow={(span) => !overlaps(span.startStr, span.endStr)}
           select={(info) => {
             // Deliberate drags are honored exactly as dragged — the old
             // 30-min click default is gone with click-creation itself.

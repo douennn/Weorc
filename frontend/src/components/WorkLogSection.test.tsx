@@ -10,8 +10,8 @@ import type { WorkLogEntry } from "@/lib/types";
 
 // Work Log section contract: the task's lens over the store's interval
 // slice (planned = logged — no per-open fetch), drag-select creates
-// (predating/overlapping ranges refused at the grid; future ranges are
-// legal), click selects (× deletes), totals derived. The grid opens
+// (overlap is the grid's refusal; any date is loggable — back-fill and
+// future alike), click selects (× deletes), totals derived. The grid opens
 // centred on the current time — scrollTime = now − half the visible span,
 // now-indicator drawn, the day running −08:00 → 32:00 so the anchor always
 // has scroll range on both sides of midnight. Every write lands through
@@ -20,7 +20,6 @@ import type { WorkLogEntry } from "@/lib/types";
 // these tests pin OUR wiring, not the calendar's internals.
 
 const TASK_ID = "t1";
-const CREATED_AT = "2026-10-01T00:00:00.000Z";
 const PAST = "2026-10-15T14:00:00.000Z";
 const PAST_END = "2026-10-15T15:30:00.000Z";
 const FUTURE = "2027-03-01T10:00:00.000Z";
@@ -105,7 +104,7 @@ const fcProps = () => (window as unknown as Record<string, Record<string, unknow
 const renderSection = () =>
   render(
     <MantineProvider env="test">
-      <WorkLogSection taskID={TASK_ID} taskCreatedAt={CREATED_AT} />
+      <WorkLogSection taskID={TASK_ID} />
     </MantineProvider>,
   );
 
@@ -156,14 +155,14 @@ describe("WorkLogSection", () => {
     renderSection();
     await screen.findByTestId("fc-select");
 
-    // The selectAllow guard: predating and overlapping spans are refused;
-    // FUTURE spans are legal — planning IS logging (the old clause is gone).
+    // The selectAllow guard: overlap is the only refusal — any date is
+    // loggable, back-fill (predating) and future alike.
     expect(fcProps().selectAllow).toBeDefined();
     // Drag-only creation: a click (zero pointer travel) never registers.
     expect(fcProps().selectMinDistance).toBeGreaterThan(0);
     const allow = fcProps().selectAllow as (s: { startStr: string; endStr: string }) => boolean;
     expect(allow({ startStr: FUTURE, endStr: FUTURE_END })).toBe(true);
-    expect(allow({ startStr: "2020-01-01T10:00:00Z", endStr: "2020-01-01T11:00:00Z" })).toBe(false);
+    expect(allow({ startStr: "2020-01-01T10:00:00Z", endStr: "2020-01-01T11:00:00Z" })).toBe(true);
     expect(allow({ startStr: "2026-10-15T09:30:00Z", endStr: "2026-10-15T10:30:00Z" })).toBe(false);
     expect(allow({ startStr: PAST, endStr: PAST_END })).toBe(true);
 

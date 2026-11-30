@@ -37,12 +37,12 @@ test("create in the modal, persist across reload, reach the schedule; delete sta
 
   // --- Drag-create on the modal's day grid: press on a slot, travel past
   // the 8px selectMinDistance, release — an interval the server accepts
-  // (start is after the task's creation, nothing to overlap).
+  // (nothing to overlap; overlap is the grid's only refusal).
   await openLog(page, title);
   const grid = page.getByTestId("work-log-grid");
   const box = (await grid.boundingBox())!;
   const x = box.x + box.width / 2;
-  const y = box.y + box.height * 0.6; // below the centred now-anchor → after creation
+  const y = box.y + box.height * 0.6; // below the centred now-anchor → an empty later slot
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y + 60, { steps: 8 });
