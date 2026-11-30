@@ -44,7 +44,6 @@ describe("theme", () => {
 const ALLOWED: Array<{ file: string; pattern: RegExp }> = [
   { file: "lib/views.ts", pattern: /return "blue"/ },
   { file: "components/QuickAddComposer.tsx", pattern: /date: "blue"/ },
-  { file: "components/StatusDot.tsx", pattern: /held \? "orange" : "blue"/ },
   { file: "components/HomeView.tsx", pattern: /color="blue"/ },
   { file: "components/WorkLogSection.tsx", pattern: /palettes\/blue\.css/ },
   { file: "components/ScheduleSection.tsx", pattern: /palettes\/blue\.css/ },

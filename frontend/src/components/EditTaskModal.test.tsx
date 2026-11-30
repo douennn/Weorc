@@ -181,6 +181,32 @@ describe("EditTaskModal", () => {
     expect(values.status_id).toBe("s-doing");
   });
 
+  it("the trigger dot follows every pick without saving", async () => {
+    const user = userEvent.setup();
+    renderModal(tagged(), undefined, undefined, BOARD_STATUSES);
+
+    // The dot is the Select's left section — beside the input.
+    const dot = () =>
+      screen.getByTestId("edit-status").closest(".mantine-Input-wrapper")!.querySelector(".status-dot")!;
+
+    // The task opens Todo (open work → blue)…
+    expect(dot().getAttribute("style")).toContain("blue-6");
+
+    await user.click(screen.getByTestId("edit-status"));
+    await user.click(await screen.findByTestId("edit-status-option-s-done"));
+    // …a pick flips it (done → green)…
+    expect(dot().getAttribute("style")).toContain("green-6");
+
+    // …and the NEXT pick flips it again. The second pick must be a THIRD
+    // status, not a return to the original: picking back to Todo flips the
+    // field's dirty flag again, re-renders the modal, and masks the stale
+    // dot this pins (the uncontrolled form writes a still-dirty pick
+    // without re-rendering anything on its own).
+    await user.click(screen.getByTestId("edit-status"));
+    await user.click(await screen.findByTestId("edit-status-option-s-doing"));
+    expect(dot().getAttribute("style")).toContain("blue-6");
+  });
+
   it("Cancel discards — onSave is never called", async () => {
     const user = userEvent.setup();
     const { onSave, onClose } = renderModal(tagged());

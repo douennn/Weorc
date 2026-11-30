@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { Badge, Group, Progress, Text } from "@mantine/core";
 import { DragOverlayCard } from "@/components/DragOverlayCard";
-import { HeldDot } from "@/components/StatusDot";
+import { TaskStatusDot } from "@/components/StatusDot";
 import { unset } from "@/components/Unset";
 import { dueMeta, localDateLabel, todayLocal } from "@/lib/day";
 import type { ColumnDef, ColumnId } from "@/lib/table";
@@ -22,7 +22,7 @@ interface DragGhostProps {
   task: TaskRecord;
   /** The columns the tree view currently has enabled. */
   columns: ColumnDef[];
-  /** The catalog the held-dot rule reads. */
+  /** The catalog the task-dot rule reads. */
   statuses: Status[];
 }
 
@@ -34,12 +34,12 @@ export function DragGhost({ task, columns, statuses }: DragGhostProps) {
   const cell = (id: ColumnId) => {
     switch (id) {
       case "status":
-        // The row's trigger reads held/orange, blue otherwise — HeldDot IS
-        // that rule (the cell editor shares it), so the ghost carries no
-        // colour literal of its own.
+        // The dot rides the shared task rule (the row's trigger and the
+        // modal selector paint it too), so the ghost carries no colour
+        // literal of its own.
         return (
           <Fragment key="status">
-            <HeldDot held={held} />
+            <TaskStatusDot status={statuses.find((s) => s.id === task.status_id)} held={held} />
             <Text size="sm" c={held ? "orange" : undefined} truncate style={{ maxWidth: 110 }}>
               {task.status_display}
             </Text>

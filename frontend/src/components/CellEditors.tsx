@@ -12,7 +12,7 @@ import { DatePickerInput } from "@mantine/dates";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 import { localDateLabel, type DueMeta } from "@/lib/day";
 import { statusColor, goalNameByID } from "@/lib/views";
-import { HeldDot, StatusDot } from "@/components/StatusDot";
+import { StatusDot, TaskStatusDot } from "@/components/StatusDot";
 import { unset } from "@/components/Unset";
 
 // Transparent, not opaque: the cell paints nothing of its own, so it takes
@@ -41,9 +41,9 @@ const goalsTriggerBtn: React.CSSProperties = {
 
 // StatusEditor: every status is pickable (all are own-able); picking a done
 // status routes through the sweep-aware complete on the row side, anything
-// else through moveStatus. The dot reads held/orange when the task's own
-// status is blocking or an ancestor holds it (the Blocked label's
-// plumbing — the full visual treatment lands with the UI phase).
+// else through moveStatus. The dot paints the status's own colour, held
+// overriding to orange (the Blocked label's plumbing); the name tints
+// orange while held.
 export function StatusEditor({
   task,
   statuses,
@@ -55,12 +55,13 @@ export function StatusEditor({
   onPick: (status: Status) => void;
   testid: string;
 }) {
-  const held = task.blocked || statuses.some((s) => s.id === task.status_id && s.blocking);
+  const own = statuses.find((s) => s.id === task.status_id);
+  const held = task.blocked || Boolean(own?.blocking);
   return (
     <Menu withinPortal position="bottom-start" shadow="md">
       <Menu.Target>
         <button data-testid={testid} style={cellBtn} aria-label={`Status of ${task.title}`}>
-          <HeldDot held={held} />
+          <TaskStatusDot status={own} held={held} />
           <Text size="sm" c={held ? "orange" : undefined} style={{ maxWidth: 110 }} truncate>
             {task.status_display}
           </Text>

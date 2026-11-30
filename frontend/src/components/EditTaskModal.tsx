@@ -5,7 +5,7 @@ import { useForm } from "@mantine/form";
 import { IconLayoutKanban, IconListTree } from "@tabler/icons-react";
 import { WorkLogSection } from "@/components/WorkLogSection";
 import { WorkNotes } from "@/components/WorkNotes";
-import { HeldDot, StatusDot } from "@/components/StatusDot";
+import { StatusDot, TaskStatusDot } from "@/components/StatusDot";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { UndoRedoButtons } from "@/components/UndoRedoButtons";
 import { localDateLabel } from "@/lib/day";
@@ -200,6 +200,15 @@ export function EditTaskModal({ task, statuses, goals, sizes, onClose, onJump, o
     if (view) jump(view);
   };
 
+  // The status selector's dot tracks the FORM's pick — a pick shows its
+  // colour before Save lands it (the row's task rule over the bound id).
+  // useWatchValue, not form.values: getInputProps writes picks with
+  // forceUpdate:false, so an uncontrolled pick re-renders nothing on its
+  // own (the first one only slips through because it flips the field's
+  // dirty flag) — the subscription is what repaints the dot every time.
+  const pickedID = form.useWatchValue("status_id");
+  const pickedStatus = statuses.find((s) => s.id === pickedID);
+
   return (
     <>
       <Modal
@@ -322,16 +331,14 @@ export function EditTaskModal({ task, statuses, goals, sizes, onClose, onJump, o
                         {...form.getInputProps("status_id")}
                         data={statuses.map((s) => ({ value: s.id, label: s.name }))}
                         // The cell editor's dot vocabulary, both halves: the
-                        // trigger dot reads held/orange when the task is held
-                        // or the pick is blocking (StatusEditor's trigger);
-                        // the options carry statusColor (done green,
-                        // blocking orange, work blue).
+                        // trigger dot is the task rule (the status's colour,
+                        // held overriding to orange — StatusEditor's
+                        // trigger); the options carry statusColor (done
+                        // green, blocking orange, work blue).
                         leftSection={
-                          <HeldDot
-                            held={
-                              task.blocked ||
-                              Boolean(statuses.find((s) => s.id === form.values.status_id)?.blocking)
-                            }
+                          <TaskStatusDot
+                            status={pickedStatus}
+                            held={task.blocked || Boolean(pickedStatus?.blocking)}
                           />
                         }
                         renderOption={({ option }) => (
