@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AddChildModal } from "@/components/AddChildModal";
 import type { ProtoRow } from "@/lib/table";
 import type { TaskActions } from "@/lib/taskActions";
@@ -6,9 +7,10 @@ import type { TaskRecord } from "@/lib/types";
 
 // The insertion band: the hover highlight that creates a task at a point in
 // the tree. Geometry is measured from the live rows on every pointer move
-// (collapse, filter and scroll can never strand a band); ids and titles
-// come from the rows themselves — the DOM is layout truth, the records are
-// wire truth, and neither is derived from the other.
+// (collapse, filter can never strand a band; a scroll drops the band
+// instead of chasing the rows — it re-arms on the next pointer move); ids
+// and titles come from the rows themselves — the DOM is layout truth, the
+// records are wire truth, and neither is derived from the other.
 //
 // Two acts, one sliding pill. The band's zones run left to right: the
 // child rule's own span (the scrollport's middle) means Add Child (first
@@ -99,7 +101,9 @@ function sameArmed(a: ArmedBand | null, b: ArmedBand | null): boolean {
 /** The expensive half of a refresh, measured once and reused: the row
  * elements, their rects and the id map. Valid only while the scroll
  * position, the viewport and the row set are the ones it was measured
- * against — each of those has a listener that drops it. */
+ * against — a scroll drops it (and hides the band); a resize, a DOM change
+ * inside the scrollport, or a new `rows` array each have a listener that
+ * drops it. */
 interface BandLayout {
   rows: ProtoRow[];
   rowEls: HTMLElement[];
@@ -330,9 +334,9 @@ export function InsertBand({
       // (the scrollport above) rather than one per row.
       refresh();
     };
-    // Everything that can move the rows drops the cache. Coalesced behind one
-    // frame — wheel scrolling fires far more events than there are frames,
-    // and each of those would otherwise re-walk every row.
+    // Coalesced behind one frame: a reconcile can mutate the scrollport's
+    // DOM many times per tick, and each of those would otherwise re-walk
+    // every row.
     let frame = 0;
     const invalidate = () => {
       layout.current = null;
@@ -342,11 +346,23 @@ export function InsertBand({
         refresh();
       });
     };
+    // Scrolling DROPS the band instead of chasing the rows. The chase cost
+    // rode every scroll frame — a full row-rect re-measure plus the fixed
+    // band's reposition and glow repaint — and a band glued to a seam the
+    // rows slid under is a hover target the pointer never aimed at (and a
+    // wheel target sitting outside the scrollport's DOM). The next pointer
+    // move re-arms it against the settled geometry.
+    const hideOnScroll = () => {
+      layout.current = null;
+      if (armedRef.current === null) return;
+      armedRef.current = null;
+      setArmed(null);
+    };
     const scroll = document.querySelector("[data-tree-scroll]");
     const observer = new MutationObserver(invalidate);
     if (scroll) observer.observe(scroll, { childList: true, subtree: true });
     window.addEventListener("mousemove", onMove);
-    window.addEventListener("scroll", invalidate, true);
+    window.addEventListener("scroll", hideOnScroll, true);
     window.addEventListener("resize", invalidate);
     // First measure on the next frame — setState belongs in a callback, not
     // in the effect body (react-hooks/set-state-in-effect).
@@ -354,7 +370,7 @@ export function InsertBand({
     return () => {
       if (frame) cancelAnimationFrame(frame);
       window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("scroll", invalidate, true);
+      window.removeEventListener("scroll", hideOnScroll, true);
       window.removeEventListener("resize", invalidate);
       observer.disconnect();
     };
@@ -393,8 +409,12 @@ export function InsertBand({
   return (
     <>
       {/* The armed band: the container is the hit target, the visuals live
-          inside it, so a 1.6px rule is still clickable. */}
-      {armed && sc && !open && (
+          inside it, so a 1.6px rule is still clickable. Portaled INTO the
+          scrollport: a fixed overlay whose DOM sits outside the scroller
+          resolves a wheel through the page's ancestor chain instead of the
+          table's — the scroll gesture dies wherever the band is armed,
+          engine-dependently. */}
+      {armed && sc && scroll && !open && createPortal(
         <div
           data-testid="insert-band"
           data-act={armed.act}
@@ -465,7 +485,8 @@ export function InsertBand({
           >
             {armed.act === "child" ? "+ Add child" : "+ Add task"}
           </div>
-        </div>
+        </div>,
+        scroll,
       )}
 
       {/* The title prompt — the row-menu flow's modal with the insertion

@@ -87,16 +87,31 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
     // inside FullCalendar).
     <Stack gap="md" data-testid="home-view" style={{ flex: 1, minHeight: 0 }}>
       {/* Two columns: the ladder beside its drop target — the drag is a
-          short horizontal reach, and the grid gets the room it wants. Flex
-          basis (not grow alone) so narrow screens wrap to one column. Both
-          stretch to the page height. */}
+          short horizontal reach, and the grid gets the room it wants. Equal
+          flex (1 1 0) — a straight 50/50 split; the columns' min-widths
+          still wrap them to one column on narrow screens. Both
+          stretch to the page height — the ladder column's height is a
+          definite % of it, because the Group's wrap makes its flex line
+          track CONTENT: without the pin the column grows with the ladder
+          and the page scrolls (the list scrolls inside instead). */}
       <Group align="stretch" gap="md" wrap="wrap" style={{ flex: 1, minHeight: 0 }}>
-        <div style={{ flex: "1 1 320px", minWidth: 260, overflowY: "auto" }}>
+        <div
+          style={{
+            flex: "1 1 0",
+            minWidth: 260,
+            height: "100%",
+            minHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
           {/* The section doubles as the schedule's drag source: FullCalendar's
               Draggable binds here (itemSelector picks the rows), and the guard
-              keeps a drag's trailing click off the row controls. */}
+              keeps a drag's trailing click off the row controls. It also pins
+              the heading: the ladder below it owns the scroll. */}
           <section
             data-schedule-source
+            style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
             onPointerDown={(e) => {
               guard.current.x = e.clientX;
               guard.current.y = e.clientY;
@@ -194,6 +209,11 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
                 </Menu.Dropdown>
               </Menu>
             </Group>
+            {/* The ladder's own scroller: the column is pinned to the
+                page's height, so the list grows INSIDE it — the heading
+                stays and the page never scrolls for a long ladder (the
+                tree's doctrine: rows scroll inside, the window does not). */}
+            <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
             {nextUp.length === 0 ? (
               firstRun ? (
                 <FirstRun />
@@ -271,10 +291,11 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
                 })}
               </Stack>
             )}
+            </div>
           </section>
         </div>
         {schedule && (
-          <div style={{ flex: "2 1 480px", minWidth: 380, display: "flex", flexDirection: "column" }}>
+          <div style={{ flex: "1 1 0", minWidth: 380, display: "flex", flexDirection: "column" }}>
             {/* The bridge: a flex item with a definite height (a plain
                 block section would collapse to content and starve the
                 grid of its height). */}

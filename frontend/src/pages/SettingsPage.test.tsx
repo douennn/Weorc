@@ -302,7 +302,9 @@ describe("SettingsPage — update consent", () => {
     renderWithRouter(routes, ["/settings"]);
 
     const box = (await screen.findByTestId("auto-update")) as HTMLInputElement;
-    expect(box).toBeChecked();
+    // The box renders disabled until the settings read lands — findByTestId
+    // sees the element, not the loaded value, so wait for the read.
+    await waitFor(() => expect(box).toBeChecked());
 
     await user.click(box);
     expect(SystemService.SetAutoUpdate).toHaveBeenLastCalledWith(false);
@@ -318,6 +320,9 @@ describe("SettingsPage — update consent", () => {
     renderWithRouter(routes, ["/settings"]);
 
     const box = (await screen.findByTestId("auto-update")) as HTMLInputElement;
+    // Same load gate as the read test: the box is disabled until the read
+    // lands, and a click on the disabled input would silently do nothing.
+    await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
 
     await user.click(box);
