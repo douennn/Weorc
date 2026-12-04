@@ -91,15 +91,16 @@ describe("window and granularity", () => {
     expect(to.diff(from, "day")).toBe(7);
   });
 
-  it("calendar-period ranges open at the period's first day and end today", () => {
+  it("calendar-period ranges span the whole period — first day to last", () => {
     // NOW is Wednesday 2026-11-11: mid-week, mid-month, mid-year — every
-    // period has a body to its left and still ends today.
+    // period has a body on BOTH sides of today, so the period presets pad
+    // the future (the projection tail and the planned series need it).
     expect(toPickerValue(thisWeek(NOW).start)).toBe("2026-11-09"); // Monday
+    expect(toPickerValue(thisWeek(NOW).end)).toBe("2026-11-15"); // Sunday
     expect(toPickerValue(thisMonth(NOW).start)).toBe("2026-11-01");
+    expect(toPickerValue(thisMonth(NOW).end)).toBe("2026-11-30");
     expect(toPickerValue(thisYear(NOW).start)).toBe("2026-01-01");
-    for (const range of [thisWeek(NOW), thisMonth(NOW), thisYear(NOW)]) {
-      expect(toPickerValue(range.end)).toBe("2026-11-11");
-    }
+    expect(toPickerValue(thisYear(NOW).end)).toBe("2026-12-31");
   });
 
   it("a custom range is inclusive of its end day, and a reversed pick normalizes", () => {

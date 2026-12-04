@@ -97,25 +97,29 @@ export function lastDays(days: number, now: Date = new Date()): DateRange {
   return { start: end.subtract(days - 1, "day").toDate(), end: end.toDate() };
 }
 
-// The calendar-period preselected ranges all open at the period's first
-// local day and end today — the window is history-to-now, so no preset
-// pads the future into view.
+// The calendar-period preselected ranges span the WHOLE period — open at
+// the period's first local day, end at its last. The window is not
+// history-to-now: the burn down's projection tail (futureBuckets) and the
+// Time chart's planned series are future-facing, and the tail only arms
+// when a window reaches past today — clamping the period to today hid
+// both. The trailing-N presets still end today: trailing IS today.
 
 /** This week opens Monday — the week's first day, not dayjs's Sunday
- *  default. */
+ *  default — and runs through Sunday. */
 export function thisWeek(now: Date = new Date()): DateRange {
   const today = dayjs(now).startOf("day");
-  return { start: today.subtract((today.day() + 6) % 7, "day").toDate(), end: today.toDate() };
+  const start = today.subtract((today.day() + 6) % 7, "day");
+  return { start: start.toDate(), end: start.add(6, "day").toDate() };
 }
 
 export function thisMonth(now: Date = new Date()): DateRange {
   const today = dayjs(now).startOf("day");
-  return { start: today.startOf("month").toDate(), end: today.toDate() };
+  return { start: today.startOf("month").toDate(), end: today.startOf("month").add(1, "month").subtract(1, "day").toDate() };
 }
 
 export function thisYear(now: Date = new Date()): DateRange {
   const today = dayjs(now).startOf("day");
-  return { start: today.startOf("year").toDate(), end: today.toDate() };
+  return { start: today.startOf("year").toDate(), end: today.startOf("year").add(1, "year").subtract(1, "day").toDate() };
 }
 
 /** Inclusive picked days → the half-open [from, to) window; the end day
