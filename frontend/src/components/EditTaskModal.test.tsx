@@ -142,6 +142,34 @@ describe("EditTaskModal", () => {
     }
   });
 
+  it("the due picker's presets set the capture grammar's phrases and close", async () => {
+    // The clock is pinned so "Tomorrow" is an exact day; the preset values
+    // are the same local-day strings parse.ts resolves from typed capture.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 1));
+    try {
+      const user = userEvent.setup();
+      const { onSave } = renderModal(tagged());
+
+      await user.click(screen.getByTestId("edit-due"));
+      // All three capture phrases, as one-tap presets.
+      for (const label of ["Today", "Tomorrow", "Next week", "In two weeks", "Next month"]) {
+        expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
+      }
+
+      // One tap sets the date and closes the picker — Mantine's own
+      // preset behaviour, no second confirmation.
+      await user.click(await screen.findByRole("button", { name: "Tomorrow" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "1 October 2026" })).toBeNull());
+
+      await user.click(screen.getByTestId("edit-save"));
+      const values = onSave.mock.calls[0]![0] as EditTaskValues;
+      expect(values.due_date).toBe("2026-10-02");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("the approved D layout: the description is a real textarea and the journal lives in the modal", () => {
     renderModal(tagged());
 

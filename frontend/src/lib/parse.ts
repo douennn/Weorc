@@ -1,5 +1,5 @@
 import type { Goal, Size } from "@/lib/types";
-import { comingCalendarLocal, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "@/lib/day";
+import { comingCalendarLocal, inTwoWeeksLocal, nextMonthLocal, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "@/lib/day";
 
 interface ParsedToken {
   type: "goal" | "priority" | "description" | "date" | "start" | "size";
@@ -191,7 +191,14 @@ function findNLDates(text: string): NLDateResult[] {
   for (const m of lower.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})\b/g)) {
     found.push({ text: m[0].trim(), index: m.index });
   }
-  for (const re of [/\btomorrow\b/g, /\btoday\b/g, /\bnext week\b/g, /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/g]) {
+  for (const re of [
+    /\btomorrow\b/g,
+    /\btoday\b/g,
+    /\bnext week\b/g,
+    /\bin two weeks\b/g,
+    /\bnext month\b/g,
+    /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/g,
+  ]) {
     for (const m of lower.matchAll(re)) {
       found.push({ text: m[0].trim(), index: m.index });
     }
@@ -227,6 +234,8 @@ function parseDateToISO(text: string): string | null {
   if (lower === "tomorrow") return tomorrowLocal();
   if (lower === "today") return todayLocal();
   if (lower === "next week") return nextWeekLocal();
+  if (lower === "in two weeks") return inTwoWeeksLocal();
+  if (lower === "next month") return nextMonthLocal();
 
   // Day name → next occurrence
   const days: Record<string, number> = {

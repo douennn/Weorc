@@ -10,7 +10,7 @@ import { useState } from "react";
 import { Badge, Button, Group, Menu, MultiSelect, Popover, Stack, Text, Tooltip } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
-import { localDateLabel, type DueMeta } from "@/lib/day";
+import { duePresets, localDateLabel, type DueMeta } from "@/lib/day";
 import { statusColor, goalNameByID } from "@/lib/views";
 import { StatusDot, TaskStatusDot } from "@/components/StatusDot";
 import { unset } from "@/components/Unset";
@@ -172,12 +172,12 @@ function DateEditor({
       // pattern and cannot follow the browser's date order.
       valueFormatter={({ date }) => (typeof date === "string" ? localDateLabel(date) ?? "" : "")}
       size="xs"
-      // The clear affordance lives INSIDE the dropdown — a preset row above
-      // the calendar (presets=[{ value: null }]) — not as an × in the
-      // input's right section (the cell stays clean text). Selecting
+      // The clear affordance lives INSIDE the dropdown — in the preset row
+      // above the calendar (the capture phrases plus Clear) — not as an ×
+      // in the input's right section (the cell stays clean text). Selecting
       // it routes the same onSet(null) as the old clear button; the
       // dropdown closes via closeOnChange.
-      presets={[{ value: null, label: "Clear" }]}
+      presets={[...duePresets(), { value: null, label: "Clear" }]}
       maw={150}
       styles={{
         input: {

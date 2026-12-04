@@ -5,7 +5,7 @@ import { renderWithRouter } from "@/test/render";
 import { stubBindings } from "@/test/bindingsStub";
 import { GOAL, SIZE, STATUS } from "@/test/dataset";
 import { routes } from "@/routes";
-import { localDateLabel } from "@/lib/day";
+import { localDateLabel, nextWeekLocal } from "@/lib/day";
 import { TRAILING_FRAME } from "@/lib/table";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 
@@ -1108,6 +1108,21 @@ describe("TreeTable — cell editors", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Clear" }));
     await waitFor(() =>
       expect(world.wire.some((w) => w.method === "PatchTask" && w.id === "b" && w.body.due_date === "")).toBe(true),
+    );
+  });
+
+  it("due cell sets a date through the capture-parity presets", async () => {
+    const world = stubWorld();
+
+    renderWithRouter(routes, ["/tree"]);
+    await screen.findByText("Walk the dog");
+
+    // The preset row carries the capture grammar's phrases — "Next week"
+    // lands the same day parse.ts would from a typed capture.
+    await userEvent.click(screen.getByTestId("due-cell-b"));
+    await userEvent.click(await screen.findByRole("button", { name: "Next week" }));
+    await waitFor(() =>
+      expect(world.wire.some((w) => w.method === "PatchTask" && w.id === "b" && w.body.due_date === nextWeekLocal())).toBe(true),
     );
   });
 

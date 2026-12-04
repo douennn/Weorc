@@ -63,12 +63,44 @@ export function nextWeekLocal(): string {
   return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7));
 }
 
+// inTwoWeeksLocal: fourteen viewer days from today.
+export function inTwoWeeksLocal(): string {
+  const now = new Date();
+  return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14));
+}
+
+// nextMonthLocal: the same calendar day one month ahead, clamped to that
+// month's length (Jan 31 → Feb 28/29 — a real date, never an overflow
+// into the month after).
+export function nextMonthLocal(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1; // month index may pass12 — Date rolls the year
+  const lastOfTarget = new Date(y, m + 1, 0).getDate();
+  return isoLocal(new Date(y, m, Math.min(now.getDate(), lastOfTarget)));
+}
+
 // nextWeekdayLocal: the next occurrence of a weekday (0=Sun..6=Sat) on the
 // viewer's calendar, strictly in the future (a match today lands a week out).
 export function nextWeekdayLocal(target: number): string {
   const now = new Date();
   const diff = (target - now.getDay() + 7) % 7 || 7;
   return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff));
+}
+
+// duePresets: the due-date pickers' quick set — the capture grammar's own
+// relative phrases (parse.ts resolves "today", "tomorrow", "next week"
+// through these same helpers), so a tap and a typed capture speak one
+// vocabulary. Strings, not Dates: both fields bind YYYY-MM-DD and
+// Mantine's preset values are DateStringValue.
+export function duePresets(): { value: string; label: string }[] {
+  return [
+    { value: todayLocal(), label: "Today" },
+    { value: tomorrowLocal(), label: "Tomorrow" },
+    { value: nextWeekLocal(), label: "Next week" },
+    { value: inTwoWeeksLocal(), label: "In two weeks" },
+    { value: nextMonthLocal(), label: "Next month" },
+  ];
 }
 
 // --- instant display ------------------------------------------------------

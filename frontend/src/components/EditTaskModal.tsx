@@ -8,7 +8,7 @@ import { WorkNotes } from "@/components/WorkNotes";
 import { StatusDot, TaskStatusDot } from "@/components/StatusDot";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { UndoRedoButtons } from "@/components/UndoRedoButtons";
-import { localDateLabel } from "@/lib/day";
+import { duePresets, localDateLabel } from "@/lib/day";
 import { showFailure } from "@/lib/notify";
 import { statusColor } from "@/lib/views";
 import { useRefocusOnOpen } from "@/lib/focus";
@@ -461,6 +461,9 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                   size="sm"
                   value={form.values.due_date || null}
                   onChange={(v) => form.setFieldValue("due_date", v ?? "")}
+                  // The capture grammar's phrases, one tap each — the same
+                  // three words parse.ts resolves from typed capture.
+                  presets={duePresets()}
                   clearable
                   data-testid="edit-due"
                 />

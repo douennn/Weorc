@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { browserLocale, comingCalendarLocal, dueMeta, localDateLabel, localHM, localShortDate, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "./day";
+import { describe, expect, it, vi } from "vitest";
+import { browserLocale, comingCalendarLocal, dueMeta, duePresets, inTwoWeeksLocal, localDateLabel, localHM, localShortDate, nextMonthLocal, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "./day";
 
 // The app's calendar day is the VIEWER'S local day — capture and review must
 // agree on it. Clock-face helpers render the viewer's timezone; these tests
@@ -12,7 +12,7 @@ import { browserLocale, comingCalendarLocal, dueMeta, localDateLabel, localHM, l
 const pad = (n: number) => String(n).padStart(2, "0");
 const localISO = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-describe("todayLocal / tomorrowLocal / nextWeekLocal", () => {
+describe("todayLocal / tomorrowLocal / nextWeekLocal / inTwoWeeksLocal / nextMonthLocal", () => {
   it("tomorrow is exactly one calendar day after today", () => {
     const [y, m, d] = todayLocal().split("-").map(Number);
     expect(tomorrowLocal()).toBe(localISO(new Date(y!, m! - 1, d! + 1)));
@@ -23,10 +23,45 @@ describe("todayLocal / tomorrowLocal / nextWeekLocal", () => {
     expect(nextWeekLocal()).toBe(localISO(new Date(y!, m! - 1, d! + 7)));
   });
 
+  it("in two weeks is exactly fourteen calendar days after today", () => {
+    const [y, m, d] = todayLocal().split("-").map(Number);
+    expect(inTwoWeeksLocal()).toBe(localISO(new Date(y!, m! - 1, d! + 14)));
+  });
+
+  it("next month is the same day next month, clamped to the month's length", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2027, 0, 31, 12)); // Jan 31 → February has 28
+      expect(nextMonthLocal()).toBe("2027-02-28");
+      vi.setSystemTime(new Date(2026, 11, 31, 12)); // Dec 31 → Jan 31, year rolls
+      expect(nextMonthLocal()).toBe("2027-01-31");
+      vi.setSystemTime(new Date(2026, 4, 15, 12)); // plain mid-month
+      expect(nextMonthLocal()).toBe("2026-06-15");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("today is read from the LOCAL components of now, not the UTC ones", () => {
     const now = new Date();
     const expected = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     expect(todayLocal()).toBe(expected);
+  });
+});
+
+describe("duePresets", () => {
+  it("mirrors the capture grammar's phrases, in order, on local-day values", () => {
+    // Same local-arithmetic convention as the helpers above: the labels are
+    // parse.ts's own words (today / tomorrow / next week), so a tap and a
+    // typed capture must land on these exact days.
+    const [y, m, d] = todayLocal().split("-").map(Number);
+    expect(duePresets()).toEqual([
+      { value: localISO(new Date(y!, m! - 1, d!)), label: "Today" },
+      { value: localISO(new Date(y!, m! - 1, d! + 1)), label: "Tomorrow" },
+      { value: localISO(new Date(y!, m! - 1, d! + 7)), label: "Next week" },
+      { value: inTwoWeeksLocal(), label: "In two weeks" },
+      { value: nextMonthLocal(), label: "Next month" },
+    ]);
   });
 });
 

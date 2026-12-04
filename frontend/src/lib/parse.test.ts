@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseLine, parseMultiLine } from "./parse";
-import { todayLocal, tomorrowLocal } from "./day";
+import { todayLocal, tomorrowLocal, inTwoWeeksLocal, nextMonthLocal } from "./day";
 import type { Goal, Size } from "@/lib/types";
 
 const goals: Goal[] = [
@@ -50,6 +50,18 @@ describe("parseLine", () => {
     expect(due).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(parsed.title).toBe("Call plumber");
     expect(parsed.description).toBe("before work");
+  });
+
+  it("parses the picker's longer phrases — in two weeks, next month", () => {
+    // The due presets and capture share one vocabulary: the phrases are
+    // claimed out of the title exactly like "tomorrow".
+    const twoWeeks = parseLine("Ship it in two weeks", goals);
+    expect(twoWeeks.dueDate).toBe(inTwoWeeksLocal());
+    expect(twoWeeks.title).toBe("Ship it");
+
+    const nextMonth = parseLine("Renew permit next month", goals);
+    expect(nextMonth.dueDate).toBe(nextMonthLocal());
+    expect(nextMonth.title).toBe("Renew permit");
   });
 
   it("parses an ISO date mid-line — a trailing token must not pad it away", () => {
