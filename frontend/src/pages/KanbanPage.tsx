@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Group } from "@mantine/core";
 import { KanbanView } from "@/components/KanbanView";
+import { SortPicker } from "@/components/SortPicker";
+import type { NextUpSort } from "@/lib/nextUpSort";
 import { RootBar } from "@/components/RootBar";
 import { SearchBox } from "@/components/SearchBox";
 import { UndoRedoButtons } from "@/components/UndoRedoButtons";
@@ -25,6 +27,9 @@ export default function KanbanPage() {
   // The toolbar's query — component-local like the tree's; filtering is
   // view math (KanbanView's leaves derivation).
   const [query, setQuery] = useState("");
+  // The board's sort — transient per session (the ladder is the default),
+  // the same contract Home's picker has; the view owns display order.
+  const [sort, setSort] = useState<NextUpSort | null>(null);
 
   const { path, resolving } = rootState(records, rootId);
   // A root the load doesn't contain is not a root: full world + the
@@ -48,6 +53,7 @@ export default function KanbanPage() {
       <Group gap="md" align="center" mb="xs">
         <SearchBox value={query} onChange={setQuery} />
         <div style={{ flex: 1 }} />
+        <SortPicker sort={sort} onChange={setSort} testidPrefix="kanban-sort" label="kanban" />
         <UndoRedoButtons />
       </Group>
       {/* The columns own horizontal scroll; this region scrolls a long
@@ -65,6 +71,7 @@ export default function KanbanPage() {
           goals={goals}
           rootId={effectiveRoot}
           query={query}
+          sort={sort}
           actions={{
             onComplete: actions.complete,
             onMoveStatus: actions.moveStatus,

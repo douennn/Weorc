@@ -4,7 +4,8 @@ import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useDraggable
 import { IconPlus, IconSubtask } from "@tabler/icons-react";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 import { dueMeta, todayLocal } from "@/lib/day";
-import { matchesQuery } from "@/lib/table";
+import { ladderOrder, sortNextUp, type NextUpSort } from "@/lib/nextUpSort";
+import { matchesQuery, statusSortRank } from "@/lib/table";
 import { buildTree, type TreeNode } from "@/lib/tree";
 import { BlockedChip } from "@/components/HoldLabels";
 import { DragOverlayCard } from "@/components/DragOverlayCard";
@@ -48,6 +49,9 @@ interface KanbanViewProps {
   rootId: string | null;
   /** The toolbar's title query (lib/table.matchesQuery). */
   query: string;
+  /** The sort picker's state (null = the ladder default) — owned by the
+   * page toolbar, transient per session; the view owns display order. */
+  sort?: NextUpSort | null;
   actions: KanbanActions;
 }
 
@@ -63,8 +67,10 @@ interface Board {
 }
 
 // The board: work statuses are the columns (user-definable — never
-// hardcoded names); the rooted world's leaves are the cards, in tree order.
-export function KanbanView({ records, statuses, sizes, goals, rootId, query, actions }: KanbanViewProps) {
+// hardcoded names); the rooted world's leaves are the cards — the ladder's
+// rungs by default (tree order feeds its tiebreak), a picker key re-sorting
+// flat.
+export function KanbanView({ records, statuses, sizes, goals, rootId, query, sort, actions }: KanbanViewProps) {
   const columns = useMemo(() => boardColumns(statuses), [statuses]);
   const statusByID = useMemo(() => statusIndex(statuses), [statuses]);
   const tree = useMemo(() => buildTree(records), [records]);
@@ -77,7 +83,20 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, act
     () => flattenLeaves(childrenNodes(tree, rootId)).filter((leaf) => matchesQuery(leaf.task, query)),
     [tree, rootId, query],
   );
-  const grouped = useMemo(() => groupByColumn(leaves, columns), [leaves, columns]);
+  const statusRank = useMemo(() => statusSortRank(statuses), [statuses]);
+  // The default order = the ladder (2026-12-04): the rungs over the leaves
+  // in tree order — the ladder's own tree-position tiebreak. An active
+  // picker key re-sorts flat, the same escape Home has. The board draws
+  // leaves only (no parent cards), so the sink rule has nothing to act on.
+  // The comparators read TaskRecord, so the ordering runs on the tasks and
+  // carries their TreeNodes along.
+  const ordered = useMemo(() => {
+    const tasks = leaves.map((l) => l.task);
+    const ranked = sort ? sortNextUp(tasks, sort, statusRank) : ladderOrder(tasks);
+    const node = new Map(leaves.map((l) => [l.task.id, l]));
+    return ranked.map((t) => node.get(t.id)!);
+  }, [leaves, sort, statusRank]);
+  const grouped = useMemo(() => groupByColumn(ordered, columns), [ordered, columns]);
   const filtering = query.trim() !== "";
   // Deliberately a plain object, not a memo: no child opts out of renders
   // (no React.memo anywhere below), so a stable identity would gate nothing.

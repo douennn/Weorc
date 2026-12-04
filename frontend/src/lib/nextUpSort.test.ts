@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NEXT_UP_SORTS, parentSinks, sortNextUp, type NextUpSort } from "@/lib/nextUpSort";
+import { NEXT_UP_SORTS, ladderOrder, parentSinks, sortNextUp, type NextUpSort } from "@/lib/nextUpSort";
 import { statusSortRank } from "@/lib/table";
 import type { Status, TaskRecord } from "@/lib/types";
 
@@ -109,5 +109,29 @@ describe("parentSinks", () => {
   it("a parent already below its children and childless tasks are untouched", () => {
     const rows = [task({ id: "X", parent_id: "P" }), task({ id: "P" }), task({ id: "solo" })];
     expect(ids(parentSinks(rows))).toEqual(["X", "P", "solo"]);
+  });
+});
+
+describe("ladderOrder", () => {
+  it("overdue leads (earliest first among them), then priority, then due", () => {
+    // Dates chosen far from now so the overdue rung never rots with time.
+    const rows = [
+      task({ id: "future", due_date: "2999-01-01" }),
+      task({ id: "overdue-2", due_date: "2020-01-05" }),
+      task({ id: "p1", priority: 1 }),
+      task({ id: "overdue-1", due_date: "2020-01-01" }),
+      task({ id: "p2-due", priority: 2, due_date: "2999-01-02" }),
+    ];
+    expect(ids(ladderOrder(rows))).toEqual(["overdue-1", "overdue-2", "p1", "p2-due", "future"]);
+  });
+
+  it("size-points: set before unset, smaller first", () => {
+    const rows = [task({ id: "none" }), task({ id: "xl", points_total: 8 }), task({ id: "s", points_total: 2 })];
+    expect(ids(ladderOrder(rows))).toEqual(["s", "xl", "none"]);
+  });
+
+  it("ties keep the input order — the tree-position tiebreak", () => {
+    const rows = [task({ id: "tree-first" }), task({ id: "tree-second" })];
+    expect(ids(ladderOrder(rows))).toEqual(["tree-first", "tree-second"]);
   });
 });

@@ -261,3 +261,26 @@ describe("hold labels on the board", () => {
     expect(screen.getByTestId("kanban-empty-done")).toHaveTextContent("No tasks yet");
   });
 });
+
+describe("KanbanView — the ladder default", () => {
+  // Two leaves in one column where tree order and ladder order disagree:
+  // Alpha is first in the tree; Zulu is p1, so the ladder leads with it.
+  const board = [
+    record({ id: "a", title: "Alpha", position: "0000000010" }),
+    record({ id: "z", title: "Zulu", position: "0000000020", priority: 1 }),
+  ];
+  const columnCards = () =>
+    [...document.querySelectorAll('[data-testid="kanban-column-todo"] [data-testid="kanban-card"]')].map((c) =>
+      c.getAttribute("data-title"),
+    );
+
+  it("cards default to the ladder — the p1 leads the tree-first card", () => {
+    renderBoard({ records: board });
+    expect(columnCards()).toEqual(["Zulu", "Alpha"]);
+  });
+
+  it("an active sort key re-sorts flat — the ladder is the picker's null", () => {
+    renderBoard({ records: board, sort: { key: "title", dir: "asc" } });
+    expect(columnCards()).toEqual(["Alpha", "Zulu"]);
+  });
+});

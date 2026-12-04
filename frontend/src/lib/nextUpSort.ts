@@ -1,4 +1,5 @@
 import type { TaskRecord } from "@/lib/types";
+import { todayLocal } from "@/lib/day";
 
 // The Next-up sort picker. The ladder (the server's NextUp order) stays the
 // default — `null` means "render as given" — and each picker key re-sorts
@@ -69,6 +70,38 @@ export function sortNextUp(
     const cmp =
       typeof va === "string" && typeof vb === "string" ? va.localeCompare(vb) : (va as number) - (vb as number);
     return cmp * sign;
+  });
+}
+
+// ladderOrder: the ladder's RUNGS as a client-side ordering — the board's
+// default (2026-12-04). The server owns the Next-up SET; the ladder itself
+// is one comparator, so this is the port of repository/nextup.go's
+// nextUpLess: overdue (then earliest due) → priority desc → due asc →
+// size-points asc, ties keeping the input order — the board feeds leaves in
+// tree order, which IS the ladder's tree-position tiebreak. Leaves carry no
+// subtree sum (points_total is the roll-up, NULL on a leaf), so the size
+// rung is inert on the board exactly as it is server-side for leaves.
+// The board shows leaves only — no parent cards — so the sink rule has
+// nothing to act on here.
+export function ladderOrder(tasks: TaskRecord[]): TaskRecord[] {
+  const today = todayLocal();
+  const overdue = (t: TaskRecord) => t.due_date != null && t.due_date !== "" && t.due_date < today;
+  const dated = (t: TaskRecord) => t.due_date != null && t.due_date !== "";
+  return [...tasks].sort((a, b) => {
+    if (overdue(a) !== overdue(b)) return overdue(a) ? -1 : 1;
+    if (overdue(a) && overdue(b) && a.due_date !== b.due_date) return a.due_date! < b.due_date! ? -1 : 1;
+
+    if ((a.priority == null) !== (b.priority == null)) return a.priority == null ? 1 : -1;
+    if (a.priority != null && b.priority != null && a.priority !== b.priority) return a.priority - b.priority;
+
+    if (dated(a) !== dated(b)) return dated(a) ? -1 : 1;
+    if (dated(a) && dated(b) && a.due_date !== b.due_date) return a.due_date! < b.due_date! ? -1 : 1;
+
+    if ((a.points_total == null) !== (b.points_total == null)) return a.points_total == null ? 1 : -1;
+    if (a.points_total != null && b.points_total != null && a.points_total !== b.points_total)
+      return a.points_total - b.points_total;
+
+    return 0; // stable → the input's tree order
   });
 }
 

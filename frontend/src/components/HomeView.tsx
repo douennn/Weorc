@@ -1,16 +1,10 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ActionIcon, Badge, Group, Menu, Paper, Stack, Text } from "@mantine/core";
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconArrowsSort,
-  IconArrowsUpDown,
-  IconCheck,
-} from "@tabler/icons-react";
+import { Badge, Group, Paper, Stack, Text } from "@mantine/core";
 import { FirstRun } from "@/components/FirstRun";
+import { SortPicker } from "@/components/SortPicker";
 import type { Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
 import { dueMeta, fmtDuration, todayLocal, tomorrowLocal } from "@/lib/day";
-import { NEXT_UP_SORTS, parentSinks, sortNextUp, type NextUpSort, type NextUpSortKey } from "@/lib/nextUpSort";
+import { parentSinks, sortNextUp, type NextUpSort } from "@/lib/nextUpSort";
 import { sizeLetterFor, statusSortRank } from "@/lib/table";
 
 interface HomeViewActions {
@@ -46,13 +40,10 @@ interface HomeViewProps {
 // badge names the task's own hours in the viewer's local day.
 export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun, schedule }: HomeViewProps) {
   const today = todayLocal();
-  // The sort picker: null = the ladder (server order, the default). Every
-  // key opens at its canonical asc direction; only re-picking the ACTIVE
-  // key flips it (the ruling's per-key rule — a fresh key never inherits a
-  // reversed direction).
+  // The sort picker's state: null = the ladder (server order, the default),
+  // transient per session — the view owns display order. The per-key flip
+  // rule lives in SortPicker.
   const [sort, setSort] = useState<NextUpSort | null>(null);
-  const pickSort = (key: NextUpSortKey) =>
-    setSort((cur) => (cur?.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
   const statusRank = statusSortRank(statuses);
   // Ladder mode = the server's order with the sink rule applied — a parent
   // never renders above its own ready child (the view owns display order;
@@ -143,75 +134,10 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
               <Text fw={600} size="sm" data-testid="next-up-heading">
                 Next-up
               </Text>
-              {/* The picker: ladder is the default (ArrowsSort icon); an
-                  active key wears its direction arrow so the button itself
-                  shows which way the list currently reads. */}
-              <Menu withinPortal position="bottom-end" shadow="md" width={210}>
-                <Menu.Target>
-                  <ActionIcon
-                    variant="subtle"
-                    size="sm"
-                    color={sort ? "teal" : "gray"}
-                    data-testid="next-up-sort"
-                    aria-label={
-                      sort
-                        ? `Sort next-up: ${NEXT_UP_SORTS.find((s) => s.key === sort.key)!.label} — ${
-                            sort.dir === "asc"
-                              ? NEXT_UP_SORTS.find((s) => s.key === sort.key)!.asc
-                              : NEXT_UP_SORTS.find((s) => s.key === sort.key)!.desc
-                          }`
-                        : "Sort next-up: ladder order"
-                    }
-                  >
-                    {sort === null ? (
-                      <IconArrowsSort size={16} />
-                    ) : sort.dir === "asc" ? (
-                      <IconArrowUp size={16} />
-                    ) : (
-                      <IconArrowDown size={16} />
-                    )}
-                  </ActionIcon>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Label>Sort by</Menu.Label>
-                  <Menu.Item
-                    data-testid="next-up-sort-ladder"
-                    leftSection={sort === null ? <IconCheck size={14} /> : <span style={{ width: 14 }} />}
-                    onClick={() => setSort(null)}
-                  >
-                    Ladder (default)
-                  </Menu.Item>
-                  <Menu.Divider />
-                  {NEXT_UP_SORTS.map((s) => {
-                    const active = sort?.key === s.key;
-                    const dir = active ? sort!.dir : "asc";
-                    return (
-                      <Menu.Item
-                        key={s.key}
-                        data-testid={`next-up-sort-${s.key}`}
-                        data-dir={dir}
-                        title={active ? "Click to flip direction" : undefined}
-                        leftSection={active ? <IconCheck size={14} /> : <span style={{ width: 14 }} />}
-                        rightSection={
-                          active ? (
-                            <Group gap={4} wrap="nowrap">
-                              <Text size="xs" c="dimmed">
-                                {dir === "asc" ? s.asc : s.desc}
-                              </Text>
-                              {/* The flip glyph: the row's words show WHERE
-                                  it reads now; this says it can change. */}
-                              <IconArrowsUpDown size={14} />
-                            </Group>
-                          ) : undefined
-                        }
-                        onClick={() => pickSort(s.key)}
-                      >
-                        {s.label}
-                      </Menu.Item>
-                    );
-                  })}
-                </Menu.Dropdown>
-              </Menu>
+              {/* The picker — SortPicker owns the button/menu and the
+                  per-key flip rule; the ladder is the default (ArrowsSort
+                  icon), an active key wears its direction arrow. */}
+              <SortPicker sort={sort} onChange={setSort} />
             </Group>
             {/* The ladder's own scroller: the column is pinned to the
                 page's height, so the list grows INSIDE it — the heading
