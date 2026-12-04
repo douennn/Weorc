@@ -15,7 +15,7 @@ import { SweepPromptModal } from "@/components/SweepPromptModal";
 // prompt and one adapter-driven edit host, and a fifth view gets both by
 // rendering inside this scope.
 //
-// Modal lifetime follows the ruling on ticket 09: an open modal SURVIVES a
+// Modal lifetime: an open modal SURVIVES a
 // view change (this scope outlives every page), so a browser back/forward
 // with the edit dialog open no longer discards typed edits, and the sweep
 // prompt's waiter is answered by the user rather than orphaned by an unmount.

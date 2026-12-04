@@ -65,7 +65,7 @@ type FormShape = ReturnType<typeof initialFromTask>;
 // is a string), so the form's string state and the save contract are
 // unchanged — only the editing affordance changed.
 // Actions live in the MODAL HEADER (top bar) — the placement rule's
-// toolbar-class branch (weorc-ui.md §10, Buttons): a modal whose actions
+// toolbar-class branch: a modal whose actions
 // go beyond cancel/confirm gets the header, page-toolbar style; simple
 // forms confirm in a centered footer. This one carries Undo/Redo (the
 // session-wide stacks — same seam as the page pair), the Tree/Kanban

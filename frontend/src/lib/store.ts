@@ -204,9 +204,8 @@ export const useAppStore = create<AppState>()(
       // so a sequential writer's next landing cannot record inside the
       // suppressed window — a capture paste stays one undo step per line.
       // Measured 2026-11-24: one create = 3 reads, a 20-line paste = 60.
-      // A read's own cost and this 3-per-write multiplier are recorded
-      // together in docs/weorc-architecture.md §11 — together they are what
-      // decides whether three reads is too many.
+      // A read's own cost and this 3-per-write multiplier are together
+      // what decides whether three reads is too many.
       reconcile: async () => {
         const settled = await Promise.allSettled([listTasks(), nextUp(), listLogRange()]);
         const [tasks, nextUpTasks, intervals] = settled;

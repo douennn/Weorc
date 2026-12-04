@@ -10,7 +10,6 @@ import (
 // control: `script-src 'self'` permits the app's own bundle, so a compromised
 // dependency inside it sails through — what this stops is script arriving
 // from anywhere else (an injected <script src>, an HTML-injection bug).
-// Research and sources: .scratch/frontend-review/research/csp-posture.md.
 //
 // Two directives are load-bearing rather than defensive:
 //   - style-src needs 'unsafe-inline' because Mantine injects <style>

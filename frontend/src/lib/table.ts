@@ -283,7 +283,7 @@ export interface FilterSet {
   progressWindow: ProgressWindow;
   /** Single-select window against span_end (the subtree's finish). */
   spanWindow: DueWindow;
-  /** The derived Inbox (untriaged captures) — data model doc §4. */
+  /** The derived Inbox (untriaged captures). */
   inboxOnly: boolean;
   /** Done tasks hide when false (subtree-preserving — see flattenVisible). */
   showCompleted: boolean;

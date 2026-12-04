@@ -30,7 +30,7 @@ type Repository struct {
 	logger *slog.Logger
 	// now is the clock seam: unexported,
 	// defaulted in New — the in-package tests inject advancing fakes without
-	// widening the exported constructor (ADR-0002's shape untouched).
+	// widening the exported constructor.
 	now func() string
 }
 

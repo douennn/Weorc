@@ -390,7 +390,7 @@ func TestCreateAppendsAtBottom(t *testing.T) {
 }
 
 func TestInInboxFact(t *testing.T) {
-	// The derived Inbox (data model doc §4): untriaged = live root, not
+	// The derived Inbox: untriaged = live root, not
 	// display-done, nothing set. Capture stamps nothing — the predicate is
 	// the whole mechanic.
 	ctx := context.Background()
@@ -770,7 +770,7 @@ func advancingClock() func() string {
 }
 
 // TestCompletedAtContract pins the completion-time rules the undo replay
-// depends on (architecture §6): the stamp follows the CROSSING into or out
+// depends on: the stamp follows the CROSSING into or out
 // of done — an unchanged status never moves it, and neither does a move
 // between two done statuses — while an explicit completed_at restores the
 // snapshot's instant exactly and is refused where the resulting status is

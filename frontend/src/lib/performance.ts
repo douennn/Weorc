@@ -3,7 +3,7 @@
 // (the hook composes these), so the contracts are unit-testable against a
 // frozen clock.
 //
-// Contracts (docs/weorc-ui.md §11):
+// Contracts:
 // - Buckets are local days; instants are UTC, the day is the user's day.
 // - Daily granularity up to a 6-week window, weekly beyond.
 // - Time-series count `completed_at` (the only timestamped done fact);

@@ -70,7 +70,7 @@ const VIEWS = [
   { to: "/kanban", label: "Kanban", Icon: IconLayoutKanban },
   { to: "/goals", label: "Goals", Icon: IconTarget },
   // Last on purpose: Performance reads over the other views rather than
-  // being one of them (docs/weorc-ui.md §11).
+  // being one of them.
   { to: "/performance", label: "Performance", Icon: IconChartBar },
 ] as const;
 

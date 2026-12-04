@@ -36,7 +36,7 @@ interface HomeViewProps {
 // Time-Blocking Schedule that answers "when". Row badges follow the
 // shipped display contracts: dates through
 // dueMeta (overdue rides the flag), size points bucket to a letter —
-// numbers never surface (data model doc §sizes) — and the logged-today
+// numbers never surface — and the logged-today
 // badge names the task's own hours in the viewer's local day.
 export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun, schedule }: HomeViewProps) {
   const today = todayLocal();

@@ -126,7 +126,7 @@ describe("parseLine", () => {
   });
 
   it("! is no longer a sigil — its inner date falls to the due date", () => {
-    // Pins were cut (data model doc §5); "!today" is now a bare date word.
+    // Pins were cut; "!today" is now a bare date word.
     const parsed = parseLine("Standup notes !today", goals);
     expect(parsed.dueDate).toBe(todayLocal());
     expect(parsed.title).toContain("!");

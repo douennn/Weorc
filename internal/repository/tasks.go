@@ -148,7 +148,7 @@ SELECT
     CASE WHEN st.blocking = 1 THEN 0
          WHEN ag.member_count > 1 THEN ag.min_desc_terminal
          ELSE CASE WHEN st.type IN ('done', 'cancelled') THEN 1 ELSE 0 END END AS is_display_done,
-    -- Derived Inbox (data model doc §4): untriaged = live root, not
+    -- Derived Inbox: untriaged = live root, not
     -- display-done, and nothing set — no due, priority, size, goals, logged
     -- time, or children. Each property is a triage act; capture stamps
     -- nothing. Any interval counts — a future block included (planned =
@@ -249,8 +249,8 @@ ORDER BY c.node_id, c.depth DESC
 
 // insertTaskSQL is shared by CreateTask and DuplicateTask — byte-identical
 // at both call sites, so a column change updates both writes at once
-// instead of drifting one of them. Shared statements are the documented
-// exception to inline SQL (docs/weorc-architecture.md).
+// instead of drifting one of them. Shared statements are the exception
+// to inline SQL.
 const insertTaskSQL = `
 INSERT INTO tasks (id, parent_id, title, description, status_id, completed_at, priority,
                    size_id, due_date, position, created_at, updated_at)
@@ -429,7 +429,7 @@ type responseOptions struct {
 // response builds the uniform mutation envelope. The affected set is the
 // chain of the task plus the chains of any neighborhood roots (one recursive
 // query per root — never per record) and the swept ids, selected from one
-// full recomputed read (§6: recompute-on-read). An archived task is the
+// full recomputed read (recompute-on-read). An archived task is the
 // marker case: id/title/archived/updated_at from the raw row, display values
 // absent.
 func (r *Repository) response(ctx context.Context, taskID string, opts responseOptions) (models.MutationResponse, error) {
@@ -535,7 +535,7 @@ func (r *Repository) resolveCreateStatus(ctx context.Context, req models.CreateT
 }
 
 // CreateTask inserts a task; a bare root is an untriaged capture by
-// construction (the derived Inbox — data model doc §4).
+// construction (the derived Inbox).
 func (r *Repository) CreateTask(ctx context.Context, req models.CreateTaskRequest) (models.MutationResponse, error) {
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
@@ -1003,7 +1003,7 @@ func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.U
 		args = append(args, *req.StatusID)
 	}
 
-	// completed_at follows the crossing into or out of done (§6): written
+	// completed_at follows the crossing into or out of done: written
 	// only when this PATCH actually moves the task between them — an
 	// unchanged done status never moves a completion time the undo replay's
 	// full-field PATCH carries, and moving between two done statuses keeps

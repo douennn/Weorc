@@ -1,8 +1,8 @@
 -- XS: the micro-task slot — "five minutes or less" (reply to an email,
 -- book a meeting) is its mental use case. The size vocabulary stays
 -- letter-only: no time language ships, because a visible "5min" is the
--- first step to a hidden letter→hours mapping — the unitless boundary
--- docs/weorc-data-model.md §sizes draws deliberately.
+-- first step to a hidden letter→hours mapping — the unitless boundary,
+-- drawn deliberately.
 -- A committed migration file is never edited — this ships the fifth
 -- default beside 00001's four.
 --

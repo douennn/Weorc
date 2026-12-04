@@ -1,6 +1,6 @@
 // The Performance page: store reads + scope state, rendering delegated to
 // the view. Zero fetches — tasks, goals, intervals, and the catalog are
-// all resident store slices (docs/weorc-ui.md §11, Data). The scope is the
+// all resident store slices. The scope is the
 // URL: `?root=`, `?goal=` and `?from=`/`?to=` are the state (shareable,
 // back-safe, refresh-safe), the RootBar above carries exit/stepping/stale,
 // and the toolbar's Focus control is the way in — charts have no rows for

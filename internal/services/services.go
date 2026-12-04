@@ -85,8 +85,8 @@ type DeleteResult struct {
 // The write helpers fold a repository write into its result: a classified
 // refusal lands in the result value with a nil error — bindings clients
 // branch on the value — while anything else is logged and returned as an
-// error, which rejects the bindings promise (the ADR-0004 split, stated
-// once per result type instead of once per call site). op is a parameter
+// error, which rejects the bindings promise (a split stated once per
+// result type instead of once per call site). op is a parameter
 // because it varies per site; notFoundMsg is one only where the messages
 // actually vary (note, log entry, delete) — a helper whose not-found
 // answer is fixed carries it as its contract instead. The payload and

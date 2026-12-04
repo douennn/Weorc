@@ -41,7 +41,7 @@ export interface TaskRecord {
   // blocking (the ladder's own-hold exclusion); blocked = any ancestor's
   // status is blocking; blockers = a held descendant sits somewhere below;
   // completed_at stamps the done transition. in_inbox is the derived triage
-  // fact (data model doc §4): an untriaged capture is a live, unfinished
+  // fact: an untriaged capture is a live, unfinished
   // top-level task with nothing set.
   is_display_done: boolean;
   held: boolean;

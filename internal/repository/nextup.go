@@ -8,7 +8,7 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// Next-up: the locked ladder (design §1/§3) — the targeted query behind
+// Next-up: the locked ladder — the targeted query behind
 // Home's first section. Ready set = "everything open": own type open
 // (in-progress work APPEARS), not held by an own blocking status, and not
 // blocked by a blocking-status ancestor. Cancelled and done both drop out
@@ -22,7 +22,7 @@ import (
 // the same clock the SPA's due badges, filters and capture grammar read
 // (frontend/src/lib/day.ts). Timestamps stay UTC; only day comparisons are
 // local. A browser on another machine (server mode) reads the ladder against
-// this host's day — accepted, and recorded on the audit map's ticket 02.
+// this host's day — accepted.
 func (r *Repository) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
 	records, err := r.ListTasks(ctx)
 	if err != nil {
@@ -58,7 +58,7 @@ func (r *Repository) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
 }
 
 // nextUpLess: the ladder comparator. Overdue leads (the dated-pin rung was
-// retired with the pins cut — data model doc §5; a task due today leads
+// retired with the pins cut; a task due today leads
 // naturally); then priority desc = lower number first (p1 leads); nil
 // priority/due/points sort after set values; the final tiebreak is
 // depth-first tree position.

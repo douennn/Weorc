@@ -2,8 +2,7 @@
 // comparison reads: overdue, due today, capture's "tomorrow", the ladder's
 // first rung. Timestamps stay UTC on the wire, and a stored date renders as
 // stored (localDateLabel's UTC pin), so only "what day is it now" is local.
-// The server ladder reads the same local day off the same machine (audit map
-// ticket 02 — the 2026-10-04 "one UTC lib/day.ts" lock was reopened for it).
+// The server ladder reads the same local day off the same machine.
 // Clock faces (grid anchors, scheduled chips, block times) render in the
 // viewer's timezone, and displayed date text follows the browser's language.
 

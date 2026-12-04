@@ -19,7 +19,7 @@ tasks:
       # refusal with the reason instead of a dispatch that cannot run from a
       # clone.
       - sh: '{{if and (eq .CGO_ENABLED "1") (ne .HAS_CC "true")}}false{{else}}true{{end}}'
-        msg: "The desktop build needs a C toolchain (CGO + GTK4/WebKit headers) — see CONTRIBUTING.md prerequisites. Docker cross-building was removed from this repo."
+        msg: "The desktop build needs a C toolchain (CGO + GTK4/WebKit headers). Docker cross-building was removed from this repo."
     cmds:
       # The experimental CGO-free backend (-tags purego, or WAILS_PUREGO=1) uses
       # the Go toolchain directly on every host and architecture.

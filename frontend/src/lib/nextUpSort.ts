@@ -7,7 +7,7 @@ import { todayLocal } from "@/lib/day";
 // server owns the SET through NextUp; the view owns display order), so no
 // binding or Go change carries a display preference.
 //
-// Rules the ruling pinned (todo-remainder ticket "Next-up custom sorting"):
+// Rules:
 // the chosen key governs with NO overdue override outside Ladder mode;
 // every key opens at its canonical direction and flips only when the same
 // key is picked again; unset values sort LAST in both directions (the tree

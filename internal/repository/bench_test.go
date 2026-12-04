@@ -9,13 +9,13 @@ import (
 	"github.com/douennn/weorc/internal/database"
 )
 
-// BenchmarkListTasks is the read-amplification trigger (architecture §11):
+// BenchmarkListTasks is the read-amplification trigger:
 // ns/op for the full-tree display CTE at the two reference shapes — 500 and
 // 2000 live rows. The shape is generated here so it carries depth and subtree
 // cross-products rather than a flat list; the field spread walks every scan
 // branch the read shape has. The gate runs it for the numbers — no threshold
 // fires it. A future fix (NextUp record reuse, then the scoped envelope
-// recompute — the order architecture §11 locks) compares its before/after
+// recompute) compares its before/after
 // against these baselines.
 func BenchmarkListTasks(b *testing.B) {
 	for _, size := range []int{500, 2000} {
@@ -48,7 +48,7 @@ func TestDisplayLiveCTEIsMaterialized(t *testing.T) {
 
 // newBenchRepo is setupTestTasks' shape for *testing.B: a fresh migrated
 // in-memory database behind the repository seam. Test fixtures take the raw
-// handle (ADR-0002) — the benchmark drives the same read production serves.
+// handle — the benchmark drives the same read production serves.
 func newBenchRepo(b *testing.B) *Repository {
 	b.Helper()
 	db, err := database.NewDatabase(context.Background(), newTestLogger(), ":memory:")

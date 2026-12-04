@@ -41,7 +41,7 @@ type TaskRecord struct {
 	Blocked bool `json:"blocked"`
 
 	Blockers bool `json:"blockers"`
-	// InInbox is the derived triage fact (data model doc §4): an untriaged
+	// InInbox is the derived triage fact: an untriaged
 	// capture is a live, unfinished top-level task with nothing set — every
 	// property (dates, priority, size, goals, children) is a triage act.
 	InInbox     bool     `json:"in_inbox"`

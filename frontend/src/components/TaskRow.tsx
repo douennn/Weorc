@@ -196,7 +196,7 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
         return hasChildren ? (
           task.points_total !== undefined ? (
             // Abstract-first display: the Σ of points buckets back to the
-            // nearest letter — numbers never surface (data model doc §sizes).
+            // nearest letter — numbers never surface.
             <Text size="xs" c="dimmed" data-testid="effort-total">
               ≈{sizeLetterFor(task.points_total, sizes) ?? "?"}
             </Text>

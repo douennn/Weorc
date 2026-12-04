@@ -1,5 +1,4 @@
 -- Weorc schema (single consolidated migration).
--- Schema contract: docs/weorc-design.md §4.
 -- A committed migration file is never edited — goose tracks versions, not
 -- content, so an edited file leaves existing databases silently on the old
 -- shape. Every schema change ships as a NEW versioned migration file.

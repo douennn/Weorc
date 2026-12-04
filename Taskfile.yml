@@ -3,7 +3,7 @@ version: "3"
 # Vars consumed by the wails template tasks (build/Taskfile.yml,
 # build/<os>/Taskfile.yml): outputs land in bin/<APP_NAME> and the Linux
 # .desktop entry derives from APP_NAME, so the binary name and
-# build/config.yml's info.* are set together (desktop.md item 2).
+# build/config.yml's info.* are set together.
 # PACKAGE_MANAGER/VITE_PORT/GOOS mirror the template's root vars.
 vars:
   APP_NAME: "weorc"
@@ -61,10 +61,10 @@ tasks:
     deps: [test:go, test:web]
 
   bench:
-    desc: ListTasks benchmark — the read-amplification trigger (architecture §11)
+    desc: ListTasks benchmark — the read-amplification trigger
     cmds:
-      # Runs and prints numbers; no pass/fail threshold yet. The baseline a
-      # future fix compares against lives on the map ticket that landed it.
+      # Runs and prints numbers; no pass/fail threshold yet — the baseline a
+      # future fix compares against is the printed output.
       - go test -run '^$' -bench BenchmarkListTasks -benchmem ./internal/repository/
 
   lint:go:
@@ -276,7 +276,7 @@ tasks:
       - task: e2e
 
   release:
-    desc: Build the release artifacts and the signed update manifest (CONTRIBUTING.md, "Releases")
+    desc: Build the release artifacts and the signed update manifest
     vars:
       VERSION:
         sh: |

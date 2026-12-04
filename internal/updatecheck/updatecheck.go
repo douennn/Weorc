@@ -10,8 +10,7 @@ import (
 )
 
 // updater.pub is the public half of the Ed25519 update-signing key; the
-// private half stays out of the repository — it signs each release
-// (CONTRIBUTING.md, "Releases").
+// private half stays out of the repository — it signs each release.
 //
 //go:embed updater.pub
 var publicKey []byte

@@ -54,9 +54,9 @@ function depthOf(id: string, byID: Map<string, TaskRecord>): number {
 // parents-first); the archive itself is one write, because the cascade
 // happens server-side.
 //
-// Sequential on purpose (docs/weorc-architecture.md §7): parents-first
+// Sequential on purpose: parents-first
 // restores, then drift, then archive. Reordering is not the lever even if
-// this ever feels slow — the pool is one serialized connection (§4), so
+// this ever feels slow — the pool is one serialized connection, so
 // concurrent writes queue at the database anyway and parallelising would
 // overlap only in-process call overhead. Revisit when one step issues more
 // than ~50 writes (an archived subtree past ~50 members) or undo latency is

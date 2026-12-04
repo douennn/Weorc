@@ -492,8 +492,8 @@ func TestResultJSONShape(t *testing.T) {
 // untested at ANY layer). Every exported method on the three services
 // must be called from some Go test in the repo; an added method with no
 // test anywhere fails here before the floor even notices. Thin wrappers
-// whose repository twin carries the logic count — that split is ruled on
-// the map ticket; each writeX classification branch is pinned separately.
+// whose repository twin carries the logic count — that split is deliberate;
+// each writeX classification branch is pinned separately.
 func TestEveryServiceMethodIsTested(t *testing.T) {
 	var testSrc strings.Builder
 	seen := 0

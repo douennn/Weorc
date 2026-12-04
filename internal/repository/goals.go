@@ -64,7 +64,7 @@ func (r *Repository) CreateGoal(ctx context.Context, req models.CreateGoalReques
 }
 
 // UpdateGoal applies a partial update (rename, recolor, review notes). The
-// locked PATCH-body semantics (§6): a body with no recognized field is
+// locked PATCH-body semantics: a body with no recognized field is
 // refused 400 — no more silent updated_at bumps.
 func (r *Repository) UpdateGoal(ctx context.Context, id string, req models.UpdateGoalRequest) (models.Goal, error) {
 	if !hasPresentFields(req) {
