@@ -155,4 +155,61 @@ func TestCancelledIsTerminalButNotDone(t *testing.T) {
 			t.Fatalf("complete parent must not demand a sweep when every child is terminal: %v", err)
 		}
 	})
+
+	t.Run("the sweep touches only open work — terminal children keep their state", func(t *testing.T) {
+		root, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Sweep-mixed root"})
+		if err != nil {
+			t.Fatalf("create root: %v", err)
+		}
+		openChild, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Still open", ParentID: root.Task.ID})
+		if err != nil {
+			t.Fatalf("create open child: %v", err)
+		}
+		doneChild, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Already done", ParentID: root.Task.ID})
+		if err != nil {
+			t.Fatalf("create done child: %v", err)
+		}
+		if _, err := repo.CompleteTask(ctx, doneChild.Task.ID, models.CompleteRequest{}); err != nil {
+			t.Fatalf("complete done child: %v", err)
+		}
+		doneStamp := recordByID(t, ctx, repo, doneChild.Task.ID).CompletedAt
+		if doneStamp == nil {
+			t.Fatal("completed child lacks completed_at")
+		}
+		cancelChild, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Cancelled child", ParentID: root.Task.ID})
+		if err != nil {
+			t.Fatalf("create cancelled child: %v", err)
+		}
+		if _, err := repo.UpdateTask(ctx, cancelChild.Task.ID, models.UpdateTaskRequest{StatusID: strPtr(cancelled.ID)}); err != nil {
+			t.Fatalf("cancel child: %v", err)
+		}
+
+		resp, err := repo.CompleteTask(ctx, root.Task.ID, models.CompleteRequest{Sweep: true})
+		if err != nil {
+			t.Fatalf("sweep: %v", err)
+		}
+
+		// swept names exactly the rows the sweep wrote — the open child only.
+		if len(resp.Swept) != 1 || resp.Swept[0].ID != openChild.Task.ID {
+			ids := make([]string, len(resp.Swept))
+			for i, s := range resp.Swept {
+				ids[i] = s.ID
+			}
+			t.Fatalf("swept = %v, want [%s] only", ids, openChild.Task.ID)
+		}
+		if got := recordByID(t, ctx, repo, openChild.Task.ID); got.StatusType != "done" {
+			t.Fatalf("open child type = %q, want done — the sweep's one write", got.StatusType)
+		}
+
+		// Cancelled is terminal but not finished: the sweep never stamps it.
+		if got := recordByID(t, ctx, repo, cancelChild.Task.ID); got.StatusType != "cancelled" || got.CompletedAt != nil {
+			t.Fatalf("cancelled child = type %q completed_at %v, want cancelled/nil", got.StatusType, got.CompletedAt)
+		}
+
+		// Done keeps the instant it earned — the sweep never re-stamps it.
+		got := recordByID(t, ctx, repo, doneChild.Task.ID)
+		if got.StatusType != "done" || got.CompletedAt == nil || *got.CompletedAt != *doneStamp {
+			t.Fatalf("done child = type %q completed_at %v, want done and the original stamp %v", got.StatusType, got.CompletedAt, *doneStamp)
+		}
+	})
 }

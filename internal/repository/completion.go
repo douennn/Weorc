@@ -88,8 +88,14 @@ WHERE sub.id != ? AND s.type NOT IN ('done', 'cancelled')`, taskID, taskID).Scan
 	now := r.now()
 	var swept []string
 	if req.Sweep && openCount > 0 {
-		rows, err := r.db.QueryContext(ctx, walkSubtreeCTE+
-			"\nSELECT id FROM sub WHERE id != ?", taskID, taskID)
+		// Sweep targets = OPEN descendants only: terminal rows are neither
+		// written nor reported — `swept` names exactly the rows this sweep
+		// completed (done keeps its instant, cancelled never stamps).
+		rows, err := r.db.QueryContext(ctx, walkSubtreeCTE+`
+SELECT sub.id FROM sub
+JOIN tasks t ON t.id = sub.id
+JOIN statuses s ON s.id = t.status_id
+WHERE sub.id != ? AND s.type NOT IN ('done', 'cancelled')`, taskID, taskID)
 		if err != nil {
 			return models.MutationResponse{}, fmt.Errorf("collect sweep targets: %w", err)
 		}

@@ -265,9 +265,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 // re-do finished work).
 const completeStampSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`
 const completeKeepSQL = `UPDATE tasks SET status_id = ?, updated_at = ? WHERE id = ?`
+// completeSweepSQL writes only OPEN work: a row already terminal is skipped
+// — done keeps the instant it earned, cancelled never stamps (glossary) —
+// even if it reached the sweep's target list.
 const completeSweepSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ?
 WHERE id = ? AND NOT EXISTS (
-    SELECT 1 FROM statuses s WHERE s.id = tasks.status_id AND s.type = 'done')`
+    SELECT 1 FROM statuses s WHERE s.id = tasks.status_id AND s.type IN ('done', 'cancelled'))`
 
 // insertTaskGoalSQL tags a task in attachGoalIDs and restoreGoalMembers.
 const insertTaskGoalSQL = `INSERT OR IGNORE INTO task_goals (task_id, goal_id) VALUES (?, ?)`

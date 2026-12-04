@@ -18,6 +18,12 @@ import type { EditTaskValues, Goal, Size, Status, TaskRecord } from "@/lib/types
 
 interface EditTaskModalProps {
   task: TaskRecord;
+  /** The parent record — resolved by the host (records live at its
+   * layer); null/absent for a root task. Drives the suggestion bands:
+   * the parent's own priority/due shown while they differ from what the
+   * form holds, with a one-shot copy that fills the FIELD — save-gated
+   * like every other field, so Save commits the copy and Cancel drops it. */
+  parent?: TaskRecord | null;
   /** The status catalog — every status is pickable (all are own-able). */
   statuses: Status[];
   goals: Goal[];
@@ -124,7 +130,7 @@ const ROOT_JUMPS: { view: RootView; Icon: typeof IconListTree; label: string; te
   { view: "kanban", Icon: IconLayoutKanban, label: "Kanban", testid: "edit-root-kanban" },
 ];
 
-export function EditTaskModal({ task, statuses, goals, sizes, onClose, onJump, onSave }: EditTaskModalProps) {
+export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, onJump, onSave }: EditTaskModalProps) {
   const form = useForm({
     mode: "uncontrolled",
     initialValues: initialFromTask(task),
@@ -208,6 +214,30 @@ export function EditTaskModal({ task, statuses, goals, sizes, onClose, onJump, o
   // dirty flag) — the subscription is what repaints the dot every time.
   const pickedID = form.useWatchValue("status_id");
   const pickedStatus = statuses.find((s) => s.id === pickedID);
+
+  // The parent suggestion bands. Watched, not read at render: an
+  // uncontrolled form re-renders nothing on its own (the status dot's
+  // seam), and the comparison is against what the FORM holds — a pick
+  // that matches the parent silences the hint, and the copy itself clears
+  // it. The copy fills the field (save-gated like every other field), so
+  // the dirty gate, undo rebind, and Save contract all carry it unchanged.
+  const watchedPriority = form.useWatchValue("priority");
+  const watchedDue = form.useWatchValue("due_date");
+  const parentPriority = parent?.priority;
+  const parentDue = parent?.due_date ?? "";
+  const offerPriority =
+    parentPriority !== undefined &&
+    parentPriority !== null &&
+    (watchedPriority === null || watchedPriority === "" || Number(watchedPriority) !== parentPriority);
+  const offerDue = parentDue !== "" && parentDue !== watchedDue;
+  // The warn: a form date LATER than the parent's is a violation the band
+  // names (ISO dates compare lexicographically). Annotate only — the rule
+  // is warn, never refuse, so Save always goes through.
+  const dueIsLater = parentDue !== "" && watchedDue !== "" && watchedDue > parentDue;
+  const copyPriority = () => {
+    if (parentPriority !== undefined && parentPriority !== null) form.setFieldValue("priority", String(parentPriority));
+  };
+  const copyDue = () => form.setFieldValue("due_date", parentDue);
 
   return (
     <>
@@ -364,6 +394,22 @@ export function EditTaskModal({ task, statuses, goals, sizes, onClose, onJump, o
                         clearable
                         data-testid="edit-priority"
                       />
+                      {offerPriority && (
+                        <Group gap={6} justify="space-between" wrap="nowrap" data-testid="edit-priority-suggestion">
+                          <Text size="xs" c="dimmed" truncate>
+                            Parent: p{parentPriority}
+                          </Text>
+                          <Button
+                            variant="default"
+                            size="xs"
+                            onClick={copyPriority}
+                            data-testid="edit-priority-copy"
+                            aria-label={`Copy the parent's p${parentPriority} down`}
+                          >
+                            Copy
+                          </Button>
+                        </Group>
+                      )}
                     </Stack>
                   </Grid.Col>
                   <Grid.Col span={{ base: 12, sm: 6 }}>
@@ -418,6 +464,23 @@ export function EditTaskModal({ task, statuses, goals, sizes, onClose, onJump, o
                   clearable
                   data-testid="edit-due"
                 />
+                {offerDue && (
+                  <Group gap={6} justify="space-between" data-testid="edit-due-suggestion">
+                    <Text size="xs" c="dimmed">
+                      Parent: {localDateLabel(parentDue) ?? parentDue}
+                      {dueIsLater && " — child is due after"}
+                    </Text>
+                    <Button
+                      variant="default"
+                      size="xs"
+                      onClick={copyDue}
+                      data-testid="edit-due-copy"
+                      aria-label="Copy the parent's due date down"
+                    >
+                      Copy
+                    </Button>
+                  </Group>
+                )}
 
                 {/* The journal, at the bottom, spanning both columns. Its
                     buttons are Mantine's default type="button", so they never

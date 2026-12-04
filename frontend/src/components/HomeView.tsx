@@ -10,7 +10,7 @@ import {
 import { FirstRun } from "@/components/FirstRun";
 import type { Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
 import { dueMeta, fmtDuration, todayLocal, tomorrowLocal } from "@/lib/day";
-import { NEXT_UP_SORTS, sortNextUp, type NextUpSort, type NextUpSortKey } from "@/lib/nextUpSort";
+import { NEXT_UP_SORTS, parentSinks, sortNextUp, type NextUpSort, type NextUpSortKey } from "@/lib/nextUpSort";
 import { sizeLetterFor, statusSortRank } from "@/lib/table";
 
 interface HomeViewActions {
@@ -54,7 +54,11 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
   const pickSort = (key: NextUpSortKey) =>
     setSort((cur) => (cur?.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
   const statusRank = statusSortRank(statuses);
-  const ordered = sortNextUp(nextUp, sort, statusRank);
+  // Ladder mode = the server's order with the sink rule applied — a parent
+  // never renders above its own ready child (the view owns display order;
+  // nextUpSort.ts carries the rule). An active picker key re-sorts flat:
+  // the escape.
+  const ordered = sort ? sortNextUp(nextUp, sort, statusRank) : parentSinks(nextUp);
 
   // The logged-today badge: the task's hours inside the viewer's local
   // day, clipped at both ends (a block crossing midnight contributes only

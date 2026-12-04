@@ -331,3 +331,37 @@ describe("HomeView — schedule slot & drag guard", () => {
     expect(actions.onOpenEdit).not.toHaveBeenCalled();
   });
 });
+
+describe("HomeView — the ladder sink", () => {
+  it("ladder mode drops a parent below its own ready child — nothing else moves", () => {
+    // The decided rule (2026-12-04): the server's ladder feeds in as given
+    // (parent first — its rung leads), the sink flips only the pair.
+    renderHome({
+      nextUp: [
+        record({ id: "t-parent", title: "Lead parent", priority: 1 }),
+        record({ id: "t-other", title: "Unrelated peer" }),
+        record({ id: "t-child", title: "The child", parent_id: "t-parent" }),
+      ],
+    });
+    const rows = screen.getAllByTestId("next-up-row").map((r) => r.getAttribute("data-task-id"));
+    // Only the parent moves — down, past the peer, to below its child; the
+    // peer and the child keep their exact ladder keys.
+    expect(rows).toEqual(["t-other", "t-child", "t-parent"]);
+  });
+
+  it("an active sort key escapes the sink — the picker re-sorts flat", async () => {
+    const user = userEvent.setup();
+    renderHome({
+      nextUp: [
+        record({ id: "t-parent", title: "Lead parent", priority: 1 }),
+        record({ id: "t-child", title: "The child", priority: 4, parent_id: "t-parent" }),
+      ],
+    });
+
+    await user.click(screen.getByTestId("next-up-sort")); // open the menu
+    await user.click(screen.getByTestId("next-up-sort-priority"));
+    const rows = screen.getAllByTestId("next-up-row").map((r) => r.getAttribute("data-task-id"));
+    // Flat priority order: the p1 parent above the p4 child — no sink.
+    expect(rows).toEqual(["t-parent", "t-child"]);
+  });
+});

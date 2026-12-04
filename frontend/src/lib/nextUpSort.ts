@@ -71,3 +71,40 @@ export function sortNextUp(
     return cmp * sign;
   });
 }
+
+// parentSinks: Ladder mode's one structural rule (decided 2026-12-04) — a
+// parent never renders above its own ready child. Mechanics: every task
+// keeps its ladder position as its key; a parent's key becomes max(its own,
+// one slot past its last ready descendant) — computed bottom-up, so chains
+// sink in order. Children and childless tasks NEVER move: the bend the
+// blocks shape had (a child riding family strength past a stronger
+// outsider) is gone — every non-parent keeps its exact rung. Only a parent
+// moves, only downward, only as far as its children require (an overdue
+// parent sinking under a low-ranked child included — the badge carries the
+// lateness). Ladder mode only — an active picker key is the escape and
+// re-sorts flat.
+export function parentSinks(tasks: TaskRecord[]): TaskRecord[] {
+  const pos = new Map(tasks.map((t, i) => [t.id, i]));
+  const kids = new Map<string, string[]>();
+  for (const t of tasks) {
+    if (t.parent_id && pos.has(t.parent_id)) {
+      const k = kids.get(t.parent_id) ?? [];
+      k.push(t.id);
+      kids.set(t.parent_id, k);
+    }
+  }
+  const key = new Map<string, number>();
+  const eff = (id: string): number => {
+    const memo = key.get(id);
+    if (memo !== undefined) return memo;
+    const children = kids.get(id) ?? [];
+    let k = pos.get(id)!;
+    if (children.length > 0) {
+      k = Math.max(k, Math.max(...children.map(eff)) + 0.5);
+    }
+    key.set(id, k);
+    return k;
+  };
+  for (const t of tasks) eff(t.id);
+  return [...tasks].sort((x, y) => key.get(x.id)! - key.get(y.id)! || pos.get(x.id)! - pos.get(y.id)!);
+}

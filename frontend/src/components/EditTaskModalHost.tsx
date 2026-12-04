@@ -40,10 +40,15 @@ export function EditTaskModalHost({
 }: EditTaskModalHostProps) {
   const task = target ? (records.find((r) => r.id === target.id) ?? target) : null;
   if (!task) return null;
+  // The parent resolves here too — records live at this layer. A missing
+  // parent (root, or archived out of the live set) reads null and the
+  // modal offers nothing.
+  const parent = task.parent_id ? (records.find((r) => r.id === task.parent_id) ?? null) : null;
   return (
     <EditTaskModal
       key={task.id}
       task={task}
+      parent={parent}
       statuses={statuses}
       goals={goals}
       sizes={sizes}
