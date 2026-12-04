@@ -172,7 +172,7 @@ export function statusSortRank(statuses: Status[]): Map<string, number> {
   return new Map(statuses.map((s) => [s.id, s.rank]));
 }
 
-/** id → point value (S=2 M=3 L=5 XL=8 — monotonic, so the raw points sort). */
+/** id → point value (XS=1 S=2 M=3 L=5 XL=8 — monotonic, so the raw points sort). */
 export function sizeSortRank(sizes: Size[]): Map<string, number> {
   return new Map(sizes.map((s) => [s.id, s.points]));
 }

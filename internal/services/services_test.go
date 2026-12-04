@@ -395,7 +395,8 @@ func TestUnarchiveGoalRestoresAndGuards(t *testing.T) {
 }
 
 // TestListSizesServesSeededDefaults pins the size list the deep-edit
-// picker and the tree's size badges read: the migration's four defaults,
+// picker and the tree's size badges read: the migrations' five defaults
+// (00001's four plus 00002's XS),
 // non-nil, points ascending — the order the picker offers.
 func TestListSizesServesSeededDefaults(t *testing.T) {
 	svc, _ := newTestServices(t, discardLogger())
@@ -407,9 +408,9 @@ func TestListSizesServesSeededDefaults(t *testing.T) {
 	want := []struct {
 		name   string
 		points int
-	}{{"S", 2}, {"M", 3}, {"L", 5}, {"XL", 8}}
+	}{{"XS", 1}, {"S", 2}, {"M", 3}, {"L", 5}, {"XL", 8}}
 	if len(sizes) != len(want) {
-		t.Fatalf("ListSizes = %+v, want the four seeded defaults", sizes)
+		t.Fatalf("ListSizes = %+v, want the five seeded defaults", sizes)
 	}
 	for i, w := range want {
 		if sizes[i].Name != w.name || sizes[i].Points != w.points {

@@ -9,6 +9,7 @@ const goals: Goal[] = [
 ];
 
 const sizes: Size[] = [
+  { id: "sz-xs", name: "XS", points: 0 },
   { id: "sz-s", name: "S", points: 1 },
   { id: "sz-m", name: "M", points: 2 },
   { id: "sz-l", name: "L", points: 8 },
@@ -150,6 +151,11 @@ describe("parseLine", () => {
     const parsed = parseLine("Deck redesign ~xl", goals, sizes);
     expect(parsed.sizeName).toBe("XL");
     expect(parsed.title).toBe("Deck redesign");
+
+    // The fifth default resolves like every other catalog letter.
+    const micro = parseLine("Reply to email ~xs", goals, sizes);
+    expect(micro.sizeName).toBe("XS");
+    expect(micro.title).toBe("Reply to email");
   });
 
   it("an unknown ~sigil stays title text (never auto-created)", () => {

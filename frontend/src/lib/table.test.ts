@@ -339,6 +339,13 @@ describe("compareTasks / flatten sort", () => {
     expect(sizeLetterFor(1, catalog)).toBe("S"); // clamps low
     expect(sizeLetterFor(100, catalog)).toBe("XL"); // clamps high
     expect(sizeLetterFor(5, [])).toBeNull(); // no catalog, no invented letter
+
+    // The micro-slot: with XS=1 in the catalog a one-point sum lands XS
+    // (the default catalog's fifth size; the sum is never0 — an unsized
+    // subtree reads NULL, not zero).
+    const withXS = [{ id: "xs", name: "XS", points: 1 }, ...catalog];
+    expect(sizeLetterFor(1, withXS)).toBe("XS");
+    expect(sizeLetterFor(2, withXS)).toBe("S");
   });
 
   it("cycleSort walks unsorted → asc → desc → unsorted, resetting on key change", () => {

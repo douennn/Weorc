@@ -80,8 +80,8 @@ func TestSeedRebuildsASetupBootstrappedDB(t *testing.T) {
 		if got := seedCount(t, db, "statuses"); got != 4 {
 			t.Fatalf("statuses after reset: got %d, want 4 (migration defaults)", got)
 		}
-		if got := seedCount(t, db, "sizes"); got != 4 {
-			t.Fatalf("sizes after reset: got %d, want 4 (migration defaults)", got)
+		if got := seedCount(t, db, "sizes"); got != 5 {
+			t.Fatalf("sizes after reset: got %d, want 5 (migration defaults)", got)
 		}
 	})
 
