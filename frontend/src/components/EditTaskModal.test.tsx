@@ -5,6 +5,7 @@ import { MantineProvider } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { EditTaskModal } from "@/components/EditTaskModal";
 import { ApiError } from "@/lib/api";
+import { localDateLabel } from "@/lib/day";
 import { BOARD_STATUSES, GOAL, SIZE, STATUS, TASK } from "@/test/dataset";
 import type { EditTaskValues, Status, TaskRecord } from "@/lib/types";
 
@@ -429,13 +430,16 @@ describe("EditTaskModal", () => {
 
   describe("parent suggestion bands", () => {
     const PARENT: TaskRecord = { ...TASK, id: "p-root", title: "Parent task", priority: 1, due_date: "2026-10-20" };
+    // The button shows the parent's value with no prefix (the down arrow
+    // carries the provenance), so the due assertions bind the rendered label.
+    const PARENT_DUE_LABEL = localDateLabel(PARENT.due_date) ?? "";
 
     it("offers the parent's priority when it differs — copy fills the field, Save writes it, the offer clears", async () => {
       const user = userEvent.setup();
       const { onSave } = renderModal(tagged(), undefined, undefined, [STATUS], vi.fn(), PARENT);
 
       // Child p2 under a p1 parent: the band names the parent's value.
-      expect(screen.getByTestId("edit-priority-suggestion")).toHaveTextContent("Parent: p1");
+      expect(screen.getByTestId("edit-priority-suggestion")).toHaveTextContent("p1");
       expect(screen.getByTestId("edit-priority")).toHaveValue("p2");
 
       await user.click(screen.getByTestId("edit-priority-copy"));
@@ -486,8 +490,8 @@ describe("EditTaskModal", () => {
 
       // tagged() carries no due date — the parent's date is offered, and an
       // undated child never warns (there is no date to be after anything).
-      expect(screen.getByTestId("edit-due-suggestion")).toHaveTextContent("Parent:");
-      expect(screen.getByTestId("edit-due-suggestion")).not.toHaveTextContent("child is due after");
+      expect(screen.getByTestId("edit-due-suggestion")).toHaveTextContent(PARENT_DUE_LABEL);
+      expect(screen.queryByTestId("edit-due-warning")).not.toBeInTheDocument();
       await user.click(screen.getByTestId("edit-due-copy"));
       expect(screen.queryByTestId("edit-due-suggestion")).not.toBeInTheDocument();
 
@@ -513,12 +517,14 @@ describe("EditTaskModal", () => {
         PARENT,
       );
 
-      // Warn, not refuse: the band names the violation…
-      expect(screen.getByTestId("edit-due-suggestion")).toHaveTextContent("child is due after");
+      // Warn, not refuse: the line under the field names the violation…
+      expect(screen.getByTestId("edit-due-warning")).toHaveTextContent("child is due after");
+      expect(screen.getByTestId("edit-due-suggestion")).toHaveTextContent(PARENT_DUE_LABEL);
 
-      // …and the copy repairs it — equal dates clear the band entirely.
+      // …and the copy repairs it — equal dates clear the offer and the warning.
       await user.click(screen.getByTestId("edit-due-copy"));
       expect(screen.queryByTestId("edit-due-suggestion")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("edit-due-warning")).not.toBeInTheDocument();
 
       // Save never refuses on the warning alone.
       await user.click(screen.getByTestId("edit-save"));
@@ -529,8 +535,30 @@ describe("EditTaskModal", () => {
     it("a child due earlier than its parent is a plain offer — no warning", () => {
       const child: TaskRecord = { ...tagged(), due_date: "2026-10-15" };
       renderModal(child, undefined, undefined, [STATUS], vi.fn(), PARENT);
-      expect(screen.getByTestId("edit-due-suggestion")).toHaveTextContent("Parent:");
-      expect(screen.getByTestId("edit-due-suggestion")).not.toHaveTextContent("child is due after");
+      expect(screen.getByTestId("edit-due-suggestion")).toHaveTextContent(PARENT_DUE_LABEL);
+      expect(screen.queryByTestId("edit-due-warning")).not.toBeInTheDocument();
+    });
+
+    it("offers the parent's goals when the tag sets differ — copy replaces the child's tags", async () => {
+      const user = userEvent.setup();
+      const goalParent: TaskRecord = { ...PARENT, goals: [GOAL] };
+      const { onSave } = renderModal({ ...TASK }, undefined, undefined, [STATUS], vi.fn(), goalParent);
+
+      expect(screen.getByTestId("edit-goals-suggestion")).toHaveTextContent("garden");
+
+      await user.click(screen.getByTestId("edit-goals-copy"));
+      // The copy REPLACES the set — the offer clears once the tags match.
+      expect(screen.queryByTestId("edit-goals-suggestion")).not.toBeInTheDocument();
+
+      await user.click(screen.getByTestId("edit-save"));
+      const values = onSave.mock.calls[0]![0] as EditTaskValues;
+      expect(values.goals).toEqual([GOAL.id]);
+    });
+
+    it("an identical tag set silences the goals offer", () => {
+      const goalParent: TaskRecord = { ...PARENT, goals: [GOAL] };
+      renderModal(tagged(), undefined, undefined, [STATUS], vi.fn(), goalParent);
+      expect(screen.queryByTestId("edit-goals-suggestion")).not.toBeInTheDocument();
     });
 
     it("re-parenting re-aims the offers — the bands are derived at read", () => {
@@ -545,7 +573,7 @@ describe("EditTaskModal", () => {
 
       rerender(view(OTHER));
       expect(screen.getByTestId("edit-priority-suggestion")).toHaveTextContent("p3");
-      expect(screen.getByTestId("edit-due-suggestion")).toHaveTextContent("Parent:");
+      expect(screen.getByTestId("edit-due-suggestion")).toHaveTextContent(localDateLabel(OTHER.due_date) ?? "");
     });
   });
 });

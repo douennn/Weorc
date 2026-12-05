@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Grid, Group, Modal, MultiSelect, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { useForm } from "@mantine/form";
-import { IconLayoutKanban, IconListTree } from "@tabler/icons-react";
+import { IconArrowDown, IconLayoutKanban, IconListTree } from "@tabler/icons-react";
 import { WorkLogSection } from "@/components/WorkLogSection";
 import { WorkNotes } from "@/components/WorkNotes";
 import { StatusDot, TaskStatusDot } from "@/components/StatusDot";
@@ -19,10 +19,11 @@ import type { EditTaskValues, Goal, Size, Status, TaskRecord } from "@/lib/types
 interface EditTaskModalProps {
   task: TaskRecord;
   /** The parent record — resolved by the host (records live at its
-   * layer); null/absent for a root task. Drives the suggestion bands:
-   * the parent's own priority/due shown while they differ from what the
-   * form holds, with a one-shot copy that fills the FIELD — save-gated
-   * like every other field, so Save commits the copy and Cancel drops it. */
+   * layer); null/absent for a root task. Drives the parent-copy buttons:
+   * the parent's own priority/due/goals shown beside the field's input
+   * while they differ from what the form holds, with a one-shot copy that
+   * fills the FIELD — save-gated like every other field, so Save commits
+   * the copy and Cancel drops it. */
   parent?: TaskRecord | null;
   /** The status catalog — every status is pickable (all are own-able). */
   statuses: Status[];
@@ -82,6 +83,50 @@ type FormShape = ReturnType<typeof initialFromTask>;
 // The title autofocuses — the row-title click lands here.
 // (EditTaskValues lives in lib/types — the write module consumes it and lib
 // never imports components.)
+
+// ParentCopyButton: the parent's value AS the copy button, riding beside the
+// input on its own line (the field's label stays above) — display and copy are
+// one element where a dimmed value beside a separate Copy button used to sit
+// under the input. The wrapper shrinks never: the value truncates instead — a
+// parent's goal list runs long and the input keeps its room (the full value
+// rides the title).
+function ParentCopyButton({
+  value,
+  onCopy,
+  testid,
+  copyTestid,
+  ariaLabel,
+}: {
+  value: string;
+  onCopy: () => void;
+  testid: string;
+  copyTestid: string;
+  ariaLabel: string;
+}) {
+  return (
+    <Group gap={6} wrap="nowrap" style={{ flex: "0 0 30%" }} data-testid={testid}>
+      <Button
+        // yellow/light = the repo's attention idiom (the stale-root alert's
+        // colour+variant): a suggestion worth noticing, not a filled block
+        // shouting over the inputs it sits beside.
+        variant="light"
+        color="yellow"
+        // sm = 2.25rem — the exact height of the sm inputs it sits beside,
+        // so the pair reads as one form line.
+        size="sm"
+        onClick={onCopy}
+        title={ariaLabel}
+        data-testid={copyTestid}
+        aria-label={ariaLabel}
+        style={{ width: "100%" }}
+        rightSection={<IconArrowDown size={14} />}
+        styles={{ label: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }}
+      >
+        {value}
+      </Button>
+    </Group>
+  );
+}
 
 function sameGoals(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i]);
@@ -219,25 +264,37 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
   // uncontrolled form re-renders nothing on its own (the status dot's
   // seam), and the comparison is against what the FORM holds — a pick
   // that matches the parent silences the hint, and the copy itself clears
-  // it. The copy fills the field (save-gated like every other field), so
-  // the dirty gate, undo rebind, and Save contract all carry it unchanged.
+  // it. Each offer is the parent's value BESIDE ITS INPUT (the
+  // ParentCopyButton above, riding the field's inputContainer). The copy
+  // fills the field (save-gated like every other field), so the dirty
+  // gate, undo rebind, and Save contract all carry it unchanged.
   const watchedPriority = form.useWatchValue("priority");
   const watchedDue = form.useWatchValue("due_date");
+  const watchedGoals = form.useWatchValue("goals");
   const parentPriority = parent?.priority;
   const parentDue = parent?.due_date ?? "";
+  const parentGoals = parent?.goals ?? [];
+  const parentGoalIDs = parentGoals.map((g) => g.id);
   const offerPriority =
     parentPriority !== undefined &&
     parentPriority !== null &&
     (watchedPriority === null || watchedPriority === "" || Number(watchedPriority) !== parentPriority);
   const offerDue = parentDue !== "" && parentDue !== watchedDue;
-  // The warn: a form date LATER than the parent's is a violation the band
-  // names (ISO dates compare lexicographically). Annotate only — the rule
-  // is warn, never refuse, so Save always goes through.
+  // Goals compare as SETS, not order-wise (sameGoals' fold is for content
+  // equality): a reordered but identical tag set is not a difference to
+  // close, and an empty parent has nothing to offer.
+  const offerGoals =
+    parentGoalIDs.length > 0 &&
+    !(watchedGoals.length === parentGoalIDs.length && parentGoalIDs.every((id) => watchedGoals.includes(id)));
+  // The warn: a form date LATER than the parent's is a violation the line
+  // under the field names (ISO dates compare lexicographically). Annotate
+  // only — the rule is warn, never refuse, so Save always goes through.
   const dueIsLater = parentDue !== "" && watchedDue !== "" && watchedDue > parentDue;
   const copyPriority = () => {
     if (parentPriority !== undefined && parentPriority !== null) form.setFieldValue("priority", String(parentPriority));
   };
   const copyDue = () => form.setFieldValue("due_date", parentDue);
+  const copyGoals = () => form.setFieldValue("goals", parentGoalIDs);
 
   return (
     <>
@@ -382,6 +439,20 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                       <Select
                         label="Priority"
                         placeholder="Unset"
+                        inputContainer={(children) => (
+                          <Group gap={6} wrap="nowrap" align="center" style={{ minWidth: 0 }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+                            {offerPriority && (
+                              <ParentCopyButton
+                                value={`p${parentPriority}`}
+                                onCopy={copyPriority}
+                                testid="edit-priority-suggestion"
+                                copyTestid="edit-priority-copy"
+                                ariaLabel={`Copy the parent's p${parentPriority} down`}
+                              />
+                            )}
+                          </Group>
+                        )}
                         size="sm"
                         key={form.key("priority")}
                         {...form.getInputProps("priority")}
@@ -394,22 +465,6 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                         clearable
                         data-testid="edit-priority"
                       />
-                      {offerPriority && (
-                        <Group gap={6} justify="space-between" wrap="nowrap" data-testid="edit-priority-suggestion">
-                          <Text size="xs" c="dimmed" truncate>
-                            Parent: p{parentPriority}
-                          </Text>
-                          <Button
-                            variant="default"
-                            size="xs"
-                            onClick={copyPriority}
-                            data-testid="edit-priority-copy"
-                            aria-label={`Copy the parent's p${parentPriority} down`}
-                          >
-                            Copy
-                          </Button>
-                        </Group>
-                      )}
                     </Stack>
                   </Grid.Col>
                   <Grid.Col span={{ base: 12, sm: 6 }}>
@@ -417,6 +472,20 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                       <MultiSelect
                         label="Goals"
                         placeholder="Tag goals"
+                        inputContainer={(children) => (
+                          <Group gap={6} wrap="nowrap" align="center" style={{ minWidth: 0 }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+                            {offerGoals && (
+                              <ParentCopyButton
+                                value={parentGoals.map((g) => g.name).join(", ")}
+                                onCopy={copyGoals}
+                                testid="edit-goals-suggestion"
+                                copyTestid="edit-goals-copy"
+                                ariaLabel="Copy the parent's goals down"
+                              />
+                            )}
+                          </Group>
+                        )}
                         size="sm"
                         key={form.key("goals")}
                         {...form.getInputProps("goals")}
@@ -456,6 +525,20 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
 
                 <DatePickerInput
                   label="Due date"
+                  inputContainer={(children) => (
+                    <Group gap={6} wrap="nowrap" align="center" style={{ minWidth: 0 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+                      {offerDue && (
+                        <ParentCopyButton
+                          value={localDateLabel(parentDue) ?? parentDue}
+                          onCopy={copyDue}
+                          testid="edit-due-suggestion"
+                          copyTestid="edit-due-copy"
+                          ariaLabel="Copy the parent's due date down"
+                        />
+                      )}
+                    </Group>
+                  )}
                   placeholder="Pick a date"
                   valueFormatter={({ date }) => (typeof date === "string" ? localDateLabel(date) ?? "" : "")}
                   size="sm"
@@ -467,22 +550,10 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                   clearable
                   data-testid="edit-due"
                 />
-                {offerDue && (
-                  <Group gap={6} justify="space-between" data-testid="edit-due-suggestion">
-                    <Text size="xs" c="dimmed">
-                      Parent: {localDateLabel(parentDue) ?? parentDue}
-                      {dueIsLater && " — child is due after"}
-                    </Text>
-                    <Button
-                      variant="default"
-                      size="xs"
-                      onClick={copyDue}
-                      data-testid="edit-due-copy"
-                      aria-label="Copy the parent's due date down"
-                    >
-                      Copy
-                    </Button>
-                  </Group>
+                {dueIsLater && (
+                  <Text size="xs" c="dimmed" data-testid="edit-due-warning">
+                    — child is due after
+                  </Text>
                 )}
 
                 {/* The journal, at the bottom, spanning both columns. Its

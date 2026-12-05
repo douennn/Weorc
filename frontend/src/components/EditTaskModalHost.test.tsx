@@ -34,7 +34,7 @@ describe("EditTaskModalHost", () => {
 
     renderHost(child, [parent, child]);
 
-    expect(screen.getByTestId("edit-priority-suggestion")).toHaveTextContent("Parent: p1");
+    expect(screen.getByTestId("edit-priority-suggestion")).toHaveTextContent("p1");
   });
 
   it("a root task has no parent to offer", () => {
