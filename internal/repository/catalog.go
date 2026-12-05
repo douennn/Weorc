@@ -7,7 +7,7 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// ListSizes returns every live size, smallest first — the point mapping the
+// ListSizes returns every live size, smallest first — the point mapping
 // the deep-edit size picker reads.
 func (r *Repository) ListSizes(ctx context.Context) ([]models.Size, error) {
 	rows, err := r.db.QueryContext(ctx, `

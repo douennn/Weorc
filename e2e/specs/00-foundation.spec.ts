@@ -11,8 +11,8 @@ import { openApp } from "./helpers";
 let attemptNo = 0;
 
 test("view switcher keeps chrome and swaps the page across all four views", async ({ page }) => {
-  // Same walk as the old header suite, but through the sidebar's links — the
-  // testids are stable, so this is the same contract asserted in a new home.
+  // The nav walk through the sidebar's links — the testids are stable
+  // across surfaces.
   await openApp(page);
 
   // Home is the default; walk the switcher and check the page swaps under a

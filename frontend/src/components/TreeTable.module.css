@@ -1,6 +1,5 @@
-/* The tree table's one stylesheet. The
-   prototype inlined these as a <style> block with global proto-* classes;
-   a module keeps them scoped to the table while TreeTable and
+/* The tree table's one stylesheet: a module keeps the classes scoped
+   to the table while TreeTable and
    ColumnFilters share them (same module, same classes). */
 
 .sortBtn {

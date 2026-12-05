@@ -2,8 +2,7 @@ import { expect, test } from "@playwright/test";
 import { openApp } from "./helpers";
 
 // The On-hold build, end to end: the migration-seeded status defaults (four
-// columns — the prototype-era fifth status is retracted on this fresh volume)
-// and the derived hold labels on real rows. Status ids are canonical seed
+// columns) and the derived hold labels on real rows. Status ids are canonical seed
 // values, so the column/picker testids are stable.
 
 const RUN = Date.now().toString(36);
@@ -29,7 +28,7 @@ test("the board shows the four seeded statuses as columns; the retracted fifth i
   for (const id of SEEDED_STATUS_IDS) {
     await expect(page.getByTestId(`kanban-column-header-${id}`)).toBeVisible();
   }
-  // The prototype-era status is retracted — it must not appear on this fresh DB.
+  // Only the seeded four exist — a fifth status must not appear on this fresh DB.
   await expect(page.getByTestId(`kanban-column-${RETRACTED_STATUS_ID}`)).toHaveCount(0);
   await expect(page.getByText("Resources required")).toHaveCount(0);
 });

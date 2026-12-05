@@ -30,9 +30,6 @@ export function ArchiveStatus(id: string, reassignTo: string): $CancellablePromi
     });
 }
 
-/**
- * CreateStatus appends a status at the end of the rank order.
- */
 export function CreateStatus(req: models$0.CreateStatusRequest): $CancellablePromise<$models.StatusResult> {
     return $Call.ByID(281349761, req).then(($result: any) => {
         return $$createType1($result);

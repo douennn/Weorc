@@ -112,7 +112,7 @@ describe("undo — capture through the real write path", () => {
     await waitFor(() => expect(rowTitles()).toContain("Fresh capture"));
   });
 
-  it("a multi-line paste undoes ONE LINE AT A TIME — no batch grouping (the ratified mechanism)", async () => {
+  it("a multi-line paste undoes ONE LINE AT A TIME — no batch grouping", async () => {
     stubBackend();
     const user = userEvent.setup();
 
@@ -127,14 +127,12 @@ describe("undo — capture through the real write path", () => {
     await waitFor(() => expect(rowTitles()).toContain("First line"));
     await waitFor(() => expect(rowTitles()).toContain("Second line"));
 
-    // Seal-on-switch grouping is dropped —
-    // each captured line is its own history entry. First Ctrl+Z reverts the
+    // No grouping: each captured line is its own history entry. First Ctrl+Z reverts the
     // LAST line only; the first survives.
     ctrlZ();
     await waitFor(() => expect(rowTitles()).not.toContain("Second line"));
     expect(rowTitles()).toContain("First line");
 
-    // Second Ctrl+Z reverts the first.
     ctrlZ();
     await waitFor(() => expect(rowTitles()).not.toContain("First line"));
   });

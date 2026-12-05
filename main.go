@@ -65,9 +65,8 @@ func run(w io.Writer, args []string) error {
 	return serve(application.BundledAssetFileServer(distFS), logger, boundServices(svc), repo)
 }
 
-// seedHook is the dev build's seed entry point — seed_dev.go registers it
-// from init. Production builds compile no seed_dev.go, so it stays nil there:
-// the seed argument simply does not exist for a shipped binary.
+// seedHook is the dev build's seed entry point; production builds leave it
+// nil, so the seed argument does not exist for a shipped binary.
 var seedHook func(ctx context.Context, reset bool) error
 
 // parseLogLevel maps LOG_LEVEL (behavior config via environment) onto slog.

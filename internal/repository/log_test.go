@@ -209,8 +209,8 @@ func TestWorkLog(t *testing.T) {
 			}
 		}
 		// Adjacent intervals are legal — end == next start, checked against
-		// the STORED anchor (the old check abutted a refused write, which
-		// stored nothing — adjacency never met a real neighbor).
+		// the STORED anchor (an aborted write stores nothing, so adjacency
+		// must meet a real neighbor).
 		if _, err := tasks.CreateLogEntry(ctx, taskID, ago(8*time.Hour), ago(7*time.Hour+15*time.Minute)); err != nil {
 			t.Fatalf("adjacent entry should be legal: %v", err)
 		}

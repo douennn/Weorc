@@ -6,8 +6,7 @@ import { capture, openApp } from "./helpers";
 // extract the id from the row's data-title first. Titles carry a per-run
 // suffix: Playwright's retry re-runs the whole test against the same server
 // DB, and duplicate titles would break the strict-mode row locators.
-// The row checkbox and inline rename are gone — completion
-// rides the Status cell, title opens the edit modal.
+// Completion rides the Status cell; the title opens the edit modal.
 
 const RUN = Date.now().toString(36);
 // Unique per ATTEMPT, not just per run: retries re-run this spec against the
@@ -46,7 +45,7 @@ test("capture → status-cell sweep-complete → undo → palette-move → title
   const childId = (await childRow.getByTestId(/^row-menu-/).getAttribute("data-testid"))!.replace("row-menu-", "");
 
   // --- Sweep: completing the parent through the STATUS cell (the only
-  // completion gesture — the row checkbox is gone) hits the server's
+  // completion gesture) hits the server's
   // open_children conflict; the prompt offers the sweep; confirming
   // finishes the subtree.
   await parentRow.getByLabel(`Status of ${parentTitle}`).click();
@@ -77,7 +76,7 @@ test("capture → status-cell sweep-complete → undo → palette-move → title
   await page.getByTestId("priority-option-2").click();
   await expect(childRow.getByText("p2")).toBeVisible();
 
-  // --- Title → edit modal (the inline rename is gone): clicking the title
+  // --- Title → edit modal: clicking the title
   // opens the deep edit; Save lands the new title through saveEdit.
   await childRow.getByTestId("task-title").click();
   await page.getByTestId("edit-task-form").waitFor();
@@ -169,9 +168,8 @@ test("the trailing controls rail stays pinned to the scrollport's right edge whi
 
 test("the rail floats at the view's right edge when the table is narrower than the viewport", async ({ page }) => {
   // Sticky alone pins the rail to the TABLE's own right edge — right while
-  // the columns overflow, but on a wide viewport the table used to end
-  // mid-view and the ⋮ + root button went with it. The table spans the
-  // scrollport now, so the rail lands at the VIEW's edge either way.
+  // the columns overflow; on a wide viewport the table spans the
+  // scrollport, so the rail lands at the VIEW's edge either way.
   await openApp(page);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/#/tree");
@@ -181,8 +179,8 @@ test("the rail floats at the view's right edge when the table is narrower than t
   const table = page.locator("table");
 
   // Polled: the columns land over a frame or two once the dataset does.
-  // Nothing overflows at this width — the old failure mode (a rail stranded
-  // where the table stopped) is exactly this state, so the flush check below
+  // Nothing overflows at this width — a rail stranded where the table
+  // stopped looks identical here, so the flush check below
   // is what distinguishes spanning the scrollport from merely being sticky.
   await expect.poll(async () => scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 
@@ -345,8 +343,7 @@ test("a rooted view survives a hard reload — the root is the URL", async ({ pa
   await expect(page).toHaveURL(new RegExp(`root=${parentId}`));
   await expect(page.getByTestId("breadcrumb-root")).toHaveText(parentTitle);
 
-  // --- A stale root falls back to the full tree and SAYS SO (the old code
-  // fell back silently, which let the URL disagree with the screen alone).
+  // --- A stale root falls back to the full tree and SAYS SO.
   await page.goto("/#/tree?root=does-not-exist");
   await expect(page.getByTestId("root-stale")).toBeVisible();
   await expect(page.getByTestId("root-stale")).toContainText("no longer available");

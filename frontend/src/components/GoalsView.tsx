@@ -236,7 +236,7 @@ export function GoalsView({ records, goals, goalActions, onCreate }: GoalsViewPr
 }
 
 // GoalModal: create/edit a tag — Mantine useForm, on-blur validation, inline
-// errors (standing preference). Shared between the page's create flow and
+// errors. Shared between the page's create flow and
 // this view's edit flow.
 export function GoalModal({
   goal,

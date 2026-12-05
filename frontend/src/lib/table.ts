@@ -305,7 +305,7 @@ export const DEFAULT_FILTERS: FilterSet = {
  * Content filters only — the dimensions that force-expand the tree while
  * active (matches must not hide behind a collapse). showCompleted is
  * excluded: it hides done leaves without needing expansion, and it is a
- * standing preference, so collapse must keep working while it is off.
+ * persisted preference, so collapse must keep working while it is off.
  */
 export function contentFiltersActive(f: FilterSet): boolean {
   return (

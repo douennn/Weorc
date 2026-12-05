@@ -12,10 +12,9 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// sqliteDriverName is the driver name registered by modernc.org/sqlite.
 const sqliteDriverName = "sqlite"
 
-// dsnPragmas applies the locked behavior config via the explicit _pragma=name(value)
+// dsnPragmas applies the behavior config via the explicit _pragma=name(value)
 // form: WAL journal, busy timeout to absorb checkpoint contention, NORMAL
 // synchronous, and enforced foreign keys.
 const dsnPragmas = "?_pragma=busy_timeout(5000)" +
@@ -52,7 +51,7 @@ func defaultDataFile() string {
 	return filepath.Join(home, ".local", "share", "weorc", "weorc.db")
 }
 
-// NewDatabase opens the SQLite database at path with the locked pragmas, verifies
+// NewDatabase opens the SQLite database at path with the pragmas, verifies
 // the connection, and applies the versioned migrations — all before the HTTP
 // listener opens. Callers get the raw *sql.DB: repository methods and test
 // fixtures both cross this seam.
@@ -71,7 +70,7 @@ func NewDatabase(ctx context.Context, logger *slog.Logger, path string) (*sql.DB
 	}
 
 	// Single writer: the app process is the only writer, so one serialized
-	// connection is the starting point (tune at implementation).
+	// connection is the starting point.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
@@ -87,7 +86,7 @@ func NewDatabase(ctx context.Context, logger *slog.Logger, path string) (*sql.DB
 		return nil, fmt.Errorf("failed to connect to database: %w", err)
 	}
 
-	// Apply versioned migrations before the HTTP listener opens (locked spec).
+	// Apply versioned migrations before the HTTP listener opens.
 	if err := ApplyMigrations(ctx, db); err != nil {
 		closeErr := db.Close()
 		if closeErr != nil {
@@ -106,7 +105,6 @@ func NewDatabase(ctx context.Context, logger *slog.Logger, path string) (*sql.DB
 	return db, nil
 }
 
-// buildDSN creates a SQLite data source name with the locked pragmas applied.
 func buildDSN(path string) string {
 	return "file:" + path + dsnPragmas
 }

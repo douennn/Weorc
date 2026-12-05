@@ -30,7 +30,6 @@ function subtreeOf(id: string, records: TaskRecord[]): Set<string> {
   return out;
 }
 
-// resolveIndent: nest under the previous sibling; nothing when there is none.
 export function resolveIndent(task: TaskRecord, records: TaskRecord[]): MoveTaskRequest | null {
   const siblings = records.filter((t) => t.parent_id === task.parent_id);
   const index = siblings.findIndex((t) => t.id === task.id);
@@ -39,8 +38,6 @@ export function resolveIndent(task: TaskRecord, records: TaskRecord[]): MoveTask
   return { parent_id: prev.id };
 }
 
-// resolveOutdent: lift to the parent's parent — top level at the root;
-// nothing when the task is already a root or its parent is gone.
 export function resolveOutdent(task: TaskRecord, records: TaskRecord[]): MoveTaskRequest | null {
   if (!task.parent_id) return null;
   const parent = records.find((t) => t.id === task.parent_id);

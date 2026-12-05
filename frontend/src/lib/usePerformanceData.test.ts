@@ -1,6 +1,6 @@
 // The Performance data seam's scope contract: `?root=` narrows the task
 // set every series reads, the goal filter composes inside it (root AND
-// goal — the scope ruling), and neither touches the time window. The
+// goal — the scope rule), and neither touches the time window. The
 // four-task fixture makes each step observable in stats.openNow:
 // 4 (world) → 3 (root) → 2 (goal) → 1 (both).
 import { renderHook } from "@testing-library/react";

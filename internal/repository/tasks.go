@@ -42,7 +42,7 @@ sub(id) AS (
 )`
 )
 
-// Tree reads carry server-computed display values (the locked roll-up home)
+// Tree reads carry server-computed display values (the roll-up home)
 // alongside the mutations. The domain record and request types live in the
 // models package.
 
@@ -199,7 +199,6 @@ WHERE ta.archived_at IS NULL
 ORDER BY tg.task_id, g.name
 `
 
-// attachGoals fills each record's goal list (goals are tags, not containers).
 func (r *Repository) attachGoals(ctx context.Context, records []models.TaskRecord) error {
 	rows, err := r.db.QueryContext(ctx, taskGoalsSQL)
 	if err != nil {
@@ -266,7 +265,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 const completeStampSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`
 const completeKeepSQL = `UPDATE tasks SET status_id = ?, updated_at = ? WHERE id = ?`
 // completeSweepSQL writes only OPEN work: a row already terminal is skipped
-// — done keeps the instant it earned, cancelled never stamps (glossary) —
+// — done keeps the instant it earned, cancelled never stamps —
 // even if it reached the sweep's target list.
 const completeSweepSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ?
 WHERE id = ? AND NOT EXISTS (
@@ -300,7 +299,6 @@ func (r *Repository) ListTasks(ctx context.Context) ([]models.TaskRecord, error)
 
 }
 
-// queryDisplay runs the display SQL and scans flat records.
 func (r *Repository) queryDisplay(ctx context.Context, sqlText string, args []any) ([]models.TaskRecord, error) {
 	rows, err := r.db.QueryContext(ctx, sqlText, args...)
 	if err != nil {
@@ -387,7 +385,6 @@ func spanDay(instant sql.NullString) *string {
 	return &day
 }
 
-// attachBreadcrumbs fills each record's ancestor path (root → parent).
 func (r *Repository) attachBreadcrumbs(ctx context.Context, records []models.TaskRecord) error {
 	rows, err := r.db.QueryContext(ctx, tasksBreadcrumbsSQL)
 	if err != nil {
@@ -849,7 +846,7 @@ func (r *Repository) createPlacement(ctx context.Context, req models.CreateTaskR
 	}
 	key, err := midpointBetween(prev, beforePos)
 	if err != nil {
-		// The gap cannot be subdivided inside the locked key format —
+		// The gap cannot be subdivided inside the key format —
 		// refuse rather than write a key the format would reject.
 		return "", "", &models.BadRequestError{Code: models.CodeValidation, Message: msgInsertionExhausted, Field: fieldBeforeID}
 	}
@@ -883,7 +880,6 @@ func (r *Repository) resolveGoalIDs(ctx context.Context, e dbtx, names []string)
 	return ids, nil
 }
 
-// attachGoalIDs upserts resolved goal ids onto the task.
 func attachGoalIDs(ctx context.Context, e dbtx, taskID string, ids []string) error {
 	for _, goalID := range ids {
 		if _, err := e.ExecContext(ctx, insertTaskGoalSQL, taskID, goalID); err != nil {
@@ -923,7 +919,7 @@ func (r *Repository) goalIDByName(ctx context.Context, e dbtx, name string) (str
 // separation — archive/restore are their own calls), and a body must carry
 // at least one recognized field; both refusals leave the row untouched.
 //
-//nolint:gocognit // the PATCH-field cascade: one flat if-per-field block is the locked, test-pinned shape — splitting it would scatter the write contract.
+//nolint:gocognit // the PATCH-field cascade: one flat if-per-field block is the test-pinned shape — splitting it would scatter the write contract.
 func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.UpdateTaskRequest) (models.MutationResponse, error) {
 	if req.Dissolve != nil && *req.Dissolve && (req.Archive == nil || !*req.Archive) {
 		return models.MutationResponse{}, &models.BadRequestError{Code: models.CodeValidation, Message: "dissolve requires archived: true", Field: fieldDissolve}
@@ -941,7 +937,7 @@ func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.U
 
 	// The archive/restore branch runs first: restore must accept an archived
 	// root, so the live-only existence check below does not apply to it.
-	if req.Archive != nil { //nolint:nestif // the archive branch is the locked first-move of the PATCH contract — hoisting it would split the write path for a metric
+	if req.Archive != nil { //nolint:nestif // the archive branch is the first move of the PATCH contract — hoisting it would split the write path for a metric
 		exists, err := r.taskExistsIncludingArchived(ctx, taskID)
 		if err != nil {
 			return models.MutationResponse{}, err
@@ -1340,7 +1336,7 @@ func (r *Repository) dissolve(ctx context.Context, taskID string) error {
 		key, err := midpointBetween(cursor, nodePos)
 		if err != nil {
 			_ = tx.Rollback()
-			// The gap cannot be subdivided inside the locked key format —
+			// The gap cannot be subdivided inside the key format —
 			// refuse the whole dissolve rather than lift half the children.
 			return &models.BadRequestError{Code: models.CodeValidation, Message: msgInsertionExhausted, Field: fieldPosition}
 		}

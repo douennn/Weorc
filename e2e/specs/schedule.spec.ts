@@ -4,7 +4,7 @@ import { bindingsCall, capture, openApp } from "./helpers";
 // The schedule's own gestures, beyond home.spec's creation spine: event
 // move (the respan write), click-select → × delete, the native overlap
 // refusal, and the toolbar's navigation/views. The drag-resize GESTURE is
-// deferred (named in the plan) — it rides the same respan handler move
+// deferred — it rides the same respan handler move
 // pins. v7 hashes
 // every class, so the anchors are attributes and text: [data-time] cells
 // (the wide ones — each half-hour also carries an 8px gutter tick) and
@@ -22,13 +22,10 @@ const gridEvent = (page: Page, title: string) =>
 // Earlier attempts'/runs' blocks go first — eventOverlap:false natively
 // and silently refuses a drop on top of one.
 async function clearGrid(page: Page) {
-  // The store's intervals land with the bootstrap, but FullCalendar
-  // paints its event SPANS a beat after its cells — a count taken between
+  // The wire is ground truth for how many blocks should paint: FullCalendar
+  // paints its event SPANS a beat after its cells, so a count taken between
   // the two sees an empty grid, skips the cleanup, and the drop then
-  // collides with the invisible leftover (eventOverlap:false refuses it
-  // natively). The wire is ground truth for how many blocks should paint:
-  // a fresh DB per run, every interval an E2E leftover, every drop
-  // clamped into the day the grid draws — wait for the span count to
+  // collides with the invisible leftover. Wait for the span count to
   // reach it before counting for real.
   await page.locator("[data-time]").first().waitFor({ state: "attached" });
   const leftovers = page.getByTestId("schedule-grid").locator("span", { hasText: "E2E " });
@@ -78,11 +75,9 @@ async function dropRow(page: Page, title: string, slotsAhead: number) {
   await page.mouse.move(cx, cy);
   await page.mouse.down();
   await page.mouse.move(cx + 16, cy, { steps: 4 }); // horizontal nudge: a downward one can cross the viewport bottom on a deep row
-  // The target cell is measured AFTER activation, right before the travel:
-  // an earlier measurement goes stale when FullCalendar re-anchors its
-  // grid between the read and the drop (the pointer then lands on the day
-  // lane instead of a slot and the receive never fires) — a timing race
-  // the slower accumulated runs lose reliably.
+  // Measured AFTER activation, right before the travel: FullCalendar
+  // re-anchors its grid between the pre-read and the drop, so an earlier
+  // box lands on the day lane instead of the slot.
   const to = await cellBox(page, slotsAhead);
   await page.mouse.move(to.x, to.y, { steps: 14 });
   await page.mouse.up();
@@ -122,7 +117,7 @@ async function dragEventTo(page: Page, title: string, slotsAhead: number) {
   await page.mouse.up();
 }
 
-// (The drag-resize gesture is deferred — see the plan: its edge-activation
+// (The drag-resize gesture is deferred: its edge-activation
 // resisted reliable headless driving, and the respan write path it shares
 // with move is pinned by the move test.)
 
@@ -167,8 +162,7 @@ test("move rewrites the span — the event's times follow the block, duration un
 
   // Move: a moved block renames its range, and the duration survives the
   // move (a move is a span SHIFT: the respan write path, which
-  // drag-resize shares — the resize GESTURE itself is deferred, see the
-  // plan).
+  // drag-resize shares — the resize GESTURE itself is deferred).
   await dragEventTo(page, title, 4);
   await expect.poll(async () => (await movedRange())[0]).not.toBe(before[0]);
   const moved = await movedRange();

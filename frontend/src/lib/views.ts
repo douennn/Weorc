@@ -10,8 +10,6 @@ export function boardColumns(statuses: Status[]): Status[] {
   return [...statuses].sort((a, b) => a.rank - b.rank);
 }
 
-// statusColor: badge/column color — done green, cancelled gray, blocking
-// (held) orange, open work blue.
 export function statusColor(status: Status | undefined): string {
   if (!status) return "gray";
   if (status.type === "done") return "green";
@@ -20,7 +18,6 @@ export function statusColor(status: Status | undefined): string {
   return "blue";
 }
 
-// statusIndex: id → status lookup shared by the views' badge coloring.
 export function statusIndex(statuses: Status[]): Map<string, Status> {
   return new Map(statuses.map((s) => [s.id, s]));
 }
@@ -32,7 +29,6 @@ export function goalNameByID(goals: Goal[]): Map<string, string> {
   return new Map(goals.map((g) => [g.id, g.name]));
 }
 
-// findNode: the tree node with the given id, searched depth-first.
 export function findNode(nodes: TreeNode[], id: string): TreeNode | undefined {
   for (const node of nodes) {
     if (node.task.id === id) return node;

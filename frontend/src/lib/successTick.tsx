@@ -40,8 +40,6 @@ export function useSuccessTick() {
     }, TICK_MS);
   }, []);
 
-  // The check itself: the button renders it in place of its label while
-  // ticking (the green rides the button's own color).
   const check: ReactNode = ticking ? <IconCheck size={14} data-testid="success-tick" /> : null;
 
   return { ticking, check, run };

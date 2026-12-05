@@ -23,13 +23,11 @@ type TaskMutationResult struct {
 	Refusal *Refusal                `json:"refusal,omitempty"`
 }
 
-// NoteResult is a work-note write's answer: the note itself, or the refusal.
 type NoteResult struct {
 	Note    models.WorkNote `json:"note"`
 	Refusal *Refusal        `json:"refusal,omitempty"`
 }
 
-// LogEntryResult is a work-log write's answer: the entry itself, or the refusal.
 type LogEntryResult struct {
 	Entry   models.WorkLogEntry `json:"entry"`
 	Refusal *Refusal            `json:"refusal,omitempty"`
@@ -46,7 +44,7 @@ func (s *TaskService) ListTasks(ctx context.Context) ([]models.TaskRecord, error
 	return records, nil
 }
 
-// NextUp serves the locked ladder: actionable tasks in
+// NextUp serves the ladder: actionable tasks in
 // overdue → priority desc → due asc → size-points asc order, the
 // undated/unprioritised tail in tree-position order.
 func (s *TaskService) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
@@ -93,7 +91,6 @@ func (s *TaskService) CompleteTask(ctx context.Context, id string, req models.Co
 	return writeTask(s.logger, "complete task failed", resp, err)
 }
 
-// ListNotes serves a task's journal entries, newest-first.
 func (s *TaskService) ListNotes(ctx context.Context, taskID string) ([]models.WorkNote, error) {
 	notes, err := s.repo.ListNotes(ctx, taskID)
 	if err != nil {
@@ -103,19 +100,16 @@ func (s *TaskService) ListNotes(ctx context.Context, taskID string) ([]models.Wo
 	return notes, nil
 }
 
-// CreateNote appends an entry to the task's journal.
 func (s *TaskService) CreateNote(ctx context.Context, taskID, body string) (NoteResult, error) {
 	note, err := s.repo.CreateNote(ctx, taskID, body)
 	return writeNote(s.logger, "create work note failed", "no such task", note, err)
 }
 
-// UpdateNote rewrites an entry's body.
 func (s *TaskService) UpdateNote(ctx context.Context, taskID, noteID, body string) (NoteResult, error) {
 	note, err := s.repo.UpdateNote(ctx, taskID, noteID, body)
 	return writeNote(s.logger, "update work note failed", "no such note", note, err)
 }
 
-// DeleteNote removes an entry outright.
 func (s *TaskService) DeleteNote(ctx context.Context, taskID, noteID string) (DeleteResult, error) {
 	return writeDelete(s.logger, "delete work note failed", "no such note", s.repo.DeleteNote(ctx, taskID, noteID))
 }
@@ -132,19 +126,16 @@ func (s *TaskService) ListLogEntriesInRange(ctx context.Context, from, to string
 	return entries, nil
 }
 
-// CreateLogEntry appends an interval to the task's log.
 func (s *TaskService) CreateLogEntry(ctx context.Context, taskID, start, end string) (LogEntryResult, error) {
 	entry, err := s.repo.CreateLogEntry(ctx, taskID, start, end)
 	return writeLogEntry(s.logger, "create log entry failed", "no such task", entry, err)
 }
 
-// UpdateLogEntry rewrites an entry's interval.
 func (s *TaskService) UpdateLogEntry(ctx context.Context, taskID, entryID, start, end string) (LogEntryResult, error) {
 	entry, err := s.repo.UpdateLogEntry(ctx, taskID, entryID, start, end)
 	return writeLogEntry(s.logger, "update log entry failed", "no such log entry", entry, err)
 }
 
-// DeleteLogEntry removes an entry outright.
 func (s *TaskService) DeleteLogEntry(ctx context.Context, taskID, entryID string) (DeleteResult, error) {
 	return writeDelete(s.logger, "delete log entry failed", "no such log entry", s.repo.DeleteLogEntry(ctx, taskID, entryID))
 }

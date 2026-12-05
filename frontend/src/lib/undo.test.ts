@@ -196,7 +196,7 @@ describe("undo mechanism", () => {
     await redo();
     expect(useAppStore.getState().tasks?.[0]?.title).toBe("Alpha v2");
 
-    // The prototype's stack semantics: a fresh write clears the future.
+    // A fresh write clears the future.
     await undo();
     write([record({ id: "a", title: "Alpha v3" })]);
     expect(useAppStore.temporal.getState().futureStates).toHaveLength(0);
@@ -273,8 +273,9 @@ describe("undo mechanism", () => {
     const afterUndo = server.wire.length;
 
     // Redo: the drift pass lifts the child WHILE the node is still live,
-    // then the archive pass takes the node. The old order archived first —
-    // cascade-swallowing the child the same replay still had to move.
+    // then the archive pass takes the node — the archive must not run
+    // first, or it cascade-swallows the child the same replay still has to
+    // move.
     await redo();
     const redoWire = server.wire.slice(afterUndo);
     const moveIdx = redoWire.findIndex((w) => w.method === "MoveTask" && w.id === "c");

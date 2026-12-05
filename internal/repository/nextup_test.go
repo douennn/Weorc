@@ -89,10 +89,10 @@ func TestNextUpLess(t *testing.T) {
 }
 
 // TestNextUpReadsTheViewersLocalDay pins the ladder's day against a fixed
-// NON-UTC zone. This machine and CI run UTC, where the old UTC rule and the
-// local rule read the same day — no test on a UTC box can tell them apart —
+// NON-UTC zone. This machine and CI run UTC, where a UTC-based ladder day
+// and the local day read the same — no test on a UTC box can tell them apart —
 // so the zone is chosen to differ from UTC at this instant, and each of the
-// two assertions catches the UTC rule in one of the two zone directions.
+// two assertions catches a UTC reading in one of the two zone directions.
 func TestNextUpReadsTheViewersLocalDay(t *testing.T) {
 	// Ahead of UTC from 10:00 on (local date = UTC date + 1), behind it
 	// before then (local date = UTC date − 1): one of the two always makes
@@ -126,7 +126,7 @@ func TestNextUpReadsTheViewersLocalDay(t *testing.T) {
 		if err != nil {
 			t.Fatalf("next-up: %v", err)
 		}
-		// Overdue outranks priority — under the old UTC rule this date was
+		// Overdue outranks priority — under a UTC reading this date was
 		// still "today" in the zone above, so the p1 would have led.
 		if len(ladder) != 2 || ladder[0].ID != yesterday.Task.ID {
 			t.Fatalf("ladder leads with %v, want the task due the viewer's yesterday", ladderTitles(ladder))
@@ -145,8 +145,8 @@ func TestNextUpReadsTheViewersLocalDay(t *testing.T) {
 		if err != nil {
 			t.Fatalf("next-up: %v", err)
 		}
-		// "Due today" is not overdue, so priority decides — under the old
-		// UTC rule the zone below read this date as yesterday and led with it.
+		// "Due today" is not overdue, so priority decides — under a UTC
+		// reading the zone below reads this date as yesterday and leads with it.
 		if len(ladder) != 2 || ladder[0].Title != "p1 undated" {
 			t.Fatalf("ladder leads with %v, want the p1 (the viewer's today is not overdue)", ladderTitles(ladder))
 		}

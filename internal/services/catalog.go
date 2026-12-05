@@ -23,7 +23,6 @@ type StatusLists struct {
 	Archived []models.Status `json:"archived"`
 }
 
-// StatusResult is a status write's answer: the status itself, or the refusal.
 type StatusResult struct {
 	Status  models.Status `json:"status"`
 	Refusal *Refusal      `json:"refusal,omitempty"`
@@ -69,7 +68,6 @@ func (s *CatalogService) ListSizes(ctx context.Context) ([]models.Size, error) {
 	return sizes, nil
 }
 
-// CreateStatus appends a status at the end of the rank order.
 func (s *CatalogService) CreateStatus(ctx context.Context, req models.CreateStatusRequest) (StatusResult, error) {
 	status, err := s.repo.CreateStatus(ctx, req)
 	return writeStatus(s.logger, "create status failed", status, err)

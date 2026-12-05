@@ -48,7 +48,7 @@ jobs:
             libgtk-4-dev libwebkitgtk-6.0-dev libwayland-dev \
             build-essential pkg-config
 
-      # Pins follow CONTRIBUTING.md; GOPATH/bin is not on the runner PATH.
+      # Tool versions are pinned; GOPATH/bin is not on the runner PATH.
       - name: Install tools
         run: |
           go install github.com/go-task/task/v3/cmd/task@latest

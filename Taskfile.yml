@@ -91,9 +91,8 @@ tasks:
   coverage:
     desc: Go test coverage with per-package floors (fails below)
     deps: [build:web]
-    # Floors sit ~2 points under the baseline after the test-gap-closure
-    # map's tests landed (2026-11-25: repo 72.2, db 72.0, services 42.5,
-    # root 25.0) so they catch tests being lost, not headroom. Coverage
+    # Floors sit ~2 points under the baseline (repo 72.2, db 72.0,
+    # services 42.5, root 25.0) so they catch tests being lost, not headroom. Coverage
     # is deterministic, unlike the bench numbers — it can gate without
     # false reds. models/utilities/flatted are excluded:
     # types-and-sentinels or template noise, no logic to cover. The
@@ -186,7 +185,7 @@ tasks:
   # (wails3 build → {{.GOOS}}:build → build/<os> pipeline; wails3 package and
   # wails3 run likewise). The local dev loop is `wails3 dev` — its steps live
   # in build/ (config.yml dev_mode + build/Taskfile.yml), not here: a
-  # Vite-origin page cannot call bindings, so the old server-tag loop is gone.
+  # Vite-origin page cannot call bindings.
 
   build:
     desc: Production build through the wails pipeline (tidy -> frontend+bindings -> icons -> .desktop -> go build -tags production)

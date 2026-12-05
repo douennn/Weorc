@@ -11,17 +11,14 @@ import (
 	"github.com/douennn/weorc/internal/database"
 )
 
-// init registers the seed argument for dev builds only — main.go's dispatch
-// checks the hook, and a production build compiles no seed_dev.go, so the
-// argument is inert there rather than answered.
+// init registers the seed argument for dev builds only.
 func init() {
 	seedHook = runSeed
 }
 
 // runSeed applies (or resets) the unversioned dev/demo seed data against the
-// configured database — a DEV command: production builds compile neither this
-// file nor a hook registration, so the shipped binary has no seed argument to
-// give. Neither direction touches the schema. `seed`
+// configured database — a DEV command (main.go's dispatch guards the
+// argument). Neither direction touches the schema. `seed`
 // rebuilds — ResetSeed first, then ApplySeed — so it works on any dev DB,
 // including one carrying hand-made rows the fixed ids don't match.
 func runSeed(ctx context.Context, reset bool) error {

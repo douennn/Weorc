@@ -140,7 +140,6 @@ describe("kanban rooting", () => {
         body: { title: "Grout the splashback", parent_id: "b-root", status_id: "s-doing" },
       }),
     );
-    // The new card lands in its column, under the root.
     await waitFor(() => expect(columnOf("Grout the splashback")).toBe("Doing"));
   });
 });
@@ -148,8 +147,7 @@ describe("kanban rooting", () => {
 // Completion is drag-only on the board (no checkbox); the drag→complete
 // routing is the pure resolveKanbanDrop (views.test), the refusal→sweep
 // path is the adapter's (task-actions.test), and the server's completion
-// write is backend-tested. Nothing here clicks a completion affordance
-// that no longer exists.
+// write is backend-tested.
 
 describe("kanban toolbar", () => {
   it("search narrows the board from the toolbar", async () => {

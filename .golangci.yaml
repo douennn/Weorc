@@ -39,7 +39,7 @@ linters:
     gosec:
       excludes:
         - G101 # "potential hardcoded credentials" — fixture strings in tests, field names in prod
-        - G201 # fmt.Sprintf SQL builder: the locked UPDATE-shape pattern (prior maps rejected hoisting it away)
+        - G201 # fmt.Sprintf SQL builder: the UPDATE-shape pattern
 
   exclusions:
     paths:

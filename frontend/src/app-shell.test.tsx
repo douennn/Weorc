@@ -20,8 +20,8 @@ vi.mock("@/lib/undo", () => ({
 // App shell: sidebar navigation, driven through the real route table.
 // Only the bindings module is stubbed.
 //
-// Navigation is the left sidebar, not the old top switcher: the nav-* testids
-// survive, so the churn here is the container assertion, not the flows.
+// Navigation is the left sidebar — the nav-* testids are stable, so the
+// shell's container is what this file pins, not the flows.
 
 function stubSignedIn() {
   stubBindings({ ...datasetStubs });
@@ -202,7 +202,6 @@ describe("sidebar collapse", () => {
     expect(screen.getByTestId("app-navbar")).not.toHaveAttribute("data-collapsed");
     expect(screen.getByTestId("nav-collapse")).toHaveAttribute("aria-expanded", "true");
 
-    // Round-trip: the toggled state was saved.
     expect(localStorage.getItem("weorc.nav.v1")).toBe("false");
   });
 
@@ -260,7 +259,6 @@ describe("sidebar collapse", () => {
     renderWithRouter(routes, ["/home"]);
     await screen.findByTestId("page-home");
 
-    // The toggle names itself for screen readers in both states.
     expect(screen.getByTestId("nav-collapse")).toHaveAttribute("aria-label", "Collapse navigation");
 
     await user.click(screen.getByTestId("nav-collapse"));

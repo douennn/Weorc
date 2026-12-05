@@ -8,7 +8,7 @@ import { routes } from "@/routes";
 
 // TaskActionsScope's reason to exist, pinned: both modals mount ONCE at
 // the scope (inside AppShell, outliving every page), so an open edit
-// modal survives a view change — the browser back/forward ruling, here a
+// modal survives a view change — the browser back/forward behavior, here a
 // plain nav-link hop. If the host ever moves back into a page, the modal
 // unmounts with it and this test fails.
 

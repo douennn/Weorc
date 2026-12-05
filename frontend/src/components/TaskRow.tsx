@@ -12,7 +12,7 @@ import { unset } from "@/components/Unset";
 import classes from "@/components/TreeTable.module.css";
 
 /** The row's handler set — truthful intent handlers from the task-actions
- * adapter. Title gestures open the edit modal (inline rename is gone);
+ * adapter. Title gestures open the edit modal;
  * cell writes ride the granular intents. */
 export interface TaskRowActions {
   /** The sweep-aware complete — the server's open_children refusal routes
@@ -52,7 +52,7 @@ export interface TaskRowActions {
   onSetGoals: (task: TaskRecord, goalNames: string[]) => void;
   /** Opens the add-child modal (the row menu's "Add child…" flow). */
   onAddChildOpen: (task: TaskRecord) => void;
-  /** Opens the deep-edit modal — a modal, never a route (standing pref). */
+  /** Opens the deep-edit modal — a modal, never a route. */
   onEditDetails: (task: TaskRecord) => void;
   /** Roots the view at this task — the tree draws its subtree as the whole
    * world. Rendered only on rows with children (a leaf has nothing to root
@@ -79,10 +79,10 @@ interface RowListProps {
 }
 
 // The table rows. Rows render flat — children arrive
-// as sibling rows from flattenVisible. Every gesture has
-// landed: the status-cell complete, title→edit-modal, row menu + archive,
+// as sibling rows from flattenVisible. Every gesture is
+// wired: the status-cell complete, title→edit-modal, row menu + archive,
 // the structure writes, the inline cell editors, and the
-// add-child/edit-details modals — the menu is complete.
+// add-child/edit-details modals.
 export default function TaskRowList(props: RowListProps) {
   return (
     <>
@@ -93,7 +93,6 @@ export default function TaskRowList(props: RowListProps) {
   );
 }
 
-// Substring highlight for the active query — case-insensitive, all matches.
 function highlightMatch(title: string, query: string): ReactNode {
   const q = query.trim();
   if (!q) return title;
@@ -121,7 +120,7 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
   const meta = dueMeta(task.due_date, todayLocal());
 
   // The title IS a button to the deep-edit modal — no inline edit
-  // state lives in the row anymore.
+  // state lives in the row.
   const openEdit = () => actions.onOpenEdit(task);
 
   // Drag handle (listeners live here, not on the row — clicks stay native);

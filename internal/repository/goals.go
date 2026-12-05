@@ -64,7 +64,7 @@ func (r *Repository) CreateGoal(ctx context.Context, req models.CreateGoalReques
 }
 
 // UpdateGoal applies a partial update (rename, recolor, review notes). The
-// locked PATCH-body semantics: a body with no recognized field is
+// PATCH-body semantics: a body with no recognized field is
 // refused 400 — no more silent updated_at bumps.
 func (r *Repository) UpdateGoal(ctx context.Context, id string, req models.UpdateGoalRequest) (models.Goal, error) {
 	if !hasPresentFields(req) {
@@ -107,7 +107,7 @@ func (r *Repository) UpdateGoal(ctx context.Context, id string, req models.Updat
 }
 
 // DeleteGoal archives the goal and untags every task that carried it — the
-// locked contract: delete = untag; nothing is hard-removed. One transaction:
+// contract: delete = untag; nothing is hard-removed. One transaction:
 // a failed untag must not strand tags on an archived goal. The member
 // snapshot rides the same transaction — the hard wipe below is the only
 // place the tag set ceases to exist, so this is the last moment it can be
@@ -272,7 +272,6 @@ func restoreGoalMembers(ctx context.Context, tx *sql.Tx, goalID string, members 
 	return nil
 }
 
-// get reads one live goal by id.
 func (r *Repository) get(ctx context.Context, id string) (models.Goal, error) {
 	var goal models.Goal
 	err := r.db.QueryRowContext(ctx,

@@ -12,8 +12,8 @@ import type { CreateTaskRequest } from "@/lib/types";
 // the save path is sequential `createTask` calls — each response lands in
 // the store, so the composer carries no undo seam of its own.
 //
-// Inline-only, sticky at the top of every screen — the prototype's "capture
-// beats ceremony" lock; it was never a modal here. Esc blurs; there is no
+// Inline-only, sticky at the top of every screen — the "capture
+// beats ceremony" lock. Esc blurs; there is no
 // modal to close.
 //
 // Conservative recognition — NL dates, existing-goal #tags, p1-p4, //description,
@@ -51,7 +51,6 @@ export function QuickAddComposer() {
     // One save at a time: Enter re-fires while the button's spinner is up.
     if (saving || saveable.length === 0) return false;
     if (!force && multiline && !showSummary) {
-      // Will-create summary first: "Add N tasks?" then confirm.
       setShowSummary(true);
       return false;
     }

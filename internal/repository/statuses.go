@@ -14,8 +14,7 @@ import (
 
 // Statuses are the user-definable catalog behind every kanban column and
 // task status. Rules read `type` and `blocking` only — names and ranks are
-// the user's presentation. The type axis is the fixed lifecycle vocabulary
-// (open / done / cancelled); unlimited statuses share each value. Seeded:
+// the user's presentation. Seeded:
 // Todo, Doing, On hold (open + blocking), Done. Archive is soft and
 // reversible; the live set always keeps at least one open status (the
 // create-default resolves one) and one done status (completion, display,

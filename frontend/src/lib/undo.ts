@@ -13,7 +13,7 @@ import type { TaskRecord } from "@/lib/types";
 // back eagerly through the same bindings calls, then apply the snapshot
 // and converge with the store's suppressed reconcile.
 //
-// Deliberate deltas from the prototype: seal-on-switch grouping is DROPPED —
+// Seal-on-switch grouping is absent —
 // undo is session-wide, so a paste's lines are each their own
 // entry and Ctrl+Z walks them back one at a time (the paste-grouping seam
 // is deferred — it lands only if use demands it).
@@ -46,13 +46,12 @@ function depthOf(id: string, byID: Map<string, TaskRecord>): number {
 // write-back never touches the store, and zundo's undo/redo move between
 // stacks without pushing entries.
 //
-// Measured 2026-11-25: one step replays ONE history entry, so the write
+// One step replays ONE history entry, so the write
 // count is per entry, not per stack — a five-line paste undoes one line per
 // Ctrl+Z at one write each, and a field change or a move is a single write.
 // The only multi-write step is restore-from-archive, whose count is the
-// archived subtree's size (four members measured at four PatchTask calls,
-// parents-first); the archive itself is one write, because the cascade
-// happens server-side.
+// archived subtree's size (parents-first); the archive itself is one write,
+// because the cascade happens server-side.
 //
 // Sequential on purpose: parents-first
 // restores, then drift, then archive. Reordering is not the lever even if
@@ -154,7 +153,7 @@ interface UndoApi {
   redo: () => Promise<void>;
 }
 
-// The caller interface (hotkeys wire unchanged from the prototype). History
+// The caller interface. History
 // flags are reactive via the temporal store's subscription (pastStates are
 // not reactive through plain reads). Module scope: a stable subscribe
 // identity — an inline arrow would re-subscribe on every render.

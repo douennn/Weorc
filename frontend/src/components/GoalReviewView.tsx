@@ -31,7 +31,7 @@ interface GoalReviewViewProps {
 // as the card's count, laid out as its hierarchy — ancestor chains jog the
 // memory without claiming completion) plus the manual review, the page's
 // point. Every row's title opens the deep edit — a modal, never a route
-// (the standing pref) — the same way a tree title does. Management and
+// — the same way a tree title does. Management and
 // creation stay on the list; this surface reviews.
 export function GoalReviewView({ goal, records, goals, sizes, statuses, onUpdate, onSaveEdit, onNavigate, onBack }: GoalReviewViewProps) {
   const rows = goalReviewRows(records, goal.id);
@@ -115,7 +115,7 @@ export function GoalReviewView({ goal, records, goals, sizes, statuses, onUpdate
 
       <GoalNotes key={goal.id} goal={goal} onSave={onUpdate} />
 
-      {/* Deep edit: a modal, never a route (standing preference); the
+      {/* Deep edit: a modal, never a route; the
           adapter owns the error policy. */}
       <EditTaskModalHost
         target={editing}

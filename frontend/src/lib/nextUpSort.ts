@@ -74,7 +74,7 @@ export function sortNextUp(
 }
 
 // ladderOrder: the ladder's RUNGS as a client-side ordering — the board's
-// default (2026-12-04). The server owns the Next-up SET; the ladder itself
+// default. The server owns the Next-up SET; the ladder itself
 // is one comparator, so this is the port of repository/nextup.go's
 // nextUpLess: overdue (then earliest due) → priority desc → due asc →
 // size-points asc, ties keeping the input order — the board feeds leaves in
@@ -105,13 +105,12 @@ export function ladderOrder(tasks: TaskRecord[]): TaskRecord[] {
   });
 }
 
-// parentSinks: Ladder mode's one structural rule (decided 2026-12-04) — a
+// parentSinks: Ladder mode's one structural rule — a
 // parent never renders above its own ready child. Mechanics: every task
 // keeps its ladder position as its key; a parent's key becomes max(its own,
 // one slot past its last ready descendant) — computed bottom-up, so chains
-// sink in order. Children and childless tasks NEVER move: the bend the
-// blocks shape had (a child riding family strength past a stronger
-// outsider) is gone — every non-parent keeps its exact rung. Only a parent
+// sink in order. Children and childless tasks NEVER move: every non-parent
+// keeps its exact rung. Only a parent
 // moves, only downward, only as far as its children require (an overdue
 // parent sinking under a low-ranked child included — the badge carries the
 // lateness). Ladder mode only — an active picker key is the escape and

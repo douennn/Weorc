@@ -1,4 +1,4 @@
-// Read-side API types, ported from the prototype's types.ts — the shapes the
+// Read-side API types — the shapes the
 // bindings return, plus the write-side
 // contract the capture path carries.
 

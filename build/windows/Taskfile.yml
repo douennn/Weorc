@@ -22,7 +22,7 @@ tasks:
         msg: "CGO_ENABLED=1 Windows builds off Windows need a mingw cross-compiler; this repo ships no Docker scaffolding — build with CGO_ENABLED=0 (the release default) or on Windows."
     cmds:
       # Native Go cross-compile (CGO_ENABLED=0, the release default)
-      # needs no toolchain — the Docker branch is gone.
+      # needs no toolchain.
       - task: build:native
         vars:
           ARCH: '{{.ARCH}}'

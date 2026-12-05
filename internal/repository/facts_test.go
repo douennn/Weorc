@@ -66,7 +66,7 @@ func TestStatusRenameKeepsRules(t *testing.T) {
 		}
 	})
 
-	t.Run("an active parent shows its own status — the doing-name roll-up is gone", func(t *testing.T) {
+	t.Run("an active parent shows its own status — no doing-name roll-up", func(t *testing.T) {
 		root, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Active root"})
 		if err != nil {
 			t.Fatalf("create root: %v", err)
@@ -80,7 +80,7 @@ func TestStatusRenameKeepsRules(t *testing.T) {
 		}
 		for _, rec := range got {
 			if rec.ID == root.Task.ID {
-				// The decided rule: hold → own, all-resolved → done status,
+				// The rule: hold → own, all-resolved → done status,
 				// else own — there is no doing name left to resolve.
 				if rec.StatusDisplay != "Backlog" {
 					t.Fatalf("parent display = %q, want its own status (Backlog)", rec.StatusDisplay)
@@ -167,8 +167,7 @@ func TestDisplayDoneComputeUp(t *testing.T) {
 	})
 
 	t.Run("an own-done parent with open work shows its own status and stays display-active — the fact follows display", func(t *testing.T) {
-		// Reopen the child, then PATCH the parent's own status to Done —
-		// the divergence the old ELSE st.is_done fallback produced.
+		// Reopen the child, then PATCH the parent's own status to Done.
 		if _, err := tasks.UpdateTask(ctx, child.Task.ID, models.UpdateTaskRequest{StatusID: strPtr(idStatusTodo)}); err != nil {
 			t.Fatalf("reopen child: %v", err)
 		}
@@ -176,7 +175,7 @@ func TestDisplayDoneComputeUp(t *testing.T) {
 			t.Fatalf("patch parent to done: %v", err)
 		}
 		display, done := displayFact(t, ctx, tasks, root.Task.ID)
-		// Decided rule: all-resolved shows the done status's name; an active
+		// Rule: all-resolved shows the done status's name; an active
 		// subtree falls to the parent's OWN status — and the fact stays false
 		// (the subtree decides display-done, never the parent's own row).
 		if display != "Done" || done {
@@ -412,8 +411,8 @@ func TestBlockedBlockersFacts(t *testing.T) {
 	})
 }
 
-// Progress-by-count and the descendant date span (2026-10-13 progress/date
-// rollup pass): computed on read over descendants — root excluded, leaves
+// Progress-by-count and the descendant date span: computed on read over
+// descendants — root excluded, leaves
 // emit NULL — and display-only (the ladder and filters read a task's own
 // dates and status, never these).
 func TestProgressAndSpanFacts(t *testing.T) {

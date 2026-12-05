@@ -231,8 +231,7 @@ describe("resolveKanbanDrop", () => {
     expect(resolveKanbanDrop(open, done)).toEqual({ kind: "complete" });
 
     // A display-done card whose OWN status is still open — a parent whose
-    // children all finished: the pick routes, it does not
-    // vanish the way the old guard made it.
+    // children all finished: the pick routes, it does not vanish.
     const finishedParent = record({ id: "p", title: "p", status_id: "doing", is_display_done: true });
     expect(resolveKanbanDrop(finishedParent, done)).toEqual({ kind: "complete" });
 

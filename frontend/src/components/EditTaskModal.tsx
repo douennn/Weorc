@@ -53,7 +53,7 @@ const initialFromTask = (task: TaskRecord) => ({
 type FormShape = ReturnType<typeof initialFromTask>;
 
 // EditTaskModal: the deep edit — Mantine useForm, on-blur validation, inline
-// errors (standing preference: deep edit is a modal, never a route).
+// errors (deep edit is a modal, never a route).
 // Everything the row gestures don't cover: title, status, description,
 // priority, the due date, goal tags, size — plus the Work Notes journal and the
 // Work Log calendar, whose writes are immediate (never gated on Save).
@@ -63,8 +63,8 @@ type FormShape = ReturnType<typeof initialFromTask>;
 // All field inputs share one size (sm) so the form reads as one system;
 // the description keeps its larger writing surface. Dates are Mantine
 // DatePickerInput, which binds YYYY-MM-DD strings directly (DateStringValue
-// is a string), so the form's string state and the save contract are
-// unchanged — only the editing affordance changed.
+// is a string), so the form's string state and the save contract stay
+// plain strings.
 // Actions live in the MODAL HEADER (top bar) — the placement rule's
 // toolbar-class branch: a modal whose actions
 // go beyond cancel/confirm gets the header, page-toolbar style; simple
@@ -77,8 +77,7 @@ type FormShape = ReturnType<typeof initialFromTask>;
 // element.
 // Layout: at 88vh, two equal field columns (10) + a wider scheduler
 // column (4 of 14); the description — the large input — spans both field
-// columns. The left column reads top-down: other inputs, description,
-// the due date, then the journal at the bottom. The left region scrolls as one;
+// columns. The left region scrolls as one;
 // the scheduler fills the height. Stacks to one column below md.
 // The title autofocuses — the row-title click lands here.
 // (EditTaskValues lives in lib/types — the write module consumes it and lib
@@ -87,9 +86,12 @@ type FormShape = ReturnType<typeof initialFromTask>;
 // ParentCopyButton: the parent's value AS the copy button, riding beside the
 // input on its own line (the field's label stays above) — display and copy are
 // one element where a dimmed value beside a separate Copy button used to sit
-// under the input. The wrapper shrinks never: the value truncates instead — a
-// parent's goal list runs long and the input keeps its room (the full value
-// rides the title).
+// under the input. The value carries no prefix: the down arrow says where it
+// comes from (the parent sits above in the tree) and the button's title/aria
+// spells the whole sentence. The split is a fixed 70/30 against the input (the
+// sibling flexes into the rest): the pair reads as one form line, and the value
+// truncates inside it — a parent's goal list runs long (the full value rides
+// the title).
 function ParentCopyButton({
   value,
   onCopy,
@@ -301,7 +303,6 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
       <Modal
         opened
         onClose={onClose}
-        // Escape closes this modal only while no ask is stacked on it.
         closeOnEscape={pendingJump === null}
         // The top bar: title left, actions right (the tree toolbar's shape).
         // The default close button is dropped — Cancel is the close affordance.

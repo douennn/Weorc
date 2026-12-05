@@ -159,7 +159,6 @@ describe("InsertBand — arming and what a click commits", () => {
     // refuses the pair) and lands the new row on the seam.
     expect(insertAt).toHaveBeenCalledWith("Nested", { beforeID: "b", parentID: undefined }, false);
     expect(onLanded).toHaveBeenCalledWith("new-1");
-    // The modal closes on success.
     expect(screen.queryByTestId("add-child-form")).not.toBeInTheDocument();
   });
 

@@ -5,7 +5,7 @@ import { errorMessage, showErrorToast, showUndoToast } from "./notify";
 
 // The one toast seam (capture contract): the thrown error's message is
 // what the user sees; anything unrecognized falls back to a generic line.
-// Previously every test reaching this mocked it — this pins the real body.
+// This pins the real body instead of a mock.
 
 function spyShow() {
   return vi.spyOn(notifications, "show").mockImplementation(() => "notif-id");

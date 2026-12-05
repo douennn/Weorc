@@ -131,9 +131,9 @@ afterEach(() => {
 });
 
 describe("PerformanceView", () => {
-  it("shows every stat, state, and history surface with the ratified stats-first order", () => {
+  it("shows every stat, state, and history surface with the stats-first order", () => {
     renderView();
-    // The ratified band order (doug, 2026-11-11): stat cards lead, hero
+    // Band order: stat cards lead, hero
     // follows — queried in document order, so this pins DOM order.
     const order = [...document.querySelectorAll('[data-testid^="stat-"]')].map((el) => el.getAttribute("data-testid"));
     expect(order).toEqual(["stat-open-now", "stat-blocked", "stat-overdue", "stat-completed", "stat-logged", "stat-planned", "stat-eta"]);

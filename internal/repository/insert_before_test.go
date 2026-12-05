@@ -140,7 +140,7 @@ func TestCreateBeforeInsertsAtThePoint(t *testing.T) {
 	})
 }
 
-// Halving one gap 61+ times would need a fraction deeper than the locked
+// Halving one gap 61+ times would need a fraction deeper than the
 // format allows. The write refuses — the format guard's whole job is that
 // an exhausted gap never produces a key the format would reject.
 func TestCreateBeforeExhaustsTheGapRatherThanAnInvalidKey(t *testing.T) {

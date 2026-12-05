@@ -69,7 +69,6 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = []): Pars
     }
   }
 
-  // Extract #goal-tags (match against existing goals only)
   for (const goal of goals) {
     const tag = `#${goal.name.toLowerCase().replace(/\s+/g, "-")}`;
     const idx = scanned.toLowerCase().indexOf(tag);
@@ -141,7 +140,6 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = []): Pars
     });
   }
 
-  // Build the cleaned title by removing claimed ranges (reverse order).
   let cleaned = line;
   for (let i = claimed.length - 1; i >= 0; i--) {
     const t = claimed[i]!;
@@ -237,7 +235,6 @@ function parseDateToISO(text: string): string | null {
   if (lower === "in two weeks") return inTwoWeeksLocal();
   if (lower === "next month") return nextMonthLocal();
 
-  // Day name → next occurrence
   const days: Record<string, number> = {
     sunday: 0, monday: 1, tuesday: 2, wednesday: 3,
     thursday: 4, friday: 5, saturday: 6,

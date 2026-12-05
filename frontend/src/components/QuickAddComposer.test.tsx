@@ -211,9 +211,9 @@ describe("QuickAddComposer", () => {
       expect(backend.posts).toHaveLength(1);
     });
     // Size NAME resolved to the catalog id at the wire (same seam as goals
-    // names). The `>date` sigil retired with the start date: its date is
-    // claimed and dropped — no start field, no due from it. The old pin
-    // sigil is retired too: "!2026-11-03" is now a bare date (the due date)
+    // names). The `>date` sigil claims its date and drops it — no start
+    // field, no due from it. The `!` sigil sets nothing either:
+    // "!2026-11-03" is a bare date (the due date)
     // with the stray "!" left in the title.
     expect(backend.posts[0]).toMatchObject({
       title: "Deck !",
@@ -259,7 +259,7 @@ describe("QuickAddComposer", () => {
 
     await user.click(screen.getByTestId("keep-editing"));
 
-    // The preview list is gone, the input still holds the paste, nothing sent.
+    // No preview list: the input still holds the paste, nothing sent.
     await waitFor(() => {
       expect(screen.queryByTestId("bulk-preview")).not.toBeInTheDocument();
     });

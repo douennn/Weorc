@@ -11,7 +11,7 @@ interface SweepPromptModalProps {
 
 // The sweep-or-cancel prompt: the adapter passes a target (null = closed)
 // and owns both answers — the sweep write vs the dismiss — this is the
-// surface, now the house gate's copy over the shared shape.
+// surface — the house gate's copy over the shared shape.
 export function SweepPromptModal({ task, onCancel, onConfirm }: SweepPromptModalProps) {
   return (
     <ConfirmModal

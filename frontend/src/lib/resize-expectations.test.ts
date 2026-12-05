@@ -1,5 +1,5 @@
 // Expected behavior of the tree table's column resizing — the grow-to-fit
-// (scroll) contract, written after the 2026-10-21 revert.
+// (scroll) contract.
 //
 // The contract: the table ENLARGES to fit its columns. Every committed
 // width is an absolute pin; the table width is a pure function of the pins
@@ -8,10 +8,10 @@
 // container-fill solving and no session state — so reload cannot shift
 // anything and every committed width holds by construction.
 //
-// This suite pins that contract end to end. All plain `it`s: the brief
-// fixed-width (exact container fill) model of 2026-10-21 violated every
-// multi-pin invariant (357 fuzz violations); if a regression reintroduces order-dependent width solving, these
-// go red.
+// This suite pins that contract end to end. All plain `it`s: an
+// order-dependent width model (exact container fill) violates every
+// multi-pin invariant; if a regression reintroduces order-dependent width
+// solving, these go red.
 import { describe, expect, it } from "vitest";
 import {
   activeColumns,
@@ -88,8 +88,7 @@ describe("resize contract — grow to fit (scroll), absolute pins", () => {
   });
 
   it("a widening drag ENLARGES the table instead of moving other columns — scroll, never squash", () => {
-    // The table grows to fit the columns; the fixed-width (container-fill)
-    // model was reverted (2026-10-21).
+    // The table grows to fit the columns, never the reverse.
     const h = harness();
     const before = h.plan();
     const widthBefore = tableWidthFor(h.prefs());
@@ -174,9 +173,9 @@ describe("resize contract — grow to fit (scroll), absolute pins", () => {
   });
 
   it("reload cannot shift anything: the plan is a pure function of the persisted pins", () => {
-    // The minimal repro under the reverted model —
+    // The minimal order-dependent-width repro —
     // title +20, then status −20 — then a "fresh mount": the same pins,
-    // nothing carried over. Under the fill model this shifted status
+    // nothing carried over. A fill model shifts status
     // 92→72 and priority 112→132.
     const h = harness();
     h.drag("title", 20);

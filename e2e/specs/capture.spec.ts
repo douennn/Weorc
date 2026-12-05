@@ -6,8 +6,7 @@ import { bindingsCall, capture, openApp, row } from "./helpers";
 // and the line-by-line undo — everything the mocked-composer Vitest suites
 // cannot see. The parser's unit behavior and both FAILURE paths (mid-paste
 // "Added N of M — cause", first-line refusal) stay Vitest's: the frozen harness
-// cannot manufacture server failures. The `!date` pin token is retired
-// product (the ladder runs overdue → due-today → priority → position).
+// cannot manufacture server failures.
 
 const RUN = Date.now().toString(36);
 let attemptNo = 0;
@@ -67,8 +66,7 @@ test("the grammar storm: every live token rides one write into the server record
 
   // What the tree cannot show: a read-only bindings call reads the
   // server's own record — the strongest persistence proof available. The
-  // `>date` claim retired with the start date: it rides nothing and leaves
-  // no field behind.
+  // `>date` claim leaves no field behind.
   const tasks = await bindingsCall<ServerTask[]>(page, LIST_TASKS);
   const record = tasks.find((t) => t.title === title);
   expect(record.priority).toBe(2);
@@ -150,8 +148,7 @@ test("capture undo: each pasted line is its own history entry, archived on the w
   const childRow = page.locator(row(child));
   await expect(childRow).toBeVisible();
 
-  // Line-by-line: Ctrl+Z reverts the LAST captured line first (the
-  // ratified no-batch-grouping mechanism) …
+  // Line-by-line: Ctrl+Z reverts the LAST captured line first …
   await page.keyboard.press("Control+z");
   await expect(childRow).toHaveCount(0);
   await expect(parentRow).toBeVisible();

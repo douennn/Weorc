@@ -32,15 +32,12 @@ describe("performance route", () => {
     expect(screen.getByTestId("stat-open-now")).toHaveTextContent("1");
     expect(screen.getByTestId("stat-completed")).toHaveTextContent("0");
     expect(screen.getByTestId("stat-logged")).toHaveTextContent("0h");
-    // The goal catalog is one section of the Focus control.
     const user = userEvent.setup();
     await user.click(screen.getByTestId("focus-open"));
     expect(screen.getByTestId("focus-goal-g1")).toBeInTheDocument();
     expect(screen.getByTestId("focus-goal-g2")).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    // The range control with its in-picker presets.
     expect(screen.getByLabelText("Date range")).toBeInTheDocument();
-    // The state and forecast surfaces compute from the real store.
     expect(screen.getByTestId("stat-eta")).toBeInTheDocument();
     expect(screen.getByTestId("stat-blocked")).toBeInTheDocument();
     expect(screen.getByTestId("stat-overdue")).toBeInTheDocument();
@@ -48,7 +45,6 @@ describe("performance route", () => {
     expect(screen.getByTestId("freshness-bars")).toBeInTheDocument();
     // The by-goal honesty label rides on every render of the rows.
     expect(screen.getByText(/Multi-tagged tasks count under each goal/)).toBeInTheDocument();
-    // The sidebar entry exists, last among the views.
     expect(screen.getByTestId("nav-performance")).toBeInTheDocument();
   });
 

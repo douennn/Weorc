@@ -567,8 +567,8 @@ describe("SettingsPage", () => {
     await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
 
     // The grip is disabled while the write runs, so the second press never
-    // reaches the handler — the old code posted the same stale order again
-    // and the announcement claimed two moves.
+    // reaches the handler — a stale list would post the same order twice
+    // and the announcement would claim two moves.
     await user.keyboard("{ArrowDown}");
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1);
 

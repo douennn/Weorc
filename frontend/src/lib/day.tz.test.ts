@@ -21,8 +21,8 @@ afterAll(() => {
   else process.env.TZ = ORIGINAL_TZ;
 });
 
-// 23:30 UTC on 10 Jan is already 00:30 on 11 Jan in Berlin — the instant the
-// old UTC rule and the local rule cannot both get right.
+// 23:30 UTC on 10 Jan is already 00:30 on 11 Jan in Berlin — the instant a
+// UTC reading and the local reading cannot both get right.
 const INSTANT = "2026-01-10T23:30:00.000Z";
 
 describe("the viewer's day in a non-UTC zone", () => {

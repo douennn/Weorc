@@ -29,7 +29,7 @@ func expectBottomPosition(t *testing.T, last, want string) {
 }
 
 // TestParsePositionRefusesMalformed pins the position-key guard:
-// big.Rat alone accepts "1/3" and "-5" — the locked format is a 10-digit
+// big.Rat alone accepts "1/3" and "-5" — the format is a 10-digit
 // zero-padded integer part plus an optional fraction, and move keys are
 // client-supplied.
 func TestParsePositionRefusesMalformed(t *testing.T) {
@@ -69,7 +69,7 @@ func TestParsePositionRefusesMalformed(t *testing.T) {
 		}
 	})
 
-	t.Run("locked-format keys are accepted", func(t *testing.T) {
+	t.Run("format-valid keys are accepted", func(t *testing.T) {
 		if _, err := parsePosition("0000000010"); err != nil {
 			t.Fatalf("0000000010: %v", err)
 		}
@@ -108,14 +108,14 @@ func TestFormatPosRendersLockedDyadicKeys(t *testing.T) {
 		}
 	})
 
-	t.Run("every rendered key passes the locked format", func(t *testing.T) {
+	t.Run("every rendered key passes the format", func(t *testing.T) {
 		for _, rat := range []*big.Rat{big.NewRat(5, 1), big.NewRat(15, 1), big.NewRat(45, 4), big.NewRat(1, 8)} {
 			got, err := formatPos(rat)
 			if err != nil {
 				t.Fatalf("formatPos(%s): %v", rat, err)
 			}
 			if _, err := parsePosition(got); err != nil {
-				t.Fatalf("formatPos(%s) = %q is outside the locked format: %v", rat, got, err)
+				t.Fatalf("formatPos(%s) = %q is outside the format: %v", rat, got, err)
 			}
 		}
 	})

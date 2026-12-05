@@ -47,11 +47,9 @@ const ALLOWED: Array<{ file: string; pattern: RegExp }> = [
   { file: "components/HomeView.tsx", pattern: /color="blue"/ },
   { file: "components/WorkLogSection.tsx", pattern: /palettes\/blue\.css/ },
   { file: "components/ScheduleSection.tsx", pattern: /palettes\/blue\.css/ },
-  // The band IS the accent — every blue pixel in these two files is the
-  // sanctioned look (the prototype is the throwaway artifact it was pinned
-  // on; it leaves with the capture step).
+  // The band IS the accent — every blue pixel here is the
+  // sanctioned look.
   { file: "components/InsertBand.tsx", pattern: /blue/i },
-  { file: "prototype/tree-insertion/InsertBandPrototype.tsx", pattern: /blue/i },
 ];
 
 function sourceFiles(dir: string): string[] {

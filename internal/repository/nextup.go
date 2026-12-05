@@ -8,7 +8,7 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// Next-up: the locked ladder — the targeted query behind
+// Next-up: the ladder — the targeted query behind
 // Home's first section. Ready set = "everything open": own type open
 // (in-progress work APPEARS), not held by an own blocking status, and not
 // blocked by a blocking-status ancestor. Cancelled and done both drop out
@@ -57,8 +57,7 @@ func (r *Repository) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
 	return ready, nil
 }
 
-// nextUpLess: the ladder comparator. Overdue leads (the dated-pin rung was
-// retired with the pins cut; a task due today leads
+// nextUpLess: the ladder comparator. Overdue leads (a task due today leads
 // naturally); then priority desc = lower number first (p1 leads); nil
 // priority/due/points sort after set values; the final tiebreak is
 // depth-first tree position.

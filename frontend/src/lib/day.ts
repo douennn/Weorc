@@ -45,24 +45,20 @@ export function shiftISO(day: string, days: number): string {
   return iso(dt);
 }
 
-// todayLocal: the viewer's current calendar day.
 export function todayLocal(): string {
   return isoLocal(new Date());
 }
 
-// tomorrowLocal: the viewer's day after today.
 export function tomorrowLocal(): string {
   const now = new Date();
   return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
 }
 
-// nextWeekLocal: seven viewer days from today.
 export function nextWeekLocal(): string {
   const now = new Date();
   return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7));
 }
 
-// inTwoWeeksLocal: fourteen viewer days from today.
 export function inTwoWeeksLocal(): string {
   const now = new Date();
   return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14));

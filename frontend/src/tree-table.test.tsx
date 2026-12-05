@@ -690,7 +690,6 @@ describe("TreeTable — undo/redo buttons", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findAllByTestId("task-row");
 
-    // Empty history: both inert.
     expect(screen.getByTestId("page-undo")).toBeDisabled();
     expect(screen.getByTestId("page-redo")).toBeDisabled();
 
@@ -871,7 +870,7 @@ describe("TreeTable — task modals", () => {
     await screen.findByTestId("edit-task-form");
 
     // Blank the title: the modal's own on-blur validation catches it before
-    // the wire (inline error, standing preference).
+    // the wire (inline error).
     await userEvent.clear(screen.getByTestId("edit-title"));
     await userEvent.tab();
     expect(await screen.findByText("Title is required")).toBeInTheDocument();
@@ -1048,7 +1047,7 @@ describe("TreeTable — cell editors", () => {
     );
 
     // Non-done pick → the status field on the update route — on the RIGHT
-    // row (the stale-menu hazard above routed this to b before the fix).
+    // row (the stale-menu hazard above).
     await menuClosed("status-option-s-done");
     await userEvent.click(screen.getByLabelText("Status of Old chore"));
     await userEvent.click(await screen.findByTestId("status-option-s-todo"));
@@ -1100,8 +1099,8 @@ describe("TreeTable — cell editors", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Walk the dog");
 
-    // Clear lives INSIDE the dropdown as a preset row above the calendar
-    // (the old × in the input's right section is gone). One open per test:
+    // Clear lives INSIDE the dropdown as a preset row above the calendar.
+    // One open per test:
     // Mantine's popover does not reopen reliably under jsdom. The wire
     // sends "" for the nullable column.
     await userEvent.click(screen.getByTestId("due-cell-b"));
@@ -1343,8 +1342,8 @@ describe("TreeTable — column resizing", () => {
     expect(JSON.parse(localStorage.getItem("weorc.tree-table.v2")!).widths.status).toBe(dragged);
 
     // Unmount FIRST: a second render() lands in its own still-empty
-    // container while screen queries keep hitting the stale first tree,
-    // which used to make this
+    // container while screen queries keep hitting the stale first tree —
+    // that would make the
     // assertion vacuous.
     view.unmount();
     renderWithRouter(routes, ["/tree"]);
@@ -1353,8 +1352,8 @@ describe("TreeTable — column resizing", () => {
   });
 
   it("multiple committed widths survive a real remount unchanged", async () => {
-    // The exact sequence that shifted columns under the reverted
-    // fixed-width model: title +20, then status −20 — then a REAL
+    // The sequence that breaks an order-dependent width
+    // model: title +20, then status −20 — then a REAL
     // remount (session refs gone). Grow-to-fit pins are absolute, so
     // every column must come back byte-identical.
     stubStorage();
@@ -1636,7 +1635,7 @@ describe("TreeTable — rooted views", () => {
 
     // The full world renders — the stale id is not a root.
     await waitFor(() => expect(titles()).toContain("Walk the dog"));
-    // Silently, the old code fell back. Now the screen says why.
+    // The screen says why the root did not resolve.
     expect(screen.getByTestId("root-stale").textContent).toContain("no longer available");
 
     // Dismissing is also the way back: the stale param leaves the URL, and

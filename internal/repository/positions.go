@@ -36,7 +36,7 @@ const (
 var positionKeyRE = regexp.MustCompile(`^\d{10}(\.\d{1,60})?$`)
 
 // parsePosition reads the position key exactly (big.Rat handles the zero
-// padding transparently), refusing anything outside the locked format.
+// padding transparently), refusing anything outside the format.
 func parsePosition(s string) (*big.Rat, error) {
 	if !positionKeyRE.MatchString(s) {
 		return nil, fmt.Errorf("invalid position %q", s)
@@ -48,7 +48,7 @@ func parsePosition(s string) (*big.Rat, error) {
 	return rat, nil
 }
 
-// formatPos renders an exact dyadic rational in the locked format: a
+// formatPos renders an exact dyadic rational in the format: a
 // 10-digit zero-padded integer part and a minimal fraction. A non-dyadic
 // denominator or a fraction deeper than dyadicLength is an error — the
 // caller refuses the write instead of producing a key the format would

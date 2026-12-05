@@ -3,7 +3,7 @@ import { Button, Stack, Text } from "@mantine/core";
 import { IconListTree } from "@tabler/icons-react";
 
 // FirstRun: the empty first-visit welcome — one invitation instead of
-// either the removed wall-of-tutorial text or a bare dimmed line. The
+// a bare dimmed line. The
 // defaults are the task flavor (Home's Next-up, the tree's table body);
 // the goals page overrides them (its CTA opens the create modal, its id
 // stays goals-empty). Once any record exists, each view's ordinary empty

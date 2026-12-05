@@ -18,8 +18,8 @@ export interface AddChildModalProps {
   adding: boolean;
 }
 
-// AddChildModal: the row menu's "Add child…" flow (it
-// replaces the per-row form rows), and the insertion band's title prompt
+// AddChildModal: the row menu's "Add child…" flow, and the
+// insertion band's title prompt
 // with retargeted copy.
 // Title-only capture, matching the bottom bar's one-liner spirit;
 // Enter saves, Escape closes.

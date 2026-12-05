@@ -49,7 +49,6 @@ func (r *Repository) MoveTask(ctx context.Context, taskID string, req models.Mov
 	return r.response(ctx, taskID, responseOptions{oldParent: oldParentID, newParent: newParent})
 }
 
-// stringOrEmpty dereferences an optional parent id for the DB.
 func stringOrEmpty(p *string) string {
 	if p == nil {
 		return ""

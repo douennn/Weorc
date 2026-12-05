@@ -1,5 +1,5 @@
 // ColumnFilters.tsx — per-column filter dropdowns in the table header
-// (ported from the prototype; read-side only
+// (read-side only
 // — the predicate is lib/table.taskPasses, AND across, OR within). The
 // funnel IS the Combobox target: one click opens the option list directly
 // (no second click into an input); multi-select filters keep it open while

@@ -37,7 +37,7 @@ func (r *Repository) CompletedStatus(ctx context.Context) (string, error) {
 // task actually CROSSES into done — an already-done task keeps the instant it
 // earned — the same crossing rule the PATCH's completion stamp follows.
 //
-//nolint:gocognit // sweep-or-cancel is one linear pipeline the review locked as-is; early-extraction would split the completion contract.
+//nolint:gocognit // sweep-or-cancel is one linear pipeline; early-extraction would split the completion contract.
 func (r *Repository) CompleteTask(ctx context.Context, taskID string, req models.CompleteRequest) (models.MutationResponse, error) {
 	// The live row's own status: the existence check and the crossing rule
 	// below read it together.
@@ -124,8 +124,6 @@ WHERE sub.id != ? AND s.type NOT IN ('done', 'cancelled')`, taskID, taskID)
 		_ = tx.Rollback()
 		return models.MutationResponse{}, fmt.Errorf("sweep %w", err)
 	}
-	// The task always lands on the picked status; the instant is stamped
-	// only on a crossing into done — an already-done task keeps it.
 	if currentDone {
 		if _, err := tx.ExecContext(ctx, completeKeepSQL, target, now, taskID); err != nil {
 			_ = tx.Rollback()

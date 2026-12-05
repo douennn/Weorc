@@ -88,12 +88,12 @@ interface TreeTableProps {
 // persist via useViewPrefs. Row production runs through
 // lib/table.flattenVisible: filter-in-place, force-expand while querying,
 // sibling sort. The rows render as the approved Sheet table (sticky header,
-// comfortable rows). Every gesture has landed: the status-cell complete,
+// comfortable rows). Every gesture is wired: the status-cell complete,
 // title→edit-modal, row menu/archive, the structure writes, the cell
 // editors, and the add-child/edit-details modals. Selection is
 // dropped outright.
 //
-// The dnd shell keeps the prototype's topology: the context lives ABOVE
+// The dnd shell keeps the context ABOVE
 // the table so rows register with one shared context; handle-only sensors
 // (8px activation) so clicks stay native; forgiving
 // pointerWithin collisions (the grip's translated rect misses flat adjacent
@@ -263,12 +263,11 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   // The leading controls column auto-fits its content (it holds a
   // grip and a chevron — no wasted width, no resize grip of its own):
   // grip 14 + gap 5 + chevron 16, the cell's 12px side paddings, plus the
-  // deepest VISIBLE indent (18px per level — collapses shrink it back).
-  // The header's collapse-all/expand-all pair sets the floor.
-  // Deepest VISIBLE indent, plus the leading cell's 24px side padding
-  // (a <col> width is the BORDER box — padding must be inside it, or the
-  // browser renders the column wider than asked and the surplus gets
-  // redistributed over every neighbour).
+  // deepest VISIBLE indent (18px per level — collapses shrink it back) and
+  // the leading cell's 24px side padding. The header's collapse-all/
+  // expand-all pair sets the floor. A <col> width is the BORDER box —
+  // padding must be inside it, or the browser renders the column wider
+  // than asked and the surplus gets redistributed over every neighbour.
   const maxDepth = rows.reduce((m, r) => Math.max(m, r.depth), 0);
   const leadingWidth = Math.max(96, 59 + maxDepth * 18);
 
@@ -310,8 +309,7 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   // The widths are the DECLARED widths, not measured boxes: Mantine's
   // global reset sets `box-sizing: border-box` on every element, so a <col>
   // width already includes the cell's 24px of `horizontalSpacing` padding.
-  // (A probe row that measured rendered cells used to exist for this; it
-  // read zero in jsdom and made the component uncompilable.) Fixed columns take their effective width; the flexible columns
+  // Fixed columns take their effective width; the flexible columns
   // (title/goals) split what remains in proportion to their minimums, the
   // last one taking the rounding remainder. A drag therefore moves space
   // only between the dragged column and the flex ones.
@@ -429,13 +427,12 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
     actions.treeDrop(String(event.active.id), event.over ? String(event.over.id) : null);
   }
 
-  // The header cell: sort controls + the column's filter dropdown.
   const headerCell = (c: ColumnDef) => {
     const f = { filters: prefs.filters, onChange: setFilters };
     const filter = (() => {
       switch (c.id) {
         case "title":
-          // The Inbox column died with the derived fact; its filter rides
+          // The Inbox filter rides
           // the always-visible title header.
           return <InboxFilter {...f} />;
         case "status":

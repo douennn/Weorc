@@ -175,7 +175,7 @@ function DateEditor({
       // The clear affordance lives INSIDE the dropdown — in the preset row
       // above the calendar (the capture phrases plus Clear) — not as an ×
       // in the input's right section (the cell stays clean text). Selecting
-      // it routes the same onSet(null) as the old clear button; the
+      // it routes the same onSet(null) as every other clear; the
       // dropdown closes via closeOnChange.
       presets={[...duePresets(), { value: null, label: "Clear" }]}
       maw={150}
@@ -199,7 +199,6 @@ function DateEditor({
   );
 }
 
-// DueEditor: the due date with its overdue/today display facts.
 export function DueEditor({ task, meta, onSet, testid }: { task: TaskRecord; meta: DueMeta | null; onSet: (date: string | null) => void; testid: string }) {
   return <DateEditor aria={`Due date of ${task.title}`} value={task.due_date} meta={meta} onSet={onSet} testid={testid} />;
 }

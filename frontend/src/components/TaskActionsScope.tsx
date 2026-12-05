@@ -8,16 +8,15 @@ import { SweepPromptModal } from "@/components/SweepPromptModal";
 // The task-write adapter's one home: created once, provided to every page, and
 // the mount point for the two modals it drives.
 //
-// Both modals used to be mounted by each page that could open them, guarded
-// only by comments — miss the sweep prompt on a surface and a parent's
-// complete silently does nothing (GoalsPage's comment spelled that failure
-// out). Mounting them here makes the invariant structural: there is one
+// Both modals must mount wherever a completion can happen — miss the
+// sweep prompt on a surface and a parent's complete silently does nothing.
+// Mounting them here makes the invariant structural: there is one
 // prompt and one adapter-driven edit host, and a fifth view gets both by
 // rendering inside this scope.
 //
 // Modal lifetime: an open modal SURVIVES a
 // view change (this scope outlives every page), so a browser back/forward
-// with the edit dialog open no longer discards typed edits, and the sweep
+// with the edit dialog open keeps the typed edits, and the sweep
 // prompt's waiter is answered by the user rather than orphaned by an unmount.
 // Mantine's Modal renders in a portal, so mounting here does not move either
 // dialog visually.

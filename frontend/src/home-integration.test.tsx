@@ -213,9 +213,7 @@ describe("home sections", () => {
     renderWithRouter(routes, ["/home"]);
     await screen.findByTestId("page-home");
 
-    // The first-use hint card was removed (human, 2026-11-28): the empty
-    // account gets the shared welcome instead of a tutorial wall — and
-    // never the old hint.
+    // The empty account gets the shared welcome — no first-use hint card.
     expect(screen.queryByTestId("first-use-hint")).toBeNull();
     expect(await screen.findByTestId("first-run")).toBeInTheDocument();
   });

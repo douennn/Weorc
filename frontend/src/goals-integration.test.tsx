@@ -252,8 +252,8 @@ describe("goals integration", () => {
     await user.click(await screen.findByTestId("edit-status-option-s-done"));
     await user.click(screen.getByTestId("edit-save"));
 
-    // The 409 opens the sweep prompt MOUNTED ON THIS PAGE (the mount was the
-    // gap — GoalsPage had no completion gesture before the modal gained one).
+    // The 409 opens the sweep prompt MOUNTED ON THIS PAGE — the deep-edit
+    // save is this page's only completion path.
     await screen.findByTestId("sweep-prompt");
     expect(showErrorToastMock).not.toHaveBeenCalled(); // conflict routed, not toasted
     expect(screen.getByTestId("edit-task-form")).toBeInTheDocument(); // save waits

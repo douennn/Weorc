@@ -181,8 +181,8 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
                           data-testid="next-up-title"
                           className="title-btn"
                           style={{
-                            // The underline stays the affordance — the tree
-                            // row's convention — now with a real button
+                            // The underline is the affordance — the tree
+                            // row's convention — a real button
                             // (focus ring, Enter/Space) behind it.
                             textDecoration: "underline",
                             flex: 1,

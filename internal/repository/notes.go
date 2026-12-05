@@ -125,7 +125,6 @@ WHERE id = ? AND task_id = ?`,
 	return nil
 }
 
-// getNote reads one entry back after a write.
 func (r *Repository) getNote(ctx context.Context, taskID, noteID string) (models.WorkNote, error) {
 	var n models.WorkNote
 	err := r.db.QueryRowContext(ctx, `

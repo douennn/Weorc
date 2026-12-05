@@ -17,8 +17,7 @@ import type { Goal, MutationResponse, Size, Status, TaskRecord, WorkLogEntry } f
 // records, loaded whole — the schedule's grid and the
 // task modal's Work Log are both lenses over it). There is
 // deliberately NO loadError slice: a refused bootstrap throws out of the
-// layout loader into the root error boundary (the prototype's loadError
-// slice stays superseded).
+// layout loader into the root error boundary.
 //
 // Temporal history wraps `tasks` and `intervals` (partialize), 50 deep,
 // session-wide. Recording starts when writes land (the undo UX is wired
@@ -203,7 +202,7 @@ export const useAppStore = create<AppState>()(
       // serial across writes, because `write()` awaits the returned promise
       // so a sequential writer's next landing cannot record inside the
       // suppressed window — a capture paste stays one undo step per line.
-      // Measured 2026-11-24: one create = 3 reads, a 20-line paste = 60.
+      // Measured: one create = 3 reads, a 20-line paste = 60.
       // A read's own cost and this 3-per-write multiplier are together
       // what decides whether three reads is too many.
       reconcile: async () => {

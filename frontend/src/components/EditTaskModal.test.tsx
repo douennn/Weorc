@@ -74,7 +74,7 @@ describe("EditTaskModal", () => {
     const { onSave } = renderModal(tagged());
 
     await user.clear(screen.getByTestId("edit-title"));
-    await user.tab(); // on-blur validation (standing preference)
+    await user.tab(); // on-blur validation
     expect(await screen.findByText("Title is required")).toBeInTheDocument();
 
     // The submit is refused client-side — nothing reached the write seam.
@@ -174,7 +174,7 @@ describe("EditTaskModal", () => {
   it("the approved D layout: the description is a real textarea and the journal lives in the modal", () => {
     renderModal(tagged());
 
-    // The one-line TextInput is gone — a big writing surface.
+    // A big writing surface, not a one-line input.
     expect(screen.getByTestId("edit-description").tagName).toBe("TEXTAREA");
     // Work Notes ride inside the modal (draft composer included).
     expect(screen.getByTestId("work-notes")).toBeInTheDocument();

@@ -195,8 +195,8 @@ describe("useTaskActions — gestures through the write path", () => {
     renderProbe();
     await screen.findByTestId("probe");
 
-    // The finished-parent case: "c" already reads display-done. The old guard
-    // returned here without touching the wire — the pick vanished.
+    // The finished-parent case: "c" already reads display-done — the pick
+    // must still reach the wire.
     await waitFor(() =>
       expect((useAppStore.getState().tasks ?? []).some((r) => r.id === "c")).toBe(true),
     );

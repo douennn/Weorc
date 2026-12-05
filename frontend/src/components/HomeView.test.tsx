@@ -334,7 +334,7 @@ describe("HomeView — schedule slot & drag guard", () => {
 
 describe("HomeView — the ladder sink", () => {
   it("ladder mode drops a parent below its own ready child — nothing else moves", () => {
-    // The decided rule (2026-12-04): the server's ladder feeds in as given
+    // The rule: the server's ladder feeds in as given
     // (parent first — its rung leads), the sink flips only the pair.
     renderHome({
       nextUp: [

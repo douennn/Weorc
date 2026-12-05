@@ -62,9 +62,6 @@ export function UnarchiveGoal(id: string): $CancellablePromise<$models.GoalResul
     });
 }
 
-/**
- * UpdateGoal renames, recolors, or updates a goal's manual review notes.
- */
 export function UpdateGoal(id: string, req: models$0.UpdateGoalRequest): $CancellablePromise<$models.GoalResult> {
     return $Call.ByID(112609723, id, req).then(($result: any) => {
         return $$createType0($result);

@@ -5,7 +5,7 @@ import { NEXT_UP_SORTS, type NextUpSort, type NextUpSortKey } from "@/lib/nextUp
 // SortPicker: the sort button + menu — one component, two homes (the
 // Next-up heading, the kanban toolbar). The HOST owns the state (transient
 // per session — the view owns display order); this owns the interaction
-// ruling: null = the ladder, a fresh key opens at its canonical direction,
+// rule: null = the ladder, a fresh key opens at its canonical direction,
 // and re-picking the ACTIVE key flips it. testidPrefix/label keep each
 // home's pins distinct ("Sort next-up: …" vs "Sort kanban: …").
 interface SortPickerProps {

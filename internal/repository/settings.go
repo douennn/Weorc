@@ -20,7 +20,6 @@ func (r *Repository) GetSetting(ctx context.Context, key string) (value string, 
 	return value, true, nil
 }
 
-// SetSetting upserts one settings row.
 func (r *Repository) SetSetting(ctx context.Context, key, value string) error {
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO settings (key, value) VALUES (?, ?)

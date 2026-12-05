@@ -265,7 +265,6 @@ WHERE id = ? AND task_id = ?`,
 	return nil
 }
 
-// getLogEntry reads one entry back after a write.
 func (r *Repository) getLogEntry(ctx context.Context, taskID, entryID string) (models.WorkLogEntry, error) {
 	var e models.WorkLogEntry
 	err := r.db.QueryRowContext(ctx, `

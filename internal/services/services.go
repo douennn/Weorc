@@ -22,7 +22,6 @@ type Set struct {
 	System  SystemService
 }
 
-// New builds the service set over one repository and logger.
 func New(repo *repository.Repository, logger *slog.Logger) *Set {
 	return &Set{
 		Tasks:   &TaskService{repo: repo, logger: logger},

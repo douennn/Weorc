@@ -20,11 +20,11 @@ import { QuickAddComposer } from "@/components/QuickAddComposer";
 import { TaskActionsScope } from "@/components/TaskActionsScope";
 import classes from "./AppShell.module.css";
 
-// The app chrome (standing directive: shared chrome lives in layouts/,
-// never inline in pages). Navigation is the left sidebar — the NavbarSimple
-// pattern — which deliberately replaced the earlier top header switcher.
+// The app chrome: shared chrome lives in layouts/,
+// never inline in pages. Navigation is the left sidebar — the NavbarSimple
+// pattern.
 //
-// The header's occupant is the INLINE capture composer — the prototype's
+// The header's occupant is the INLINE capture composer — the
 // "capture beats ceremony" lock, sticky at the top of every screen. Not a
 // modal, not a button: the input bar itself, always visible. The header's
 // fixed position gives the stickiness for free; layout nesting decides
@@ -78,8 +78,7 @@ export default function AppShell() {
   const [searchParams] = useSearchParams();
   const connectionLost = useConnection((s) => s.lost);
   // The rooted views pin across the switcher: a ?root= in the URL rides the
-  // view links, so tree → kanban round trips keep the same world (the
-  // prototype's shared-root habit, expressed through the URL).
+  // view links, so tree → kanban round trips keep the same world.
   const root = searchParams.get("root");
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   useEffect(() => {
@@ -208,8 +207,8 @@ export default function AppShell() {
 
       <MantineAppShell.Main data-testid="app-main" className={classes.appMain}>
         {/* The capture bar IS the header — always visible, sticky at the top
-            of the scroll area on every screen (the prototype's sticky-div
-            shape; Mantine's AppShell.Header takes a fixed height that would
+            of the scroll area on every screen (Mantine's AppShell.Header
+            takes a fixed height that would
             clip the chips/summary). No button, no modal. */}
         <div data-testid="app-header" className={classes.captureBar}>
           {connectionLost && (

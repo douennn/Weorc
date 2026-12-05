@@ -84,7 +84,7 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
     [tree, rootId, query],
   );
   const statusRank = useMemo(() => statusSortRank(statuses), [statuses]);
-  // The default order = the ladder (2026-12-04): the rungs over the leaves
+  // The default order = the ladder: the rungs over the leaves
   // in tree order — the ladder's own tree-position tiebreak. An active
   // picker key re-sorts flat, the same escape Home has. The board draws
   // leaves only (no parent cards), so the sink rule has nothing to act on.
@@ -108,8 +108,7 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
   // dnd-kit moves no DOM by itself — the overlay is what follows the cursor.
   // The overlay box mirrors the source card's measured rect: every possible
   // grab point must land INSIDE the floating box or it hangs away from the
-  // cursor (the old fixed 240×title-line box was sized for the grip era,
-  // when every grab started at the top-left corner).
+  // cursor.
   const [dragged, setDragged] = useState<{ card: TaskRecord; box: { width: number; height: number } } | null>(null);
 
   function onDragStart(event: DragStartEvent) {
@@ -130,8 +129,6 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
     if (!task) return;
     const drop = resolveKanbanDrop(task, status);
     if (drop.kind === "complete") {
-      // Drag-to-Done IS completion — the sweep-aware handler owns it — and
-      // it lands on the column the user dropped onto.
       actions.onComplete(task, status?.id);
     } else if (drop.kind === "move") {
       actions.onMoveStatus(task, drop.statusID);

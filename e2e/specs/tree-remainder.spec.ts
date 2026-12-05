@@ -356,15 +356,13 @@ test("the drag ghost carries the task title instead of the grip's box", async ({
   await overlay.waitFor();
   const box = (await overlay.boundingBox())!;
   // Width floor: with the long title above the ghost must render past the
-  // old 420 cap (it would be exactly 420 there), so this fails if the cap
-  // ever goes back to squeezing the content.
+  // 420 cap (it would be exactly 420 there), so this fails if the cap
+  // squeezes the content.
   expect(box.width).toBeGreaterThan(450);
   const ghostText = (await overlay.textContent()) ?? "";
   expect(ghostText).toContain(title);
   // Row parity: the ghost carries the row's status, not just its title.
   expect(ghostText).toContain("Todo");
-  // And it trails the cursor instead of sitting on the seam the pointer is
-  // aiming at — the ghost's own box sits above the wrapper's.
   // And it trails the cursor instead of sitting on the seam the pointer is
   // aiming at: the ghost (the element carrying the testid) sits above the
   // wrapper dnd-kit positions — its transform is what puts it there.

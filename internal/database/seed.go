@@ -49,7 +49,6 @@ func seedCommand(ctx context.Context, db *sql.DB, direction string) error {
 	return nil
 }
 
-// readSeedFile loads the (single) seed file from the embed.
 func readSeedFile() (string, error) {
 	entries, err := seedFS.ReadDir("seed")
 	if err != nil {

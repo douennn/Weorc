@@ -96,7 +96,7 @@ test("user untag through the deep-edit goals picker; a stale ?goal= falls back t
   // fact). The row's goals-CELL picker is deliberately not driven here:
   // its options dropdown renders in its own portal over the popover's
   // Apply button, so the Apply click is intercepted whenever the option
-  // list is open (a UI quirk, reported). The modal's Save sits in the
+  // list is open (a UI quirk). The modal's Save sits in the
   // header, out of any options portal's reach, and rides the same
   // goals-by-name write.
   await taskRow.getByTestId("task-title").click();

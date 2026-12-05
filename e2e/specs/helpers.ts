@@ -85,7 +85,7 @@ export async function pointerDrag(page: Page, source: Locator, target: Locator |
 }
 
 // Call a bound Go method directly from the page — the read seam for a
-// state check that no longer has an HTTP request to make.
+// state check with no HTTP request to make.
 // The framework serves the runtime ESM at /wails/runtime.js; evaluating
 // it assigns window.wails, so import it once on first use. ByName is the
 // stable entry: the generated code addresses methods by FNV-hashed numeric

@@ -29,7 +29,7 @@ jobs:
     # Pinned, not ubuntu-latest: the current latest (26.04, "resolute") split
     # GTK4's loadable modules out of libgtk-4-1 into libgtk-4-common, so
     # $libdir/gtk-4.0 no longer exists by default — the wails-embedded gtk
-    # plugin copies it unconditionally (release run 46194535825). 24.04 is
+    # plugin copies it unconditionally. 24.04 is
     # also the AppImage's glibc floor: linuxdeploy never bundles glibc, so
     # building on a newer image only shrinks the distros the AppImage runs on.
     runs-on: ubuntu-24.04
@@ -82,7 +82,7 @@ jobs:
             libgtk-4-dev libwebkitgtk-6.0-dev libwayland-dev \
             build-essential pkg-config nsis
 
-      # Pins follow CONTRIBUTING.md; GOPATH/bin is not on the runner PATH.
+      # Tool versions are pinned; GOPATH/bin is not on the runner PATH.
       - name: Install tools
         run: |
           go install github.com/go-task/task/v3/cmd/task@latest

@@ -16,7 +16,6 @@ type GoalService struct {
 	logger *slog.Logger
 }
 
-// GoalResult is a goal write's answer: the goal itself, or the refusal.
 type GoalResult struct {
 	Goal    models.Goal `json:"goal"`
 	Refusal *Refusal    `json:"refusal,omitempty"`
@@ -40,7 +39,6 @@ func (s *GoalService) CreateGoal(ctx context.Context, req models.CreateGoalReque
 	return writeGoal(s.logger, "create goal failed", goal, err)
 }
 
-// UpdateGoal renames, recolors, or updates a goal's manual review notes.
 func (s *GoalService) UpdateGoal(ctx context.Context, id string, req models.UpdateGoalRequest) (GoalResult, error) {
 	goal, err := s.repo.UpdateGoal(ctx, id, req)
 	return writeGoal(s.logger, "update goal failed", goal, err)

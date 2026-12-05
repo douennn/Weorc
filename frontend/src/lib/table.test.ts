@@ -253,7 +253,7 @@ describe("flattenVisible — filters", () => {
     expect(ids(rows)).toEqual(["done-p", "open-c"]);
   });
 
-  it("showCompleted is a standing preference: collapse still applies with it off", () => {
+  it("showCompleted is a persisted preference: collapse still applies with it off", () => {
     const rows = flatten(
       [
         record({ id: "p", title: "parent" }),
@@ -391,7 +391,7 @@ describe("column config", () => {
     expect(byId.get("goals")?.sortable).toBeNull();
   });
 
-  it("defaults hold the standing preference: showCompleted on", () => {
+  it("defaults keep showCompleted on", () => {
     expect(DEFAULT_FILTERS.showCompleted).toBe(true);
   });
 });

@@ -69,9 +69,6 @@ export class DeleteResult {
     }
 }
 
-/**
- * GoalResult is a goal write's answer: the goal itself, or the refusal.
- */
 export class GoalResult {
     "goal": models$0.Goal;
     "refusal"?: Refusal | null;
@@ -102,9 +99,6 @@ export class GoalResult {
     }
 }
 
-/**
- * LogEntryResult is a work-log write's answer: the entry itself, or the refusal.
- */
 export class LogEntryResult {
     "entry": models$0.WorkLogEntry;
     "refusal"?: Refusal | null;
@@ -135,9 +129,6 @@ export class LogEntryResult {
     }
 }
 
-/**
- * NoteResult is a work-note write's answer: the note itself, or the refusal.
- */
 export class NoteResult {
     "note": models$0.WorkNote;
     "refusal"?: Refusal | null;
@@ -273,9 +264,6 @@ export class StatusLists {
     }
 }
 
-/**
- * StatusResult is a status write's answer: the status itself, or the refusal.
- */
 export class StatusResult {
     "status": models$0.Status;
     "refusal"?: Refusal | null;

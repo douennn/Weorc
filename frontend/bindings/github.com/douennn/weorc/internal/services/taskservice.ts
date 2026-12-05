@@ -29,18 +29,12 @@ export function CompleteTask(id: string, req: models$0.CompleteRequest): $Cancel
     });
 }
 
-/**
- * CreateLogEntry appends an interval to the task's log.
- */
 export function CreateLogEntry(taskID: string, start: string, end: string): $CancellablePromise<$models.LogEntryResult> {
     return $Call.ByID(709573373, taskID, start, end).then(($result: any) => {
         return $$createType1($result);
     });
 }
 
-/**
- * CreateNote appends an entry to the task's journal.
- */
 export function CreateNote(taskID: string, body: string): $CancellablePromise<$models.NoteResult> {
     return $Call.ByID(167656579, taskID, body).then(($result: any) => {
         return $$createType2($result);
@@ -57,18 +51,12 @@ export function CreateTask(req: models$0.CreateTaskRequest): $CancellablePromise
     });
 }
 
-/**
- * DeleteLogEntry removes an entry outright.
- */
 export function DeleteLogEntry(taskID: string, entryID: string): $CancellablePromise<$models.DeleteResult> {
     return $Call.ByID(1053505338, taskID, entryID).then(($result: any) => {
         return $$createType3($result);
     });
 }
 
-/**
- * DeleteNote removes an entry outright.
- */
 export function DeleteNote(taskID: string, noteID: string): $CancellablePromise<$models.DeleteResult> {
     return $Call.ByID(2029982252, taskID, noteID).then(($result: any) => {
         return $$createType3($result);
@@ -96,9 +84,6 @@ export function ListLogEntriesInRange($from: string, to: string): $CancellablePr
     });
 }
 
-/**
- * ListNotes serves a task's journal entries, newest-first.
- */
 export function ListNotes(taskID: string): $CancellablePromise<models$0.WorkNote[]> {
     return $Call.ByID(3073896472, taskID).then(($result: any) => {
         return $$createType7($result);
@@ -126,7 +111,7 @@ export function MoveTask(id: string, req: models$0.MoveRequest): $CancellablePro
 }
 
 /**
- * NextUp serves the locked ladder: actionable tasks in
+ * NextUp serves the ladder: actionable tasks in
  * overdue → priority desc → due asc → size-points asc order, the
  * undated/unprioritised tail in tree-position order.
  */
@@ -146,18 +131,12 @@ export function PatchTask(id: string, req: models$0.UpdateTaskRequest): $Cancell
     });
 }
 
-/**
- * UpdateLogEntry rewrites an entry's interval.
- */
 export function UpdateLogEntry(taskID: string, entryID: string, start: string, end: string): $CancellablePromise<$models.LogEntryResult> {
     return $Call.ByID(3767973564, taskID, entryID, start, end).then(($result: any) => {
         return $$createType1($result);
     });
 }
 
-/**
- * UpdateNote rewrites an entry's body.
- */
 export function UpdateNote(taskID: string, noteID: string, body: string): $CancellablePromise<$models.NoteResult> {
     return $Call.ByID(2660257150, taskID, noteID, body).then(($result: any) => {
         return $$createType2($result);

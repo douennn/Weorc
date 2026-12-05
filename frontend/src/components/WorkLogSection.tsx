@@ -6,7 +6,7 @@ import interactionPlugin from "@fullcalendar/react/interaction";
 import enGb from "@fullcalendar/react/locales/en-gb";
 // v7: the theme is a PLUGIN that carries the hashed classes onto every
 // rendered element — importing the CSS alone loads the rules but never
-// applies them (the unstyled-grid bug this section shipped with).
+// applies them.
 import themeMonarch from "@fullcalendar/react/themes/monarch";
 import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/monarch/theme.css";
@@ -19,7 +19,7 @@ import { useIntervalsOrNull } from "@/lib/store";
 import { IntervalEventContent } from "@/components/IntervalEventContent";
 import type { WorkLogEntry } from "@/lib/types";
 
-// Centring geometry — measured on the built app (e2e stack, 2026-11-14),
+// Centring geometry — measured on the built app (e2e stack),
 // pinned as constants because scrollTime must be computed at mount, before
 // FullCalendar's DOM exists. Re-measure if the monarch theme, the modal
 // chrome, or FullCalendar's own chrome changes; the scrollTime comment
@@ -208,8 +208,8 @@ export function WorkLogSection({ taskID }: WorkLogSectionProps) {
           // too) — any date is loggable, back-fill included.
           selectAllow={(span) => !overlaps(span.startStr, span.endStr)}
           select={(info) => {
-            // Deliberate drags are honored exactly as dragged — the old
-            // 30-min click default is gone with click-creation itself.
+            // Deliberate drags are honored exactly as dragged — a click never
+            // creates.
             const start = info.start.toISOString();
             const end = info.end.toISOString();
             info.view.calendar.unselect();

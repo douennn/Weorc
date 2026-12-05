@@ -20,7 +20,6 @@ export function errorMessage(err: unknown): string {
     : "Something went wrong";
 }
 
-// One toast shape for surfaced failures: the extractor's text, red.
 export function showErrorToast(err: unknown) {
   notifications.show({ message: errorMessage(err), color: "red" });
 }
@@ -43,7 +42,6 @@ export function showFailure(err: unknown, form: RoutableForm): void {
   showErrorToast(err);
 }
 
-// The success toast for form saves.
 export function showSuccessToast(message: string): void {
   notifications.show({ message, color: "green" });
 }

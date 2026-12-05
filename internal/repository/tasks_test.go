@@ -148,8 +148,8 @@ func TestHoldIsOwnStatusWithLabels(t *testing.T) {
 		if updated.Task.StatusDisplay != "On hold" {
 			t.Fatalf("parent display = %q, want On hold (its own status)", updated.Task.StatusDisplay)
 		}
-		// The child's true status stays visible (no inherited display — the
-		// override mechanism is gone) and the derived label carries the hold.
+		// The child's true status stays visible (no inherited display)
+		// and the derived label carries the hold.
 		list, err := tasks.ListTasks(ctx)
 		if err != nil {
 			t.Fatalf("list: %v", err)
@@ -730,7 +730,7 @@ func TestPatchBodySemantics(t *testing.T) {
 		// Deterministic clock seam: the
 		// fake advances per call, so a stray write produces a DIFFERENT
 		// timestamp and fails loudly — a frozen clock would make this pin
-		// vacuous, and the old real-clock sleep made it timing-dependent.
+		// vacuous.
 		tasks.now = advancingClock()
 		t.Cleanup(func() { tasks.now = utilities.NowISO }) // no leak to later subtests
 		created, err := tasks.CreateTask(ctx, testTaskInput("Untouched", "", ""))
@@ -991,8 +991,8 @@ func TestRestoreSubtree(t *testing.T) {
 // TestDateInvariant pins the date-keyed fields: YYYY-MM-DD or refusal at
 // create AND update, and the clear
 // convention — "" nulls the column, so the ladder never reads "" as overdue
-// ("" sorts before every date lexicographically; an empty stored due_date
-// used to flag the task overdue).
+// ("" sorts before every date lexicographically, so an empty stored due_date
+// would outrank every real date).
 func TestDateInvariant(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -1085,8 +1085,8 @@ func TestDateInvariant(t *testing.T) {
 		}
 
 		// The cleared task dropped out of the overdue group — the real
-		// overdue task leads it. (Before the fix the stored "" read as
-		// overdue and LEAD every date, because "" sorts first lexicographically.)
+		// overdue task leads it ("" sorts first lexicographically, so a
+		// stored "" would outrank every date).
 		order = ladderOrder()
 		if posOf(order, willClear.Task.ID) < posOf(order, staysOverdue.Task.ID) {
 			t.Fatal("a cleared due date must not order as overdue — the real overdue task leads it")

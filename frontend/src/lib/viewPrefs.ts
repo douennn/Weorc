@@ -17,7 +17,7 @@ import {
 import { safeStorage } from "@/lib/prefsStorage";
 
 // v2: the column widths joined the prefs; the bump discards stored v1
-// prefs wholesale — no migration (standing rule).
+// prefs wholesale — no migration.
 export const VIEW_PREFS_KEY = "weorc.tree-table.v2";
 
 interface ViewPrefs {
@@ -104,11 +104,11 @@ export function saveViewPrefs(prefs: ViewPrefs): void {
   }
 }
 
-// One home for the persisted prefs. It used to be per-caller state: every
-// component took its own useState snapshot from localStorage, so two consumers
-// would diverge silently and overwrite each other's key on their first write —
-// a failure that only ever surfaces once a second view wants persisted filters
-// (board filters are that second consumer). One store means one snapshot, one
+// One home for the persisted prefs: two consumers over per-caller
+// localStorage snapshots would diverge silently and overwrite each other's
+// key on their first write — a failure that only surfaces once a second
+// view wants persisted filters (board filters are that second consumer).
+// One store means one snapshot, one
 // write per change, and any number of callers reading the same values.
 interface ViewPrefsStore {
   prefs: ViewPrefs;
@@ -134,8 +134,7 @@ const useViewPrefsStore = create<ViewPrefsStore>()((set, get) => {
 });
 
 // The test seam: re-read storage into the store. The render harness calls this
-// per render so every test starts from what its storage says — the fresh
-// per-mount read the old per-caller state gave for free.
+// per render so every test starts from what its storage says.
 export function resetViewPrefs(): void {
   useViewPrefsStore.setState({ prefs: loadViewPrefs() });
 }

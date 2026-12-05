@@ -7,7 +7,7 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// The decided status model (status-management map): type ∈ open|done|
+// The status model: type ∈ open|done|
 // cancelled + the blocking flag. Cancelled is terminal-but-not-done
 // everywhere except the completion record (completed_at, performance
 // counts); own-held work leaves the ladder through its own blocking flag.

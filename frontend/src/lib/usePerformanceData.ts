@@ -54,7 +54,7 @@ export function usePerformanceData(range: DateRange, goalId: string | null, root
     const granularity = granularityFor(to.diff(from, "day"));
     // The root narrows the task set every series reads; the goal filter
     // then composes inside each aggregation (root AND goal — the scope
-    // ruling), and the range stays the time window over both.
+    // rule), and the range stays the time window over both.
     const scoped = rootId ? subtreeRecords(tasks, rootId) : tasks;
     // One bucket pass feeds both the stats and the time chart.
     const time = timeBuckets(scopedEntries(intervals, scoped, goalId), from, to, now);
