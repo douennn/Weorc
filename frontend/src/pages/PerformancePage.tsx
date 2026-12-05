@@ -6,6 +6,7 @@
 // and the toolbar's Focus control is the way in — charts have no rows for
 // the per-row button tree and kanban root from.
 
+import { useState } from "react";
 import { PerformanceView } from "@/components/PerformanceView";
 import { RootBar } from "@/components/RootBar";
 import { useGoals, useTasks } from "@/lib/store";
@@ -13,6 +14,7 @@ import { useRootParam } from "@/lib/rootParam";
 import { rootState } from "@/lib/views";
 import { usePerformanceScope } from "@/lib/performanceScope";
 import { usePerformanceData } from "@/lib/usePerformanceData";
+import type { Granularity } from "@/lib/performance";
 
 export default function PerformancePage() {
   const records = useTasks();
@@ -23,7 +25,11 @@ export default function PerformancePage() {
   // A root the load doesn't contain is not a root: full world + the
   // RootBar's stale notice, never reads that disagree with the URL.
   const effectiveRoot = resolving ? rootId : null;
-  const data = usePerformanceData(range, goalId, effectiveRoot);
+  // The burn down's bucket axis: null = the auto rule (day ≤ 6 weeks,
+  // week beyond); a pick pins it for the session. The window itself stays
+  // the range picker's — this only buckets inside it.
+  const [burnScale, setBurnScale] = useState<Granularity | null>(null);
+  const data = usePerformanceData(range, goalId, effectiveRoot, burnScale);
 
   return (
     <div className="fill-column">
@@ -42,6 +48,8 @@ export default function PerformancePage() {
           range={range}
           goalId={goalId}
           rootId={effectiveRoot}
+          burnScale={data.burnGranularity}
+          onBurnScaleChange={setBurnScale}
           onRangeChange={setRange}
           onGoalChange={setGoalId}
           onRootChange={onRoot}

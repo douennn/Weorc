@@ -37,12 +37,26 @@ export interface PerformanceData {
   stats: PerformanceStats;
   workload: WorkloadSegment[];
   freshness: FreshnessBuckets;
+  /** The same buckets on the `touched` axis (days since `updated_at`) — the
+   *  freshness chart's toggle. */
+  idle: FreshnessBuckets;
   forecast: Forecast;
   /** Synthetic future buckets for the burn down's projection tail. */
   future: TaskBucket[];
+  /** The burn down's own series: same window, bucketed at the axis
+   *  selector's granularity (`scale`, or the auto rule while null) —
+   *  volume and time stay on the auto granularity. */
+  burnGranularity: Granularity;
+  burnBuckets: TaskBucket[];
+  burnFuture: TaskBucket[];
 }
 
-export function usePerformanceData(range: DateRange, goalId: string | null, rootId: string | null): PerformanceData {
+export function usePerformanceData(
+  range: DateRange,
+  goalId: string | null,
+  rootId: string | null,
+  scale: Granularity | null = null,
+): PerformanceData {
   const tasks = useTasks();
   const intervals = useIntervals();
   const sizes = useSizes();
@@ -52,6 +66,7 @@ export function usePerformanceData(range: DateRange, goalId: string | null, root
     const now = new Date();
     const { from, to } = dayRange(range.start, range.end);
     const granularity = granularityFor(to.diff(from, "day"));
+    const burnGranularity = scale ?? granularity;
     // The root narrows the task set every series reads; the goal filter
     // then composes inside each aggregation (root AND goal — the scope
     // rule), and the range stays the time window over both.
@@ -68,8 +83,12 @@ export function usePerformanceData(range: DateRange, goalId: string | null, root
       stats,
       workload: workloadSegments(scoped, sizes, statuses, goalId),
       freshness: freshnessBuckets(scoped, goalId, now),
+      idle: freshnessBuckets(scoped, goalId, now, "touched"),
       forecast: fc,
       future: futureBuckets(from, to, granularity, fc.etaDays, now),
+      burnGranularity,
+      burnBuckets: taskBuckets(scoped, from, to, goalId, burnGranularity),
+      burnFuture: futureBuckets(from, to, burnGranularity, fc.etaDays, now),
     };
-  }, [tasks, intervals, sizes, statuses, range.start, range.end, goalId, rootId]);
+  }, [tasks, intervals, sizes, statuses, range.start, range.end, goalId, rootId, scale]);
 }

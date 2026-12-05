@@ -457,6 +457,11 @@ describe("EditTaskModal", () => {
       const user = userEvent.setup();
       renderModal(tagged(), undefined, undefined, [STATUS], vi.fn(), PARENT);
 
+      // Let the modal's late-refocus pass land first: it re-focuses the
+      // title 30ms after mount, and a click beating that timer gets its
+      // Select blurred shut (onBlur closes the dropdown).
+      await waitFor(() => expect(screen.getByTestId("edit-title")).toHaveFocus());
+
       expect(screen.getByTestId("edit-priority-suggestion")).toBeInTheDocument();
       await user.click(screen.getByTestId("edit-priority"));
       await user.click(await screen.findByRole("option", { name: "p1" }));

@@ -175,6 +175,18 @@ describe("taskBuckets", () => {
     expect(stats.completed).toBe(1);
   });
 
+  it("an explicit monthly granularity steps by calendar month, whatever the window's auto rule says", () => {
+    const { from, to } = win(90); // auto = weekly (90 > 42 days)
+    expect(taskBuckets([], from, to, null)).toHaveLength(13);
+
+    const tasks = [task({ id: "m", created_at: iso(-80, 9) })]; // 2026-08-23, the first month bucket
+    const monthly = taskBuckets(tasks, from, to, null, "month");
+    expect(monthly).toHaveLength(4); // 14 Aug → Sep → Oct → 12 Nov
+    expect(monthly[0]!.created).toBe(1);
+    expect(monthly.at(-1)!.start.format("YYYY-MM-DD")).toBe("2026-11-01");
+    expect(monthly.at(-1)!.end.isSame(to)).toBe(true);
+  });
+
   it("weekly windows bucket in 7-day chunks", () => {
     const bounds = win(90);
     const buckets = taskBuckets([task({ created_at: iso(-89, 9) })], bounds.from, bounds.to, null);
@@ -274,6 +286,19 @@ describe("goalCounts", () => {
 describe("performanceStats", () => {
   const { from, to } = win(7);
 
+  it("stale: open work untouched beyond 30 whole days — the chart's 31+ bars, focus-scoped like every sibling", () => {
+    const tasks = [
+      task({ id: "edge", updated_at: iso(-30, 9) }), // exactly 30 whole days — not stale
+      task({ id: "stale", updated_at: iso(-31, 9) }),
+      task({ id: "ancient", updated_at: iso(-120, 9) }),
+      task({ id: "done", updated_at: iso(-90, 9), completed_at: iso(-90, 9), is_display_done: true }), // excluded
+      task({ id: "ghost", updated_at: iso(-90, 9), archived: true }), // excluded
+      task({ id: "mine", updated_at: iso(-90, 9), goals: [G1] }), // the only stale one under focus
+    ];
+    expect(performanceStats(tasks, from, to, NOW, null, timeBuckets([], from, to, NOW)).stale).toBe(3);
+    expect(performanceStats(tasks, from, to, NOW, G1.id, timeBuckets([], from, to, NOW)).stale).toBe(1);
+  });
+
   it("completeness: mean detail fill across live tasks — done counts, archived never, goal scope applies", () => {
     const tasks = [
       task({ id: "full", priority: 1, due_date: "2026-11-20", size_id: "sz", goals: [G1], description: "notes" }), // 5/5
@@ -358,6 +383,19 @@ describe("state, freshness, and forecast contracts", () => {
     expect(freshnessBuckets(tasks, null, NOW)).toEqual([2, 2, 2, 1]);
   });
 
+  it("the touched axis buckets from updated_at — when anyone last did anything", () => {
+    const tasks = [
+      task({ id: "parked", created_at: iso(-200, 9), updated_at: iso(-1, 9) }), // touched yesterday → 0–7
+      task({ id: "freshly-made", created_at: iso(-1, 9), updated_at: iso(-9, 9) }), // made recently, untouched → 8–30
+      task({ id: "buried", created_at: iso(-1, 9), updated_at: iso(-91, 9) }), // → 90+
+      task({ id: "done", updated_at: iso(-40, 9), is_display_done: true }), // excluded
+    ];
+    expect(freshnessBuckets(tasks, null, NOW, "touched")).toEqual([1, 1, 0, 1]);
+    // The default stays the created axis — the chart's original reading
+    // (parked arrived 200 days ago, the other two are a day old).
+    expect(freshnessBuckets(tasks, null, NOW)).toEqual([2, 0, 0, 1]);
+  });
+
   it("forecast: size-aware window pace in points, ETA from open points, null when nothing cleared", () => {
     const open = [
       task({ id: "o1", size_id: "sz" }), // 5pt
@@ -435,5 +473,13 @@ describe("state, freshness, and forecast contracts", () => {
     expect(futureBuckets(from, to, "day", null, NOW)).toEqual([]); // no ETA → no tail
     const past = dayRange(new Date(2026, 9, 1), new Date(2026, 9, 10));
     expect(futureBuckets(past.from, past.to, "day", 10, NOW)).toEqual([]); // window ends before today
+  });
+
+  it("the month tail sizes buckets by calendar month", () => {
+    const { from, to } = win(90);
+    const tail = futureBuckets(from, to, "month", 40, NOW);
+    expect(tail).toHaveLength(3); // 90-day span and 40-day ETA both land at 3 month steps
+    expect(tail[1]!.start.diff(tail[0]!.start, "month")).toBe(1);
+    expect(tail[1]!.end.isSame(tail[1]!.start.add(1, "month"))).toBe(true);
   });
 });

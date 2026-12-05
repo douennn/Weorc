@@ -5,7 +5,7 @@
 // full-width panel.
 
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { Button, Group, Paper, SimpleGrid, Text, UnstyledButton } from "@mantine/core";
+import { Button, Group, Paper, SegmentedControl, SimpleGrid, Text, UnstyledButton } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { BarChart, LineChart } from "@mantine/charts";
 // The chart stylesheet rides this module, not the entry: nothing on the
@@ -26,6 +26,8 @@ import {
   toPickerValue,
   WINDOW_PRESETS,
   type DateRange,
+  type FreshnessAxis,
+  type Granularity,
   type TaskBucket,
   type TimeBucket,
 } from "@/lib/performance";
@@ -42,6 +44,13 @@ const TITLES: Record<ChartKey, string> = {
   goals: "Where it went — by goal",
   workload: "Workload — open by status (points)",
   freshness: "Age of open work (days)",
+};
+
+/** The freshness chart's title per axis — the toggle changes what "age"
+ *  counts from: when the work arrived vs when anyone last touched it. */
+const FRESH_TITLES: Record<FreshnessAxis, string> = {
+  created: "Age of open work (days)",
+  touched: "Since last touch (days)",
 };
 
 const label = (b: TaskBucket) => localShortDate(b.start.toDate());
@@ -188,22 +197,63 @@ export interface PerformanceViewProps {
   range: DateRange;
   goalId: string | null;
   rootId: string | null;
+  /** The burn down's bucket axis (the selector's shown value — the auto
+   *  rule's granularity until overridden). */
+  burnScale: Granularity;
+  onBurnScaleChange: (granularity: Granularity) => void;
   onRangeChange: (range: DateRange) => void;
   onGoalChange: (goalId: string | null) => void;
   onRootChange: (rootId: string | null) => void;
 }
 
-export function PerformanceView({ data, goals, records, range, goalId, rootId, onRangeChange, onGoalChange, onRootChange }: PerformanceViewProps) {
+export function PerformanceView({
+  data,
+  goals,
+  records,
+  range,
+  goalId,
+  rootId,
+  burnScale,
+  onBurnScaleChange,
+  onRangeChange,
+  onGoalChange,
+  onRootChange,
+}: PerformanceViewProps) {
   const [zoom, setZoom] = useState<ChartKey | null>(null);
-  const { buckets, future, time, goalCounts, stats, workload, freshness, forecast, granularity } = data;
+  // The freshness chart's axis — session state like every other transient
+  // control on the page: the buckets are computed for both axes already.
+  const [freshAxis, setFreshAxis] = useState<FreshnessAxis>("created");
+  const { buckets, time, goalCounts, stats, workload, freshness, idle, forecast, granularity, burnBuckets, burnFuture } = data;
+  const freshTitle = FRESH_TITLES[freshAxis];
+  const freshBuckets = freshAxis === "created" ? freshness : idle;
   const hours = (n: number) => `${n}h`;
-  const burnData = burnDownData(buckets, future, stats.openNow, forecast.etaDays, new Date());
+  const burnData = burnDownData(burnBuckets, burnFuture, stats.openNow, forecast.etaDays, new Date());
 
   /** Heights the drawn (SVG) charts; the row/list panels size themselves. */
   const chart = (key: ChartKey, drawnHeight: number): ReactNode => {
     switch (key) {
       case "burndown":
-        return <BurnDownChart data={burnData} etaDays={forecast.etaDays} h={drawnHeight} />;
+        return (
+          <>
+            {/* The burndown's own bucket axis: the range picker keeps
+                owning the window; this picks how the projection buckets
+                inside it (auto rule until touched — session state). */}
+            <Group justify="flex-end" mb={4}>
+              <SegmentedControl
+                size="xs"
+                value={burnScale}
+                onChange={(v) => onBurnScaleChange(v as Granularity)}
+                data={[
+                  { value: "day", label: "Days" },
+                  { value: "week", label: "Weeks" },
+                  { value: "month", label: "Months" },
+                ]}
+                data-testid="burndown-scale"
+              />
+            </Group>
+            <BurnDownChart data={burnData} etaDays={forecast.etaDays} h={drawnHeight} />
+          </>
+        );
       case "volume":
         return <VolumeChart buckets={buckets} h={drawnHeight} />;
       case "time":
@@ -213,7 +263,22 @@ export function PerformanceView({ data, goals, records, range, goalId, rootId, o
       case "workload":
         return <WorkloadBar segments={workload} h={36} />;
       case "freshness":
-        return <FreshnessBars buckets={freshness} />;
+        return (
+          <>
+            <SegmentedControl
+              size="xs"
+              value={freshAxis}
+              onChange={(v) => setFreshAxis(v as FreshnessAxis)}
+              data={[
+                { value: "created", label: "Since created" },
+                { value: "touched", label: "Since touch" },
+              ]}
+              data-testid="freshness-axis"
+              mb={8}
+            />
+            <FreshnessBars buckets={freshBuckets} />
+          </>
+        );
     }
   };
 
@@ -231,7 +296,7 @@ export function PerformanceView({ data, goals, records, range, goalId, rootId, o
       />
 
       {/* Stat cards stay put through zoom; the bands below swap. */}
-      <SimpleGrid cols={{ base: 2, sm: 3, lg: 7 }} spacing="sm">
+      <SimpleGrid cols={{ base: 2, sm: 3, lg: 8 }} spacing="sm">
         <StatBlock label="Open now" value={String(stats.openNow)} testId="stat-open-now" />
         <StatBlock label="Blocked" value={String(stats.blocked)} testId="stat-blocked" />
         <StatBlock label="Overdue" value={String(stats.overdue)} testId="stat-overdue" />
@@ -239,13 +304,14 @@ export function PerformanceView({ data, goals, records, range, goalId, rootId, o
         <StatBlock label="Logged" value={hours(stats.loggedHours)} testId="stat-logged" />
         <StatBlock label="Planned" value={hours(stats.plannedHours)} testId="stat-planned" />
         <StatBlock label="Completeness" value={`${stats.completeness}%`} testId="stat-completeness" />
+        <StatBlock label="Stale >30d" value={String(stats.stale)} testId="stat-stale" />
       </SimpleGrid>
 
       {zoom ? (
         <Paper withBorder p="sm" radius="md">
           <Group justify="space-between" mb="xs">
             <Text size="sm" fw={600}>
-              {TITLES[zoom]}
+              {zoom === "freshness" ? freshTitle : TITLES[zoom]}
             </Text>
             <Button size="compact-xs" variant="light" onClick={() => setZoom(null)}>
               Back to grid
@@ -285,8 +351,8 @@ export function PerformanceView({ data, goals, records, range, goalId, rootId, o
             <ChartCard title={TITLES.workload} expandLabel="expand-workload" onExpand={() => setZoom("workload")} style={{ flex: 1, minWidth: 260 }}>
               <WorkloadBar segments={workload} />
             </ChartCard>
-            <ChartCard title={TITLES.freshness} expandLabel="expand-freshness" onExpand={() => setZoom("freshness")} style={{ flex: 1, minWidth: 260 }}>
-              <FreshnessBars buckets={freshness} />
+            <ChartCard title={freshTitle} expandLabel="expand-freshness" onExpand={() => setZoom("freshness")} style={{ flex: 1, minWidth: 260 }}>
+              {chart("freshness", 0)}
             </ChartCard>
           </Group>
 

@@ -29,7 +29,7 @@ export interface DateRange {
 // to weekly buckets rather than rendering 90 unreadable columns.
 const WEEKLY_ABOVE_DAYS = 42;
 
-export type Granularity = "day" | "week";
+export type Granularity = "day" | "week" | "month";
 
 export interface TaskBucket {
   start: Dayjs; // local, inclusive
@@ -55,6 +55,7 @@ export interface PerformanceStats {
   loggedHours: number; // window sum — pairs with the time chart
   plannedHours: number;
   completeness: number; // mean detail fill across live tasks (%)
+  stale: number; // open tasks untouched beyond STALE_AFTER_DAYS
 }
 
 /** Open work: live (not archived) and not display-done — the shared
@@ -159,20 +160,40 @@ function openTasks(tasks: TaskRecord[], goalId: string | null): TaskRecord[] {
   return tasks.filter((t) => isOpen(t) && hasGoal(t, goalId));
 }
 
-function bucketBounds(from: Dayjs, to: Dayjs): { start: Dayjs; end: Dayjs }[] {
+/** Consecutive bucket bounds over the window at the given granularity
+ *  (default: the auto rule — daily through six weeks, weekly beyond).
+ *  Monthly buckets step by calendar month. */
+function bucketBounds(from: Dayjs, to: Dayjs, granularity: Granularity = granularityFor(to.diff(from, "day"))): { start: Dayjs; end: Dayjs }[] {
   const bounds: { start: Dayjs; end: Dayjs }[] = [];
-  const days = to.diff(from, "day");
-  const step = granularityFor(days) === "week" ? 7 : 1;
-  for (let start = from; start.isBefore(to); start = start.add(step, "day")) {
-    bounds.push({ start, end: start.add(step, "day").isAfter(to) ? to : start.add(step, "day") });
+  if (granularity === "month") {
+    // Calendar months: the first bucket runs from the window's start to
+    // the next month boundary, the rest align to real months.
+    for (let start = from; start.isBefore(to); ) {
+      const monthEnd = start.startOf("month").add(1, "month");
+      const end = monthEnd.isAfter(to) ? to : monthEnd;
+      bounds.push({ start, end });
+      start = end;
+    }
+    return bounds;
+  }
+  const next = (s: Dayjs): Dayjs => (granularity === "day" ? s.add(1, "day") : s.add(7, "day"));
+  for (let start = from; start.isBefore(to); start = next(start)) {
+    const end = next(start).isAfter(to) ? to : next(start);
+    bounds.push({ start, end });
   }
   return bounds;
 }
 
 /** Volume + burn-down series over the window, scoped to live goal-tagged tasks. */
-export function taskBuckets(tasks: TaskRecord[], from: Dayjs, to: Dayjs, goalId: string | null): TaskBucket[] {
+export function taskBuckets(
+  tasks: TaskRecord[],
+  from: Dayjs,
+  to: Dayjs,
+  goalId: string | null,
+  granularity: Granularity = granularityFor(to.diff(from, "day")),
+): TaskBucket[] {
   const scoped = liveTasks(tasks, goalId);
-  return bucketBounds(from, to).map(({ start, end }) => {
+  return bucketBounds(from, to, granularity).map(({ start, end }) => {
     const endMs = end.valueOf();
     let created = 0;
     let completed = 0;
@@ -275,18 +296,42 @@ export function workloadSegments(tasks: TaskRecord[], sizes: Size[], statuses: S
   return [...byStatus.values()].sort((a, b) => (rankOf.get(a.statusId) ?? 99) - (rankOf.get(b.statusId) ?? 99));
 }
 
+/** Whole local days since the task row was last touched (`updated_at` —
+ *  the bump-on-write column: edits, moves, completes, sweeps. Work Notes
+ *  and the Work Log write their own tables, so journaling alone does not
+ *  count as a touch — that gap is accepted). */
+function touchAge(task: TaskRecord, todayStart: Dayjs): number {
+  return todayStart.diff(dayjs(task.updated_at).startOf("day"), "day");
+}
+
+/** Untouched open work counts as stale past this many days — deliberately
+ *  the freshness bucket edge: ages are whole local days, so `> 30` counts
+ *  exactly the ages the chart's 31–90 and 90+ bars hold, and the stat can
+ *  never disagree with the chart next to it. */
+export const STALE_AFTER_DAYS = 30;
+
+export type FreshnessAxis = "created" | "touched";
+
 /** Freshness bucket edges — exclusive upper bounds in days — and their
  *  display labels: one home so the chart can never drift from the math. */
 const FRESHNESS_EDGES = [8, 31, 91] as const;
 export const FRESHNESS_LABELS = ["0–7", "8–30", "31–90", "90+"] as const;
 
-/** Open tasks bucketed by whole local days since creation, half-open
- *  [0,8) / [8,31) / [31,91) / 91+ — labels "0–7 / 8–30 / 31–90 / 90+". */
-export function freshnessBuckets(tasks: TaskRecord[], goalId: string | null, now: Date): FreshnessBuckets {
+/** Open tasks bucketed by whole local days on the chosen axis — `created`
+ *  (when the work arrived) or `touched` (when anyone last did anything to
+ *  it, `updated_at`) — half-open [0,8) / [8,31) / [31,91) / 91+ — labels
+ *  "0–7 / 8–30 / 31–90 / 90+". */
+export function freshnessBuckets(
+  tasks: TaskRecord[],
+  goalId: string | null,
+  now: Date,
+  axis: FreshnessAxis = "created",
+): FreshnessBuckets {
   const buckets: FreshnessBuckets = [0, 0, 0, 0];
   const todayStart = dayjs(now).startOf("day");
   for (const task of openTasks(tasks, goalId)) {
-    const age = todayStart.diff(dayjs(task.created_at).startOf("day"), "day");
+    const anchor = axis === "touched" ? task.updated_at : task.created_at;
+    const age = todayStart.diff(dayjs(anchor).startOf("day"), "day");
     const idx = FRESHNESS_EDGES.findIndex((edge) => age < edge);
     buckets[idx === -1 ? FRESHNESS_LABELS.length - 1 : idx] += 1;
   }
@@ -321,7 +366,7 @@ export function projectionSeries(buckets: TaskBucket[], openNow: number, etaDays
   });
 }
 
-/** Forward tail for the burn down: synthetic future buckets at the window's
+/** Forward tail for the burn down: synthetic future buckets at the chosen
  *  granularity so the projection has right-edge space (history left,
  *  forecast right). Sized to the window's span, shortened to where the
  *  projection reaches zero; empty when there is no ETA or when the window
@@ -338,15 +383,18 @@ export function futureBuckets(
   // (i.e. end on or after tomorrow) or there is no future in view at all.
   if (!to.isAfter(dayjs(now).startOf("day"))) return [];
 
-  const stepDays = granularity === "week" ? 7 : 1;
+  // A month bucket averages 30.44 days — the projection zeroes by its own
+  // date math regardless, so the average only sizes the tail.
+  const stepDays = granularity === "week" ? 7 : granularity === "month" ? 30.44 : 1;
   const spanSteps = Math.max(1, Math.ceil(to.diff(from, "day") / stepDays));
   const zeroSteps = Math.ceil(etaDays / stepDays) + 1;
   const steps = Math.min(spanSteps, zeroSteps);
 
   const out: TaskBucket[] = [];
   for (let i = 0; i < steps; i++) {
-    const start = to.add(i * stepDays, "day");
-    out.push({ start, end: start.add(stepDays, "day"), created: 0, completed: 0, remaining: 0, scope: 0 });
+    const start = granularity === "month" ? to.add(i, "month") : to.add(i * stepDays, "day");
+    const end = granularity === "month" ? start.add(1, "month") : start.add(stepDays, "day");
+    out.push({ start, end, created: 0, completed: 0, remaining: 0, scope: 0 });
   }
   return out;
 }
@@ -426,7 +474,8 @@ export function performanceStats(
   const open = openTasks(tasks, goalId);
   const fromMs = from.valueOf();
   const toMs = to.valueOf();
-  const todayStr = dayjs(now).format("YYYY-MM-DD");
+  const todayStart = dayjs(now).startOf("day");
+  const todayStr = todayStart.format("YYYY-MM-DD");
 
   let completed = 0;
   for (const task of scoped) {
@@ -445,5 +494,6 @@ export function performanceStats(
     // Snapshot of the scoped records as they stand now — completeness has
     // no window; the range never enters it.
     completeness: averageCompleteness(scoped),
+    stale: open.filter((t) => touchAge(t, todayStart) > STALE_AFTER_DAYS).length,
   };
 }

@@ -64,17 +64,22 @@ const RECORDS: TaskRecord[] = [
 function fixture(): PerformanceData {
   const monday = dayjs().startOf("day").subtract((dayjs().day() + 6) % 7, "day");
   const dayAt = (offset: number) => dayjs().startOf("day").add(offset, "day");
+  const buckets = [0, 1, 2].map((i) => ({
+    start: dayAt(i - 2),
+    end: dayAt(i - 1),
+    created: i,
+    completed: i,
+    remaining: 5 - i,
+    scope: 6,
+  }));
+  const future = [{ start: dayAt(1), end: dayAt(2), created: 0, completed: 0, remaining: 0, scope: 0 }];
   return {
     granularity: "day",
-    buckets: [0, 1, 2].map((i) => ({
-      start: dayAt(i - 2),
-      end: dayAt(i - 1),
-      created: i,
-      completed: i,
-      remaining: 5 - i,
-      scope: 6,
-    })),
-    future: [{ start: dayAt(1), end: dayAt(2), created: 0, completed: 0, remaining: 0, scope: 0 }],
+    buckets,
+    future,
+    burnGranularity: "day",
+    burnBuckets: buckets,
+    burnFuture: future,
     time: Array.from({ length: 7 }, (_, i) => ({
       start: monday.add(i, "day"),
       end: monday.add(i + 1, "day"),
@@ -85,18 +90,20 @@ function fixture(): PerformanceData {
       ["g1", 3],
       ["g2", 1],
     ]),
-    stats: { openNow: 4, blocked: 1, overdue: 2, completed: 7, loggedHours: 2, plannedHours: 3, completeness: 60 },
+    stats: { openNow: 4, blocked: 1, overdue: 2, completed: 7, loggedHours: 2, plannedHours: 3, completeness: 60, stale: 2 },
     workload: [
       { statusId: "s-todo", name: "Todo", count: 3, points: 7 },
       { statusId: "s-doing", name: "Doing", count: 1, points: 3 },
     ],
     freshness: [1, 2, 1, 0],
+    idle: [3, 1, 0, 0],
     forecast: { pace: 0.5, etaDays: 8, openPoints: 40 },
   };
 }
 
 function renderView(onRangeChange = vi.fn(), onGoalChange = vi.fn()) {
   const onRootChange = vi.fn();
+  const onBurnScaleChange = vi.fn();
   render(
     <MantineProvider env="test">
       <PerformanceView
@@ -106,13 +113,15 @@ function renderView(onRangeChange = vi.fn(), onGoalChange = vi.fn()) {
         range={lastDays(30)}
         goalId={null}
         rootId={null}
+        burnScale="day"
+        onBurnScaleChange={onBurnScaleChange}
         onRangeChange={onRangeChange}
         onGoalChange={onGoalChange}
         onRootChange={onRootChange}
       />
     </MantineProvider>,
   );
-  return { onRangeChange, onGoalChange, onRootChange };
+  return { onRangeChange, onGoalChange, onRootChange, onBurnScaleChange };
 }
 
 // jsdom measures nothing: a blanket nonzero rect hands the legend the plot's
@@ -144,6 +153,7 @@ describe("PerformanceView", () => {
       "stat-logged",
       "stat-planned",
       "stat-completeness",
+      "stat-stale",
       "stat-eta",
     ]);
     // Hero
@@ -157,6 +167,7 @@ describe("PerformanceView", () => {
     expect(screen.getByTestId("stat-logged")).toHaveTextContent("2h");
     expect(screen.getByTestId("stat-planned")).toHaveTextContent("3h");
     expect(screen.getByTestId("stat-completeness")).toHaveTextContent("60%");
+    expect(screen.getByTestId("stat-stale")).toHaveTextContent("2");
     // State row
     const workload = within(screen.getByTestId("workload-bar"));
     expect(workload.getByText("Todo — 3 · 7pt")).toBeInTheDocument();
@@ -173,6 +184,28 @@ describe("PerformanceView", () => {
     expect(rows.getByText("3")).toBeInTheDocument();
     // The spec's honesty label on overlapping per-goal sums.
     expect(rows.getByText(/Multi-tagged tasks count under each goal/)).toBeInTheDocument();
+  });
+
+  it("the freshness chart toggles between the since-created and since-touch readings", async () => {
+    const user = userEvent.setup();
+    renderView();
+    // The default title counts from creation — the original freshness.
+    expect(screen.getByText("Age of open work (days)")).toBeInTheDocument();
+
+    await user.click(within(screen.getByTestId("freshness-axis")).getByText("Since touch"));
+
+    // The title names what the buckets now count from, and the bars swap
+    // to the touched-axis fixture (first bucket 3, not 1).
+    expect(screen.getByText("Since last touch (days)")).toBeInTheDocument();
+    expect(screen.getByTestId("freshness-bars")).toHaveTextContent("3");
+  });
+
+  it("the burndown's axis selector hands the picked granularity to the page", async () => {
+    const user = userEvent.setup();
+    const { onBurnScaleChange } = renderView();
+
+    await user.click(within(screen.getByTestId("burndown-scale")).getByText("Months"));
+    expect(onBurnScaleChange).toHaveBeenCalledWith("month");
   });
 
   it("hands window, goal, and root changes to the page", async () => {
@@ -226,6 +259,8 @@ describe("PerformanceView", () => {
           range={lastDays(90)}
           goalId={null}
           rootId={null}
+          burnScale="day"
+          onBurnScaleChange={vi.fn()}
           onRangeChange={onRangeChange}
           onGoalChange={vi.fn()}
           onRootChange={vi.fn()}
@@ -314,6 +349,8 @@ describe("PerformanceView", () => {
           range={lastDays(90)}
           goalId={null}
           rootId={null}
+          burnScale="day"
+          onBurnScaleChange={vi.fn()}
           onRangeChange={vi.fn()}
           onGoalChange={vi.fn()}
           onRootChange={vi.fn()}
@@ -334,6 +371,8 @@ describe("PerformanceView", () => {
           range={lastDays(30)}
           goalId={null}
           rootId={null}
+          burnScale="day"
+          onBurnScaleChange={vi.fn()}
           onRangeChange={vi.fn()}
           onGoalChange={vi.fn()}
           onRootChange={vi.fn()}

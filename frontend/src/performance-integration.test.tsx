@@ -34,6 +34,8 @@ describe("performance route", () => {
     expect(screen.getByTestId("stat-logged")).toHaveTextContent("0h");
     // The single task carries none of the five detail fields.
     expect(screen.getByTestId("stat-completeness")).toHaveTextContent("0%");
+    // Seeded untouched 2026-10-01 — past the 30-day edge for any clock now.
+    expect(screen.getByTestId("stat-stale")).toHaveTextContent("1");
     const user = userEvent.setup();
     await user.click(screen.getByTestId("focus-open"));
     expect(screen.getByTestId("focus-goal-g1")).toBeInTheDocument();
