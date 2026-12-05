@@ -231,13 +231,14 @@ export function PerformanceView({ data, goals, records, range, goalId, rootId, o
       />
 
       {/* Stat cards stay put through zoom; the bands below swap. */}
-      <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }} spacing="sm">
+      <SimpleGrid cols={{ base: 2, sm: 3, lg: 7 }} spacing="sm">
         <StatBlock label="Open now" value={String(stats.openNow)} testId="stat-open-now" />
         <StatBlock label="Blocked" value={String(stats.blocked)} testId="stat-blocked" />
         <StatBlock label="Overdue" value={String(stats.overdue)} testId="stat-overdue" />
         <StatBlock label="Completed" value={String(stats.completed)} testId="stat-completed" />
         <StatBlock label="Logged" value={hours(stats.loggedHours)} testId="stat-logged" />
         <StatBlock label="Planned" value={hours(stats.plannedHours)} testId="stat-planned" />
+        <StatBlock label="Completeness" value={`${stats.completeness}%`} testId="stat-completeness" />
       </SimpleGrid>
 
       {zoom ? (

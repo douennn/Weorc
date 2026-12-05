@@ -497,7 +497,7 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
           capture bar). */}
       {/* The wrapper is the horizontal scrollport: its minWidth is the
           980px FLOOR, deliberately below the live table width — at the
-          old minWidth={tableWidth} the wrapper never scrolled internally
+          minWidth={tableWidth} the wrapper never scrolled internally
           (the page did instead), which is why the sticky trailing rail
           would have pinned to the table's own off-screen
           edge. Wide viewports: the table spans the wrapper (the flex

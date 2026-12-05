@@ -32,6 +32,8 @@ describe("performance route", () => {
     expect(screen.getByTestId("stat-open-now")).toHaveTextContent("1");
     expect(screen.getByTestId("stat-completed")).toHaveTextContent("0");
     expect(screen.getByTestId("stat-logged")).toHaveTextContent("0h");
+    // The single task carries none of the five detail fields.
+    expect(screen.getByTestId("stat-completeness")).toHaveTextContent("0%");
     const user = userEvent.setup();
     await user.click(screen.getByTestId("focus-open"));
     expect(screen.getByTestId("focus-goal-g1")).toBeInTheDocument();

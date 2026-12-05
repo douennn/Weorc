@@ -274,6 +274,22 @@ describe("goalCounts", () => {
 describe("performanceStats", () => {
   const { from, to } = win(7);
 
+  it("completeness: mean detail fill across live tasks — done counts, archived never, goal scope applies", () => {
+    const tasks = [
+      task({ id: "full", priority: 1, due_date: "2026-11-20", size_id: "sz", goals: [G1], description: "notes" }), // 5/5
+      task({ id: "bare" }), // 0/5
+      task({ id: "ghost", archived: true, description: "notes" }), // excluded
+      task({ id: "done", is_display_done: true, completed_at: iso(-1, 12) }), // counts (done), 0/5
+      task({ id: "blank", description: "   " }), // whitespace is not a description — 0/5
+    ];
+    // 5 of 20 fields filled → 25%.
+    expect(performanceStats(tasks, from, to, NOW, null, timeBuckets([], from, to, NOW)).completeness).toBe(25);
+    // The focus scopes it like every other stat: only G1's task remains.
+    expect(performanceStats(tasks, from, to, NOW, G1.id, timeBuckets([], from, to, NOW)).completeness).toBe(100);
+    // No tasks — a number, never NaN.
+    expect(performanceStats([], from, to, NOW, null, timeBuckets([], from, to, NOW)).completeness).toBe(0);
+  });
+
   it("counts open-now by is_display_done and completed by window", () => {
     const tasks = [
       task({ id: "open", created_at: iso(-2, 9) }),

@@ -13,7 +13,7 @@ interface HomeViewActions {
 }
 
 interface HomeViewProps {
-  /** The locked ladder, server-ordered — rendered as given unless the sort
+  /** The ladder, server-ordered — rendered as given unless the sort
    * picker says otherwise (the next-up read owns the SET; the picker owns
    * display order, the tree table's division of labour). */
   nextUp: TaskRecord[];

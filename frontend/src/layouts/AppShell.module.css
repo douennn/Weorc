@@ -7,9 +7,9 @@
    Mantine's navbar class regardless of stylesheet order (Mantine paints the
    navbar with `--mantine-color-body`).
 
-   Deep teal (teal-9) rather than the bright teal-6 the walkthrough first
-   tried: a full-height block at full saturation read as the loudest object
-   on a mostly-white page. White text on teal-9 is 5.0:1 — AA — and the rail
+   Deep teal (teal-9), not the bright teal-6: a full-height block at full
+   saturation read as the loudest object on a mostly-white page. White text
+   on teal-9 is 5.0:1 — AA — and the rail
    frames the content instead of competing with it. */
 nav[data-testid="app-navbar"] {
   background-color: var(--mantine-color-teal-9);

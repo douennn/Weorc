@@ -49,8 +49,8 @@
 }
 
 /* The column resize grip: a slim strip on the field column's right edge
-   with a ALWAYS-VISIBLE dim indicator line (invisible-on-hover grips were
-   rejected); hover/active lights it in the primary color and thickens it. The header
+   with an ALWAYS-VISIBLE dim indicator line; hover/active lights it in the
+   primary color and thickens it. The header
    cell is position: sticky (Mantine's sticky header), which anchors the
    absolute child — never override it with position: relative or the
    header stops sticking. */

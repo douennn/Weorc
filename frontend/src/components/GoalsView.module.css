@@ -14,7 +14,7 @@
 }
 
 /* Wide cards: ring left, stat block right — two-plus across instead of
-   four squeezed tiles (the card width the redesign was accepted on). */
+   four squeezed tiles. */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));

@@ -54,6 +54,7 @@ export interface PerformanceStats {
   completed: number; // in window
   loggedHours: number; // window sum — pairs with the time chart
   plannedHours: number;
+  completeness: number; // mean detail fill across live tasks (%)
 }
 
 /** Open work: live (not archived) and not display-done — the shared
@@ -383,6 +384,33 @@ export function burnDownData(
 
 export const etaLabel = (etaDays: number | null): string => (etaDays === null ? "no ETA" : `~${etaDays} days`);
 
+/** The detail fields a task can carry beyond its title and status — the
+ *  completeness axis the measure reads (5 fields). */
+export const COMPLETENESS_FIELDS = ["priority", "due", "size", "goals", "description"] as const;
+
+/** How many of the completeness fields the task carries (0..5). A blank
+ *  description is not a description — whitespace never counts. */
+export function filledDetailCount(task: TaskRecord): number {
+  let filled = 0;
+  if (task.priority !== undefined && task.priority !== null) filled += 1;
+  if (task.due_date) filled += 1;
+  if (task.size_id) filled += 1;
+  if (task.goals?.length) filled += 1;
+  if (task.description?.trim()) filled += 1;
+  return filled;
+}
+
+/** Mean detail fill across the given tasks as a rounded percent. Done and
+ *  open both count — the measure describes how well the work is specified,
+ *  not how much is left; archived never counts (soft-delete). An empty set
+ *  reads 0 rather than NaN. */
+export function averageCompleteness(tasks: TaskRecord[]): number {
+  const live = tasks.filter((t) => !t.archived);
+  if (live.length === 0) return 0;
+  const filled = live.reduce((sum, t) => sum + filledDetailCount(t), 0);
+  return Math.round((filled / (live.length * COMPLETENESS_FIELDS.length)) * 100);
+}
+
 /** Headline numbers. `loggedHours`/`plannedHours` sum the time buckets —
  *  the window's own split at now, the same rows the time chart draws. The
  *  caller computes those buckets once and passes them in. */
@@ -414,5 +442,8 @@ export function performanceStats(
     completed,
     loggedHours: round2(time.reduce((sum, b) => sum + b.logged, 0)),
     plannedHours: round2(time.reduce((sum, b) => sum + b.planned, 0)),
+    // Snapshot of the scoped records as they stand now — completeness has
+    // no window; the range never enters it.
+    completeness: averageCompleteness(scoped),
   };
 }

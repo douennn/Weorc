@@ -53,7 +53,7 @@ interface AppState {
    * records that carry goal objects (a rename or delete changes them
    * everywhere at once). Suppressed — a goal write is not a task gesture,
    * so nothing here is undoable. nextUp is deliberately untouched: its
-   * carried goal objects have no surface until Home is built. Rejects
+   * carried goal objects have no surface in Home's rendering. Rejects
    * without touching slices so the caller owns the failure policy. */
   refreshGoalWorld: () => Promise<void>;
   /** Status-world refetch after any status write: the catalog together

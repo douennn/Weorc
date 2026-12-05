@@ -1,5 +1,5 @@
 // PerformanceView rendering + interaction: the hero-led three-band layout —
-// forecast stat, six stat cards, state row, history grid — plus zoom, the
+// forecast stat, seven stat cards, state row, history grid — plus zoom, the
 // in-picker presets, and charts that actually render under jsdom (the
 // legend-aware rect stub + animation wait recipe).
 import { MantineProvider } from "@mantine/core";
@@ -85,7 +85,7 @@ function fixture(): PerformanceData {
       ["g1", 3],
       ["g2", 1],
     ]),
-    stats: { openNow: 4, blocked: 1, overdue: 2, completed: 7, loggedHours: 2, plannedHours: 3 },
+    stats: { openNow: 4, blocked: 1, overdue: 2, completed: 7, loggedHours: 2, plannedHours: 3, completeness: 60 },
     workload: [
       { statusId: "s-todo", name: "Todo", count: 3, points: 7 },
       { statusId: "s-doing", name: "Doing", count: 1, points: 3 },
@@ -136,17 +136,27 @@ describe("PerformanceView", () => {
     // Band order: stat cards lead, hero
     // follows — queried in document order, so this pins DOM order.
     const order = [...document.querySelectorAll('[data-testid^="stat-"]')].map((el) => el.getAttribute("data-testid"));
-    expect(order).toEqual(["stat-open-now", "stat-blocked", "stat-overdue", "stat-completed", "stat-logged", "stat-planned", "stat-eta"]);
+    expect(order).toEqual([
+      "stat-open-now",
+      "stat-blocked",
+      "stat-overdue",
+      "stat-completed",
+      "stat-logged",
+      "stat-planned",
+      "stat-completeness",
+      "stat-eta",
+    ]);
     // Hero
     expect(screen.getByTestId("stat-eta")).toHaveTextContent("~8 days");
     expect(screen.getByText(/40 points open at 0.5 points\/day/)).toBeInTheDocument();
-    // Six stat cards
+    // Seven stat cards
     expect(screen.getByTestId("stat-open-now")).toHaveTextContent("4");
     expect(screen.getByTestId("stat-blocked")).toHaveTextContent("1");
     expect(screen.getByTestId("stat-overdue")).toHaveTextContent("2");
     expect(screen.getByTestId("stat-completed")).toHaveTextContent("7");
     expect(screen.getByTestId("stat-logged")).toHaveTextContent("2h");
     expect(screen.getByTestId("stat-planned")).toHaveTextContent("3h");
+    expect(screen.getByTestId("stat-completeness")).toHaveTextContent("60%");
     // State row
     const workload = within(screen.getByTestId("workload-bar"));
     expect(workload.getByText("Todo — 3 · 7pt")).toBeInTheDocument();
