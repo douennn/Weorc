@@ -3,8 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import dayjs from "dayjs";
 import {
+  bucketLabel,
   burnDownData,
   dayRange,
+  dueIn7,
+  duePlannedBuckets,
   forecast,
   freshnessBuckets,
   fromPickerValue,
@@ -12,7 +15,13 @@ import {
   goalCounts,
   granularityFor,
   lastDays,
+  nextDays,
+  nextMonth,
+  nextWeek,
   performanceStats,
+  paceReference,
+  paceTrend,
+  plannedPastDue,
   projectionSeries,
   scopedEntries,
   taskBuckets,
@@ -21,6 +30,8 @@ import {
   thisYear,
   timeBuckets,
   toPickerValue,
+  toYearEnd,
+  unscheduledLoad,
   workloadSegments,
 } from "@/lib/performance";
 import type { Goal, Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
@@ -103,6 +114,25 @@ describe("window and granularity", () => {
     expect(toPickerValue(thisYear(NOW).end)).toBe("2026-12-31");
   });
 
+  it("forward presets: next N days from today (today in), next week/month periods, today to year end", () => {
+    const n7 = nextDays(7, NOW);
+    expect(toPickerValue(n7.start)).toBe("2026-11-11"); // today
+    expect(toPickerValue(n7.end)).toBe("2026-11-17"); // today + 6 — the span "Due next 7 days" counts
+    expect(toPickerValue(nextDays(30, NOW).end)).toBe("2026-12-10");
+
+    // NOW is Wednesday 2026-11-11: this week Nov 9–15 → next week Nov 16–22.
+    expect(toPickerValue(nextWeek(NOW).start)).toBe("2026-11-16");
+    expect(toPickerValue(nextWeek(NOW).end)).toBe("2026-11-22");
+
+    // The whole of December — the mirror of thisMonth.
+    expect(toPickerValue(nextMonth(NOW).start)).toBe("2026-12-01");
+    expect(toPickerValue(nextMonth(NOW).end)).toBe("2026-12-31");
+
+    const ye = toYearEnd(NOW);
+    expect(toPickerValue(ye.start)).toBe("2026-11-11");
+    expect(toPickerValue(ye.end)).toBe("2026-12-31");
+  });
+
   it("a custom range is inclusive of its end day, and a reversed pick normalizes", () => {
     const single = dayRange(new Date(2026, 10, 5), new Date(2026, 10, 5));
     expect(single.from.isSame(dayjs(new Date(2026, 10, 5)).startOf("day"))).toBe(true);
@@ -117,6 +147,23 @@ describe("window and granularity", () => {
     const day = new Date(2026, 0, 5); // local midnight
     expect(toPickerValue(day)).toBe("2026-01-05");
     expect(fromPickerValue("2026-01-05").getTime()).toBe(day.getTime());
+  });
+});
+
+describe("bucketLabel", () => {
+  it("follows the bucket: short date at day, ISO week number at week, short month at month", () => {
+    expect(bucketLabel(dayjs(NOW), "day")).toBe("Nov 11");
+    expect(bucketLabel(dayjs(NOW), "week")).toBe("W46");
+    expect(bucketLabel(dayjs(NOW), "month")).toBe("Nov");
+  });
+
+  it("burnDownData labels its buckets by the chosen granularity", () => {
+    const { from, to } = win(90); // opens 14 Aug, ends 12 Nov
+    const monthly = burnDownData(taskBuckets([], from, to, null, "month"), [], 0, null, NOW, "month");
+    expect(monthly[0]!.date).toBe("Aug"); // the first bucket is partial from the window's start
+    expect(monthly.at(-1)!.date).toBe("Nov");
+    const weekly = burnDownData(taskBuckets([], from, to, null, "week"), [], 0, null, NOW, "week");
+    expect(weekly[0]!.date).toBe("W33");
   });
 });
 
@@ -255,6 +302,163 @@ describe("scopedEntries", () => {
     const entries = [entry(iso(0, 9), iso(0, 10), "t1"), entry(iso(0, 9), iso(0, 10), "t2"), entry(iso(0, 9), iso(0, 10), "t3")];
     expect(scopedEntries(entries, tasks, null)).toHaveLength(3);
     expect(scopedEntries(entries, tasks, G1.id).map((e) => e.task_id)).toEqual(["t1"]);
+  });
+});
+
+describe("duePlannedBuckets", () => {
+  const SIZES: Size[] = [{ id: "sz", name: "M", points: 5 }];
+
+  it("due: own points per open task by due date — overdue inside the window counts, done/archived/before-window never", () => {
+    const { from, to } = win(7); // Nov 5 → Nov 12 under the frozen clock
+    const tasks = [
+      task({ id: "late", due_date: "2026-11-06" }), // overdue, inside the window
+      task({ id: "today", due_date: "2026-11-11", size_id: "sz" }), // due today, 5pt
+      task({ id: "plain" }), // no due date
+      task({ id: "done", due_date: "2026-11-10", is_display_done: true }),
+      task({ id: "ghost", due_date: "2026-11-10", archived: true }),
+      task({ id: "before", due_date: "2026-11-04" }), // before the window opens
+    ];
+    const buckets = duePlannedBuckets(tasks, [], SIZES, from, to, null, NOW);
+    expect(buckets).toHaveLength(7);
+    expect(buckets.map((b) => b.due)).toEqual([0, 1, 0, 0, 0, 0, 5]);
+  });
+
+  it("planned: future interval time only, split at now, one count per task per bucket across the days it touches", () => {
+    const { from, to } = dayRange(dayjs(NOW).subtract(14, "day").toDate(), dayjs(NOW).add(14, "day").toDate());
+    const entries = [
+      entry(iso(-2, 10), iso(-2, 12), "p1"), // fully logged — never planned
+      entry(iso(0, 14), iso(0, 16), "p1"), // spans now — its future half lands today
+      entry(iso(0, 16), iso(0, 18), "p1"), // today again — same task, still one
+      entry(iso(1, 9), iso(1, 11), "p1"), // tomorrow — counts there too
+      entry(iso(1, 9), iso(1, 11), "done"), // future entry on a done task
+    ];
+    const tasks = [
+      task({ id: "p1", size_id: "sz" }), // 5pt
+      task({ id: "done", is_display_done: true, completed_at: iso(-1, 12) }),
+    ];
+    const buckets = duePlannedBuckets(tasks, entries, SIZES, from, to, null, NOW);
+    expect(buckets[12]!.planned).toBe(0); // two days ago: logged, not planned
+    expect(buckets[14]!.planned).toBe(5); // today — once, despite two entries
+    expect(buckets[15]!.planned).toBe(5); // tomorrow — a second day, counted again
+    expect(buckets.reduce((sum, b) => sum + b.planned, 0)).toBe(10); // the done task's entry never counts
+  });
+
+  it("own points on both sides: sized = points, unestimated = 1, goal scope applies", () => {
+    const { from, to } = win(7);
+    const tasks = [
+      task({ id: "a", due_date: "2026-11-11", size_id: "sz", goals: [G1] }), // 5
+      task({ id: "b", due_date: "2026-11-11" }), // unestimated → 1
+      task({ id: "c", due_date: "2026-11-11", goals: [G2] }), // 1
+    ];
+    const entries = [entry(iso(0, 16), iso(0, 18), "a"), entry(iso(0, 16), iso(0, 18), "b")];
+    const all = duePlannedBuckets(tasks, entries, SIZES, from, to, null, NOW);
+    expect(all[6]!).toMatchObject({ due: 7, planned: 6 });
+    const scoped = duePlannedBuckets(tasks, entries, SIZES, from, to, G1.id, NOW);
+    expect(scoped[6]!).toMatchObject({ due: 5, planned: 5 });
+  });
+
+  it("granularity: the window's auto rule by default; a pinned scale buckets by week or calendar month", () => {
+    const { from, to } = win(90); // auto = weekly (90 > 42 days)
+    const tasks = [task({ id: "w", due_date: "2026-11-11" })];
+    expect(duePlannedBuckets(tasks, [], SIZES, from, to, null, NOW)).toHaveLength(13);
+    expect(duePlannedBuckets(tasks, [], SIZES, from, to, null, NOW, "week")).toHaveLength(13);
+    const monthly = duePlannedBuckets(tasks, [], SIZES, from, to, null, NOW, "month");
+    expect(monthly).toHaveLength(4);
+    expect(monthly.at(-1)!.due).toBe(1);
+    expect(duePlannedBuckets(tasks, [], SIZES, from, to, null, NOW, "day")).toHaveLength(90);
+  });
+});
+
+describe("planning metrics", () => {
+  const SIZES: Size[] = [{ id: "sz", name: "M", points: 5 }];
+  const { from, to } = win(7); // Nov 5 → Nov 12 under the frozen clock
+
+  it("paceReference: window pace × the bucket's own span, nulls at zero pace", () => {
+    const daily = duePlannedBuckets([], [], SIZES, from, to, null, NOW);
+    expect(paceReference(daily, 2)).toEqual([2, 2, 2, 2, 2, 2, 2]); // day buckets ×1
+
+    const bounds = win(90);
+    const weekly = duePlannedBuckets([], [], SIZES, bounds.from, bounds.to, null, NOW, "week");
+    expect(paceReference(weekly, 2)[0]).toBe(14); // 7-day bucket
+
+    const monthly = duePlannedBuckets([], [], SIZES, bounds.from, bounds.to, null, NOW, "month");
+    expect(paceReference(monthly, 2)[0]).toBe(36); // first bucket: 14 Aug → 1 Sep = 18 days
+
+    expect(paceReference(daily, 0)).toEqual([null, null, null, null, null, null, null]);
+  });
+
+  it("paceReference: a bucket spanning a DST transition counts calendar days, not raw hours", () => {
+    // US spring-forward 2026-03-08: the week Mar 2–9 is 167 real hours —
+    // a raw ms÷864e5 diff floors to 6 and halves the line for that
+    // bucket. Calendar diff says 7. Trivially true in UTC, failing in
+    // any DST timezone the moment the math regresses.
+    const week = { start: dayjs(new Date(2026, 2, 2)), end: dayjs(new Date(2026, 2, 9)), due: 0, planned: 0 };
+    expect(paceReference([week], 2)).toEqual([14]);
+    const march = { start: dayjs(new Date(2026, 2, 1)), end: dayjs(new Date(2026, 3, 1)), due: 0, planned: 0 };
+    expect(paceReference([march], 1)).toEqual([31]);
+  });
+
+  it("dueIn7: forward-only from today — points and days-equivalent, goal-scoped, zero pace honest", () => {
+    const tasks = [
+      task({ id: "today", due_date: "2026-11-11" }), // 1pt, in [today, +7)
+      task({ id: "soon", due_date: "2026-11-17", size_id: "sz", goals: [G1] }), // day+6 — last included day, 5pt
+      task({ id: "late", due_date: "2026-11-10" }), // overdue — the other stat's fact
+      task({ id: "far", due_date: "2026-11-18" }), // day+7 — outside
+      task({ id: "none" }), // no due date
+    ];
+    expect(dueIn7(tasks, SIZES, null, NOW, 2)).toEqual({ count: 2, daysEquivalent: 3 });
+    expect(dueIn7(tasks, SIZES, G1.id, NOW, 2)).toEqual({ count: 1, daysEquivalent: 2.5 });
+    expect(dueIn7(tasks, SIZES, null, NOW, 0)).toEqual({ count: 2, daysEquivalent: null });
+  });
+
+  it("unscheduledLoad: the two overlapping numbers as task counts — no due date, no future block", () => {
+    const tasks = [
+      task({ id: "neither" }), // counts in both
+      task({ id: "dated-only", due_date: "2026-11-20" }),
+      task({ id: "blocked-only", size_id: "sz" }), // future block below — planned
+      task({ id: "spanner" }), // block spans now — has future time
+      task({ id: "stamped", due_date: "2026-11-20" }), // only past blocks → unplanned
+      task({ id: "gone", archived: true }), // excluded
+    ];
+    const entries = [
+      entry(iso(1, 9), iso(1, 10), "blocked-only"), // future
+      entry(iso(0, 10), iso(0, 16), "spanner"), // spans now (15:00) → future half
+      entry(iso(-2, 9), iso(-2, 10), "stamped"), // past only
+    ];
+    expect(unscheduledLoad(tasks, entries, null, NOW)).toEqual({ undated: 3, unplanned: 3 }); // neither, blocked-only, spanner / neither, dated-only, stamped
+  });
+
+  it("paceTrend: days-split halves, cleared ÷ days per side, zero-day side null", () => {
+    const tasks = [
+      task({ id: "a", completed_at: iso(-6, 12), size_id: "sz" }), // Nov 5 → first half
+      task({ id: "b", completed_at: iso(-5, 12) }), // Nov 6 → first
+      task({ id: "c", completed_at: iso(-1, 12), size_id: "sz" }), // Nov 10 → second
+      task({ id: "old", completed_at: iso(-40, 12) }), // outside the window
+      task({ id: "ghost", completed_at: iso(-5, 12), archived: true }),
+    ];
+    // 7 days → first 3 (Nov 5–7), second 4 (Nov 8–11).
+    expect(paceTrend(tasks, SIZES, null, from, to)).toEqual({ first: 2, second: 1.25 });
+    const oneDay = dayRange(dayjs(NOW).startOf("day").toDate(), dayjs(NOW).startOf("day").toDate());
+    expect(paceTrend([], SIZES, null, oneDay.from, oneDay.to)).toEqual({ first: null, second: 0 });
+  });
+
+  it("plannedPastDue: earliest future block's day after the due date — on-time and blockless-overdue never count", () => {
+    const tasks = [
+      task({ id: "late-plan", due_date: "2026-11-10" }), // block tomorrow → after due
+      task({ id: "on-time", due_date: "2026-11-11" }), // block later today → same day, on time
+      task({ id: "spanning", due_date: "2026-11-10" }), // spans now → remainder lands today, after due
+      task({ id: "blockless", due_date: "2026-11-01" }), // overdue, no future block → other stat
+      task({ id: "no-due" }), // future block, no due date
+      task({ id: "done", due_date: "2026-11-10", is_display_done: true }), // not open
+    ];
+    const entries = [
+      entry(iso(1, 9), iso(1, 10), "late-plan"),
+      entry(iso(0, 16), iso(0, 18), "on-time"),
+      entry(iso(0, 10), iso(0, 16), "spanning"), // contains now
+      entry(iso(1, 9), iso(1, 10), "no-due"),
+      entry(iso(1, 9), iso(1, 10), "done"),
+    ];
+    expect(plannedPastDue(tasks, entries, null, NOW)).toBe(2); // late-plan + spanning
   });
 });
 
@@ -449,7 +653,7 @@ describe("state, freshness, and forecast contracts", () => {
     const buckets = taskBuckets(tasks, from, to, null);
     expect(buckets).toHaveLength(7);
     const tail = futureBuckets(from, to, "day", 7, NOW);
-    const data = burnDownData(buckets, tail, 2, 7, NOW);
+    const data = burnDownData(buckets, tail, 2, 7, NOW, "day");
 
     const last = data[buckets.length - 1]!;
     expect(last.ideal).toBe(0); // the plan reaches zero at window end

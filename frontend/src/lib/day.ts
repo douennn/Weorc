@@ -158,6 +158,12 @@ export function localShortDate(instant: Date): string {
   return new Intl.DateTimeFormat(browserLocale(), { month: "short", day: "numeric" }).format(instant);
 }
 
+/** An instant's short month name ("Dec"), in the browser's language —
+ *  the month-granular axis label. Same no-pin rule as localShortDate. */
+export function localMonthLabel(instant: Date): string {
+  return new Intl.DateTimeFormat(browserLocale(), { month: "short" }).format(instant);
+}
+
 // --- due display -----------------------------------------------------------
 
 export interface DueMeta {

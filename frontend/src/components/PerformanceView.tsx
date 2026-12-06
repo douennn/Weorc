@@ -7,7 +7,7 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { Button, Group, Paper, SegmentedControl, SimpleGrid, Text, UnstyledButton } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
-import { BarChart, LineChart } from "@mantine/charts";
+import { BarChart, CompositeChart, LineChart } from "@mantine/charts";
 // The chart stylesheet rides this module, not the entry: nothing on the
 // startup path can render a chart, so the entry should not parse rules for
 // one. Vite loads it with the Performance route's chunk.
@@ -16,16 +16,23 @@ import type { Goal, TaskRecord } from "@/lib/types";
 import type { PerformanceData } from "@/lib/usePerformanceData";
 import { localDateLabel, localShortDate } from "@/lib/day";
 import {
+  bucketLabel,
   burnDownData,
   etaLabel,
   fromPickerValue,
   lastDays,
+  nextDays,
+  nextMonth,
+  nextWeek,
+  paceReference,
   thisMonth,
   thisWeek,
   thisYear,
   toPickerValue,
+  toYearEnd,
   WINDOW_PRESETS,
   type DateRange,
+  type DuePlannedBucket,
   type FreshnessAxis,
   type Granularity,
   type TaskBucket,
@@ -35,10 +42,11 @@ import { FreshnessBars, WorkloadBar } from "@/components/PerformanceStateCharts"
 import { FocusPopover } from "@/components/FocusPopover";
 import { defaultRange } from "@/lib/performanceScope";
 
-type ChartKey = "burndown" | "volume" | "time" | "goals" | "workload" | "freshness";
+type ChartKey = "burndown" | "dueplanned" | "volume" | "time" | "goals" | "workload" | "freshness";
 
 const TITLES: Record<ChartKey, string> = {
   burndown: "Burn down — remaining, scope, pace projection",
+  dueplanned: "Due vs planned — points by period",
   volume: "Volume — created vs completed",
   time: "Time — logged vs planned",
   goals: "Where it went — by goal",
@@ -53,13 +61,38 @@ const FRESH_TITLES: Record<FreshnessAxis, string> = {
   touched: "Since last touch (days)",
 };
 
-const label = (b: TaskBucket) => localShortDate(b.start.toDate());
+// The bucket-axis selector both scaled charts carry — one list, two
+// controls (each with its own testid and its own pick).
+const SCALE_OPTIONS = [
+  { value: "day", label: "Days" },
+  { value: "week", label: "Weeks" },
+  { value: "month", label: "Months" },
+];
 
-function VolumeChart({ buckets, h }: { buckets: TaskBucket[]; h: number }) {
+function DuePlannedChart({ buckets, granularity, pace, h }: { buckets: DuePlannedBucket[]; granularity: Granularity; pace: number; h: number }) {
+  const line = paceReference(buckets, pace);
+  const data = buckets.map((b, i) => ({ date: bucketLabel(b.start, granularity), due: b.due, planned: b.planned, pace: line[i] }));
+  return (
+    <CompositeChart
+      h={h}
+      data={data}
+      dataKey="date"
+      series={[
+        { name: "due", color: "orange", type: "bar" },
+        { name: "planned", color: "teal", type: "bar" },
+        { name: "pace", color: "gray", type: "line", strokeDasharray: "4 4" },
+      ]}
+      valueFormatter={(v) => `${v} pts`}
+      withLegend
+    />
+  );
+}
+
+function VolumeChart({ buckets, granularity, h }: { buckets: TaskBucket[]; granularity: Granularity; h: number }) {
   return (
     <BarChart
       h={h}
-      data={buckets.map((b) => ({ date: label(b), created: b.created, completed: b.completed }))}
+      data={buckets.map((b) => ({ date: bucketLabel(b.start, granularity), created: b.created, completed: b.completed }))}
       dataKey="date"
       series={[
         { name: "created", color: "gray" },
@@ -88,12 +121,12 @@ function BurnDownChart({ data, etaDays, h }: { data: Record<string, unknown>[]; 
   );
 }
 
-function TimeChart({ time, h }: { time: TimeBucket[]; h: number }) {
+function TimeChart({ time, granularity, h }: { time: TimeBucket[]; granularity: Granularity; h: number }) {
   return (
     <BarChart
       h={h}
       type="stacked"
-      data={time.map((b) => ({ date: localShortDate(b.start.toDate()), logged: b.logged, planned: b.planned }))}
+      data={time.map((b) => ({ date: bucketLabel(b.start, granularity), logged: b.logged, planned: b.planned }))}
       dataKey="date"
       series={[
         { name: "logged", color: "teal" },
@@ -150,17 +183,33 @@ function GoalRows({ counts, goals }: { counts: Map<string, number>; goals: Goal[
   );
 }
 
-function StatBlock({ label: name, value, testId }: { label: string; value: string; testId: string }) {
+function StatBlock({ label: name, value, sub, testId, style }: { label: string; value: string; sub?: string; testId: string; style?: CSSProperties }) {
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm" radius="md" style={style}>
       <Text size="xs" c="dimmed">
         {name}
       </Text>
       <Text fw={700} size="xl" data-testid={testId}>
         {value}
       </Text>
+      {sub && (
+        <Text size="xs" c="dimmed">
+          {sub}
+        </Text>
+      )}
     </Paper>
   );
+}
+
+/** The pace trend's read: arrow + percent change with both rates
+ *  spelled out — direction is a fact, never a color. */
+function trendRead(t: { first: number | null; second: number | null }): { value: string; sub: string } {
+  const { first, second } = t;
+  if (first === null || second === null) return { value: "—", sub: "not enough days in the window" };
+  const sub = `${first} → ${second} pts/day`;
+  if (first === 0) return { value: second === 0 ? "→ flat" : "↑ from zero", sub };
+  const pct = Math.round(((second - first) / first) * 100);
+  return { value: `${pct > 0 ? "↑" : pct < 0 ? "↓" : "→"} ${Math.abs(pct)}%`, sub };
 }
 
 function ChartCard({ title, expandLabel, onExpand, children, style }: { title: string; expandLabel: string; onExpand: () => void; children: ReactNode; style?: CSSProperties }) {
@@ -204,8 +253,11 @@ export interface PerformanceViewProps {
   onRangeChange: (range: DateRange) => void;
   onGoalChange: (goalId: string | null) => void;
   onRootChange: (rootId: string | null) => void;
+  /** The due/planned chart's bucket axis (the selector's shown value —
+   *  the auto rule's granularity until overridden). */
+  dueScale: Granularity;
+  onDueScaleChange: (granularity: Granularity) => void;
 }
-
 export function PerformanceView({
   data,
   goals,
@@ -218,16 +270,19 @@ export function PerformanceView({
   onRangeChange,
   onGoalChange,
   onRootChange,
+  dueScale,
+  onDueScaleChange,
 }: PerformanceViewProps) {
   const [zoom, setZoom] = useState<ChartKey | null>(null);
   // The freshness chart's axis — session state like every other transient
   // control on the page: the buckets are computed for both axes already.
   const [freshAxis, setFreshAxis] = useState<FreshnessAxis>("created");
-  const { buckets, time, goalCounts, stats, workload, freshness, idle, forecast, granularity, burnBuckets, burnFuture } = data;
+  const { buckets, time, goalCounts, stats, workload, freshness, idle, forecast, granularity, burnBuckets, burnFuture, duePlanned, dueIn7, unscheduled, trend, plannedPastDue } = data;
   const freshTitle = FRESH_TITLES[freshAxis];
   const freshBuckets = freshAxis === "created" ? freshness : idle;
   const hours = (n: number) => `${n}h`;
-  const burnData = burnDownData(burnBuckets, burnFuture, stats.openNow, forecast.etaDays, new Date());
+  const burnData = burnDownData(burnBuckets, burnFuture, stats.openNow, forecast.etaDays, new Date(), burnScale);
+  const trendText = trendRead(trend);
 
   /** Heights the drawn (SVG) charts; the row/list panels size themselves. */
   const chart = (key: ChartKey, drawnHeight: number): ReactNode => {
@@ -243,21 +298,32 @@ export function PerformanceView({
                 size="xs"
                 value={burnScale}
                 onChange={(v) => onBurnScaleChange(v as Granularity)}
-                data={[
-                  { value: "day", label: "Days" },
-                  { value: "week", label: "Weeks" },
-                  { value: "month", label: "Months" },
-                ]}
+                data={SCALE_OPTIONS}
                 data-testid="burndown-scale"
               />
             </Group>
             <BurnDownChart data={burnData} etaDays={forecast.etaDays} h={drawnHeight} />
           </>
         );
+      case "dueplanned":
+        return (
+          <>
+            <Group justify="flex-end" mb={4}>
+              <SegmentedControl
+                size="xs"
+                value={dueScale}
+                onChange={(v) => onDueScaleChange(v as Granularity)}
+                data={SCALE_OPTIONS}
+                data-testid="dueplanned-scale"
+              />
+            </Group>
+            <DuePlannedChart buckets={duePlanned} granularity={dueScale} pace={forecast.pace} h={drawnHeight} />
+          </>
+        );
       case "volume":
-        return <VolumeChart buckets={buckets} h={drawnHeight} />;
+        return <VolumeChart buckets={buckets} granularity={granularity} h={drawnHeight} />;
       case "time":
-        return <TimeChart time={time} h={drawnHeight} />;
+        return <TimeChart time={time} granularity={granularity} h={drawnHeight} />;
       case "goals":
         return <GoalRows counts={goalCounts} goals={goals} />;
       case "workload":
@@ -321,6 +387,22 @@ export function PerformanceView({
         </Paper>
       ) : (
         <>
+          {/* The planning band — forward-looking counts full width between
+              the stats and the hero; points stay on the charts. */}
+          <Group align="stretch" gap="sm" wrap="wrap" data-testid="planning-band">
+              <StatBlock
+                label="Due next 7 days"
+                value={String(dueIn7.count)}
+                sub={dueIn7.daysEquivalent === null ? "no pace to compare" : `≈ ${dueIn7.daysEquivalent}d of work at current pace`}
+                testId="stat-due7"
+                style={{ flex: 1, minWidth: 190 }}
+              />
+              <StatBlock label="Undated" value={String(unscheduled.undated)} sub="open work with no due date" testId="stat-undated" style={{ flex: 1, minWidth: 190 }} />
+              <StatBlock label="Unplanned" value={String(unscheduled.unplanned)} sub="open work with no future block" testId="stat-unplanned" style={{ flex: 1, minWidth: 190 }} />
+              <StatBlock label="Planned past due" value={String(plannedPastDue)} sub="earliest block lands after the due date" testId="stat-pastdue" style={{ flex: 1, minWidth: 190 }} />
+              <StatBlock label="Pace trend" value={trendText.value} sub={trendText.sub} testId="stat-trend" style={{ flex: 1, minWidth: 190 }} />
+          </Group>
+
           {/* Hero — the forecast, under the numbers it projects from. */}
           <Group align="stretch" gap="sm" wrap="wrap">
             <Paper withBorder p="md" radius="md" style={{ width: 240, display: "flex", flexDirection: "column", justifyContent: "center" }}>
@@ -345,6 +427,11 @@ export function PerformanceView({
               {chart("burndown", 220)}
             </ChartCard>
           </Group>
+
+          {/* Due vs planned — its own full-width band under the hero. */}
+          <ChartCard title={TITLES.dueplanned} expandLabel="expand-dueplanned" onExpand={() => setZoom("dueplanned")}>
+            {chart("dueplanned", 200)}
+          </ChartCard>
 
           {/* State band — snapshots of now. */}
           <Group align="stretch" gap="sm" wrap="wrap">
@@ -393,12 +480,19 @@ interface ToolbarProps {
 
 function PerformanceToolbar({ range, goalId, rootId, goals, records, onRangeChange, onGoalChange, onRootChange }: ToolbarProps) {
   // Preselected ranges, rendered inside the picker next to the calendar:
-  // the calendar periods answer "since the period opened", the trailing-N
-  // presets answer "recently" — periods first.
+  // the calendar periods answer "since the period opened", the forward
+  // presets answer "what's coming" (planning), the trailing-N presets
+  // answer "recently" — periods first, then forward, then trailing.
   const presets = [
     { label: "This week", ...thisWeek() },
     { label: "This month", ...thisMonth() },
     { label: "This year", ...thisYear() },
+    { label: "Next week", ...nextWeek() },
+    { label: "Next month", ...nextMonth() },
+    { label: "Next 7 days", ...nextDays(7) },
+    { label: "Next 30 days", ...nextDays(30) },
+    { label: "Next 90 days", ...nextDays(90) },
+    { label: "Today → year end", ...toYearEnd() },
     ...WINDOW_PRESETS.map((days) => ({ label: `Last ${days} days`, ...lastDays(days) })),
   ].map(({ label, start, end }) => ({
     value: [toPickerValue(start), toPickerValue(end)] as [string, string],

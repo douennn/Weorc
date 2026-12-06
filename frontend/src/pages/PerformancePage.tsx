@@ -29,7 +29,10 @@ export default function PerformancePage() {
   // week beyond); a pick pins it for the session. The window itself stays
   // the range picker's — this only buckets inside it.
   const [burnScale, setBurnScale] = useState<Granularity | null>(null);
-  const data = usePerformanceData(range, goalId, effectiveRoot, burnScale);
+  // The due/planned chart's bucket axis: same auto rule, separate pick —
+  // each selector owns the chart it sits on.
+  const [dueScale, setDueScale] = useState<Granularity | null>(null);
+  const data = usePerformanceData(range, goalId, effectiveRoot, burnScale, dueScale);
 
   return (
     <div className="fill-column">
@@ -53,6 +56,8 @@ export default function PerformancePage() {
           onRangeChange={setRange}
           onGoalChange={setGoalId}
           onRootChange={onRoot}
+          dueScale={data.dueGranularity}
+          onDueScaleChange={setDueScale}
         />
       </div>
     </div>

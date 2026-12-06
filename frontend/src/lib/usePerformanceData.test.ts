@@ -62,6 +62,11 @@ describe("usePerformanceData — root × goal scope", () => {
   it("the full world counts every open task", () => {
     const { result } = render(null, null);
     expect(result.current.stats.openNow).toBe(4);
+    // No fixture task carries a due date or an interval — the new
+    // planning metrics read the same scoped set as openNow.
+    expect(result.current.unscheduled).toEqual({ undated: 4, unplanned: 4 });
+    expect(result.current.dueIn7.count).toBe(0);
+    expect(result.current.plannedPastDue).toBe(0);
   });
 
   it("the root scopes to the rooted subtree", () => {
@@ -80,5 +85,6 @@ describe("usePerformanceData — root × goal scope", () => {
     const { result } = render("g1", "p");
     // a only: inside the subtree AND tagged.
     expect(result.current.stats.openNow).toBe(1);
+    expect(result.current.unscheduled.undated).toBe(1);
   });
 });

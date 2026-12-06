@@ -80,6 +80,12 @@ function fixture(): PerformanceData {
     burnGranularity: "day",
     burnBuckets: buckets,
     burnFuture: future,
+    dueGranularity: "day",
+    duePlanned: [0, 1, 2].map((i) => ({ start: dayAt(i - 2), end: dayAt(i - 1), due: i, planned: 3 - i })),
+    dueIn7: { count: 2, daysEquivalent: 3 },
+    unscheduled: { undated: 5, unplanned: 4 },
+    trend: { first: 0.4, second: 0.6 },
+    plannedPastDue: 2,
     time: Array.from({ length: 7 }, (_, i) => ({
       start: monday.add(i, "day"),
       end: monday.add(i + 1, "day"),
@@ -104,6 +110,7 @@ function fixture(): PerformanceData {
 function renderView(onRangeChange = vi.fn(), onGoalChange = vi.fn()) {
   const onRootChange = vi.fn();
   const onBurnScaleChange = vi.fn();
+  const onDueScaleChange = vi.fn();
   render(
     <MantineProvider env="test">
       <PerformanceView
@@ -115,13 +122,15 @@ function renderView(onRangeChange = vi.fn(), onGoalChange = vi.fn()) {
         rootId={null}
         burnScale="day"
         onBurnScaleChange={onBurnScaleChange}
+        dueScale="day"
+        onDueScaleChange={onDueScaleChange}
         onRangeChange={onRangeChange}
         onGoalChange={onGoalChange}
         onRootChange={onRootChange}
       />
     </MantineProvider>,
   );
-  return { onRangeChange, onGoalChange, onRootChange, onBurnScaleChange };
+  return { onRangeChange, onGoalChange, onRootChange, onBurnScaleChange, onDueScaleChange };
 }
 
 // jsdom measures nothing: a blanket nonzero rect hands the legend the plot's
@@ -154,6 +163,11 @@ describe("PerformanceView", () => {
       "stat-planned",
       "stat-completeness",
       "stat-stale",
+      "stat-due7",
+      "stat-undated",
+      "stat-unplanned",
+      "stat-pastdue",
+      "stat-trend",
       "stat-eta",
     ]);
     // Hero
@@ -173,6 +187,13 @@ describe("PerformanceView", () => {
     expect(workload.getByText("Todo — 3 · 7pt")).toBeInTheDocument();
     expect(workload.getByText("Doing — 1 · 3pt")).toBeInTheDocument();
     expect(screen.getByTestId("freshness-bars")).toBeInTheDocument();
+    expect(screen.getByText("Due vs planned — points by period")).toBeInTheDocument();
+    expect(screen.getByTestId("planning-band")).toBeInTheDocument();
+    expect(screen.getByTestId("stat-due7")).toHaveTextContent("2");
+    // The trend's read pins the direction convention: second half above
+    // first → up (the fixture runs 0.4 → 0.6 pts/day).
+    expect(screen.getByTestId("stat-trend")).toHaveTextContent("↑ 50%");
+    expect(screen.getByText("0.4 → 0.6 pts/day")).toBeInTheDocument();
     // Toolbar: the range picker, and the one Focus control that holds
     // both selectors (its sections are pinned in FocusPopover.test).
     expect(screen.getByLabelText("Date range")).toBeInTheDocument();
@@ -208,6 +229,14 @@ describe("PerformanceView", () => {
     expect(onBurnScaleChange).toHaveBeenCalledWith("month");
   });
 
+  it("the due/planned chart's axis selector hands the picked granularity to the page", async () => {
+    const user = userEvent.setup();
+    const { onDueScaleChange } = renderView();
+
+    await user.click(within(screen.getByTestId("dueplanned-scale")).getByText("Months"));
+    expect(onDueScaleChange).toHaveBeenCalledWith("month");
+  });
+
   it("hands window, goal, and root changes to the page", async () => {
     const user = userEvent.setup();
     const { onRangeChange, onGoalChange, onRootChange } = renderView();
@@ -230,13 +259,26 @@ describe("PerformanceView", () => {
     expect(onRootChange).toHaveBeenCalledWith("r1");
   });
 
-  it("lists the calendar periods first, then the trailing presets", async () => {
+  it("lists periods first, then forward, then trailing presets", async () => {
     const user = userEvent.setup();
     renderView();
     await user.click(screen.getByLabelText("Date range"));
 
     const labels = [...document.querySelectorAll("[data-preset]")].map((el) => el.textContent);
-    expect(labels).toEqual(["This week", "This month", "This year", "Last 7 days", "Last 30 days", "Last 90 days"]);
+    expect(labels).toEqual([
+      "This week",
+      "This month",
+      "This year",
+      "Next week",
+      "Next month",
+      "Next 7 days",
+      "Next 30 days",
+      "Next 90 days",
+      "Today → year end",
+      "Last 7 days",
+      "Last 30 days",
+      "Last 90 days",
+    ]);
   });
 
   it("carries no clear affordance while the window is the plain default", async () => {
@@ -261,6 +303,8 @@ describe("PerformanceView", () => {
           rootId={null}
           burnScale="day"
           onBurnScaleChange={vi.fn()}
+          dueScale="day"
+          onDueScaleChange={vi.fn()}
           onRangeChange={onRangeChange}
           onGoalChange={vi.fn()}
           onRootChange={vi.fn()}
@@ -305,19 +349,21 @@ describe("PerformanceView", () => {
     renderView();
     await waitFor(() => expect(document.querySelectorAll("path.recharts-rectangle").length).toBeGreaterThan(0));
     await waitFor(() => expect(document.querySelectorAll("path.recharts-curve").length).toBeGreaterThan(0));
-    // Three charts: volume, hero burn down, time.
-    expect(document.querySelectorAll("svg.recharts-surface").length).toBe(3);
+    // Four charts: volume, hero burn down, time, due vs planned.
+    expect(document.querySelectorAll("svg.recharts-surface").length).toBe(4);
   });
 
   it("mounts the time chart with both series", async () => {
     // Tick TEXT is not assertable under jsdom — recharts' preserveEnd
     // filtering measures label widths, which jsdom fakes. The legend is the
     // reliable mount proof; the bucketed data itself is covered by the
-    // timeBuckets unit tests.
+    // timeBuckets unit tests. "planned" rides two legends now — the time
+    // chart's and the due/planned chart's — so exactly two occurrences pin
+    // both mounts.
     stubChartRects();
     renderView();
     expect(await screen.findByText("logged")).toBeInTheDocument();
-    expect(screen.getByText("planned")).toBeInTheDocument();
+    expect(screen.getAllByText("planned")).toHaveLength(2);
   });
 
   it("expands every chart from its title and back", async () => {
@@ -326,7 +372,7 @@ describe("PerformanceView", () => {
     const user = userEvent.setup();
     renderView();
 
-    for (const key of ["burndown", "volume", "time", "goals", "workload", "freshness"] as const) {
+    for (const key of ["burndown", "dueplanned", "volume", "time", "goals", "workload", "freshness"] as const) {
       await user.click(screen.getByRole("button", { name: `expand-${key}` }));
       expect(screen.getByRole("button", { name: "Back to grid" })).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Back to grid" }));
@@ -351,6 +397,8 @@ describe("PerformanceView", () => {
           rootId={null}
           burnScale="day"
           onBurnScaleChange={vi.fn()}
+          dueScale="day"
+          onDueScaleChange={vi.fn()}
           onRangeChange={vi.fn()}
           onGoalChange={vi.fn()}
           onRootChange={vi.fn()}
@@ -373,6 +421,8 @@ describe("PerformanceView", () => {
           rootId={null}
           burnScale="day"
           onBurnScaleChange={vi.fn()}
+          dueScale="day"
+          onDueScaleChange={vi.fn()}
           onRangeChange={vi.fn()}
           onGoalChange={vi.fn()}
           onRootChange={vi.fn()}
