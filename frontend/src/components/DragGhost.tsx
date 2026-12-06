@@ -4,7 +4,7 @@ import { DragOverlayCard } from "@/components/DragOverlayCard";
 import { TaskStatusDot } from "@/components/StatusDot";
 import { unset } from "@/components/Unset";
 import { dueMeta, localDateLabel, todayLocal } from "@/lib/day";
-import type { ColumnDef, ColumnId } from "@/lib/table";
+import { ownTerminal, type ColumnDef, type ColumnId } from "@/lib/table";
 import type { Status, TaskRecord } from "@/lib/types";
 
 // The tree's drag ghost: a picture of the row being dragged, not the row
@@ -27,7 +27,7 @@ interface DragGhostProps {
 }
 
 export function DragGhost({ task, columns, statuses }: DragGhostProps) {
-  const done = task.is_display_done;
+  const done = ownTerminal(task);
   const held = task.blocked || statuses.some((s) => s.id === task.status_id && s.blocking);
   const meta = dueMeta(task.due_date, todayLocal());
 
@@ -41,7 +41,7 @@ export function DragGhost({ task, columns, statuses }: DragGhostProps) {
           <Fragment key="status">
             <TaskStatusDot status={statuses.find((s) => s.id === task.status_id)} held={held} />
             <Text size="sm" c={held ? "orange" : undefined} truncate style={{ maxWidth: 110 }}>
-              {task.status_display}
+              {task.status_name}
             </Text>
           </Fragment>
         );

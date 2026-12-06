@@ -41,7 +41,10 @@ const goalsTriggerBtn: React.CSSProperties = {
 
 // StatusEditor: every status is pickable (all are own-able); picking a done
 // status routes through the sweep-aware complete on the row side, anything
-// else through moveStatus. The dot paints the status's own colour, held
+// else through moveStatus. The trigger reads the OWN status — the dot's
+// status too, never the subtree roll-up: a parent whose children all
+// resolve stays on its own status here, with the ready badge carrying the
+// collective fact. The dot paints the status's own colour, held
 // overriding to orange (the Blocked label's plumbing); the name tints
 // orange while held.
 export function StatusEditor({
@@ -63,7 +66,7 @@ export function StatusEditor({
         <button data-testid={testid} style={cellBtn} aria-label={`Status of ${task.title}`}>
           <TaskStatusDot status={own} held={held} />
           <Text size="sm" c={held ? "orange" : undefined} style={{ maxWidth: 110 }} truncate>
-            {task.status_display}
+            {task.status_name}
           </Text>
         </button>
       </Menu.Target>

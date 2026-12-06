@@ -61,6 +61,8 @@ const RECORDS: TaskRecord[] = [
     status_id: "s-done",
     status_name: "Done",
     status_display: "Done",
+    status_type: "done",
+    is_own_done: true,
     is_display_done: true,
   }),
   record({ id: "b", title: "Walk the dog", position: "0000000040", priority: 3, size_id: "sz-m", size_name: "M", due_date: "2999-10-10" }),
@@ -252,6 +254,57 @@ describe("TreeTable — rows, search & filters", () => {
 
     await user.click(screen.getByTestId("filter-show-completed"));
     expect(titles()).toContain("Old chore");
+  });
+
+  it("a parent whose subtree is all done stays an open row — ready badge, not the done state", async () => {
+    const user = userEvent.setup();
+    stubBindings(
+      treeStubs([
+        record({
+          id: "p",
+          title: "Kitchen reno",
+          position: "0000000010",
+          // The server's roll-up: the subtree reads done while the parent's
+          // own status is still open.
+          status_display: "Done",
+          ready_to_complete: true,
+          is_display_done: true,
+          done_count: 1,
+          total_count: 1,
+        }),
+        record({
+          id: "c",
+          title: "Pick tile samples",
+          parent_id: "p",
+          position: "0000000020",
+          status_id: "s-done",
+          status_name: "Done",
+          status_display: "Done",
+          status_type: "done",
+          is_own_done: true,
+          is_display_done: true,
+        }),
+        record({ id: "b", title: "Walk the dog", position: "0000000040" }),
+      ]),
+    );
+
+    renderWithRouter(routes, ["/tree"]);
+    await screen.findByText("Kitchen reno");
+
+    const parentRow = screen.getByText("Kitchen reno").closest("[data-testid='task-row']");
+    // No dim, no strike, no done mark — the roll-up is display-only.
+    expect(parentRow).not.toHaveAttribute("data-done");
+    // The tint spans the row, rail included — the CSS mirrors it onto the
+    // sticky trailing cell off this attribute.
+    expect(parentRow).toHaveAttribute("data-ready", "true");
+    // The collective fact lands as the ready badge; the status cell keeps
+    // the parent's own status instead of the roll-up's Done.
+    expect(screen.getByTestId("ready-chip")).toBeInTheDocument();
+    expect(screen.getByTestId("task-status-p")).toHaveTextContent("Todo");
+
+    // Show-completed off: the child hides, the parent stays.
+    await user.click(screen.getByTestId("filter-show-completed"));
+    expect(titles()).toEqual(["Kitchen reno", "Walk the dog"]);
   });
 
   it("inbox filter narrows to the derived untriaged fact", async () => {

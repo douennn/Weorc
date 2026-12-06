@@ -121,6 +121,17 @@ tbody tr:hover > .trailingCell {
   background: var(--tr-hover-bg, var(--table-hover-color));
 }
 
+/* The ready tint mirrors onto the rail for the same reason the drop tint
+   does: the sticky cell's opaque fill paints over the tr's own background,
+   which would end the row short of its own menu button. After the hover
+   mirror — the row's inline fill wins under the pointer (an inline
+   background beats Mantine's hover rule on the tr), so the rail must too;
+   the drop rule below outranks both on specificity, so a drop over a ready
+   row still reads as the drop. */
+tbody tr[data-ready] > .trailingCell {
+  background-color: var(--mantine-color-green-0);
+}
+
 /* The drop state paints in the row's own pass: the tint rides the tr's
    inline background (TaskRow) and the accent bar is an inset shadow on
    the leading cell — both snap to the pixel grid WITH the row, so the

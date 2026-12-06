@@ -4,7 +4,7 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { IconChevronRight, IconSubtask, IconGripVertical } from "@tabler/icons-react";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 import type { ColumnDef, ColumnId, ProtoRow } from "@/lib/table";
-import { sizeLetterFor, TRAILING_FRAME } from "@/lib/table";
+import { ownTerminal, sizeLetterFor, TRAILING_FRAME } from "@/lib/table";
 import { dueMeta, plainDate, todayLocal } from "@/lib/day";
 import { DueEditor, GoalsEditor, PriorityEditor, SizeEditor, StatusEditor } from "@/components/CellEditors";
 import { BlockersTag, BlockedChip } from "@/components/HoldLabels";
@@ -114,8 +114,10 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
   const task = row.task;
   const depth = row.depth;
   const hasChildren = row.hasChildren;
-  // Done-ness: the server's display-done fact — no client re-derivation.
-  const done = task.is_display_done;
+  // Done-ness is the row's own status. The subtree roll-up is display-only,
+  // so a parent whose children all resolve stays an open row here — the
+  // ready badge carries the collective fact instead of the dim.
+  const done = ownTerminal(task);
   const ready = task.ready_to_complete;
   const meta = dueMeta(task.due_date, todayLocal());
 
@@ -265,6 +267,7 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
       data-id={task.id}
       data-title={task.title}
       data-done={done || undefined}
+      data-ready={ready || undefined}
       data-depth={depth}
       className={flashId === task.id ? classes.insertFlash : undefined}
       // Focusable by click (−1: never a Tab stop) — the row's own keydown

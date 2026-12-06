@@ -244,13 +244,33 @@ describe("flattenVisible — filters", () => {
   it("showCompleted=false hides a done leaf but keeps a done parent of an open child", () => {
     const rows = flatten(
       [
-        record({ id: "done-p", title: "done parent", status_id: "done", is_display_done: true }),
+        record({ id: "done-p", title: "done parent", status_id: "done", status_type: "done", is_own_done: true, is_display_done: true }),
         record({ id: "open-c", title: "open child", parent_id: "done-p", position: "0000000020" }),
-        record({ id: "done-leaf", title: "done leaf", position: "0000000030", status_id: "done", is_display_done: true }),
+        record({ id: "done-leaf", title: "done leaf", position: "0000000030", status_id: "done", status_type: "done", is_own_done: true, is_display_done: true }),
       ],
       { filters: filters({ showCompleted: false }) },
     );
     expect(ids(rows)).toEqual(["done-p", "open-c"]);
+  });
+
+  it("showCompleted reads the own status — a display-done parent of done children stays", () => {
+    const rows = flatten(
+      [
+        record({ id: "p", title: "ready parent", ready_to_complete: true, is_display_done: true, status_display: "Done" }),
+        record({
+          id: "c",
+          title: "done child",
+          parent_id: "p",
+          position: "0000000020",
+          status_id: "done",
+          status_type: "done",
+          is_own_done: true,
+          is_display_done: true,
+        }),
+      ],
+      { filters: filters({ showCompleted: false }) },
+    );
+    expect(ids(rows)).toEqual(["p"]);
   });
 
   it("showCompleted is a persisted preference: collapse still applies with it off", () => {

@@ -320,6 +320,15 @@ export function contentFiltersActive(f: FilterSet): boolean {
   );
 }
 
+/** The row's own done-ness: its own status is terminal (done or
+ * cancelled). The tree's done presentation reads this, never the subtree
+ * roll-up — a parent whose children all resolve is display-only, so it
+ * keeps its own status and its place in the list; the ready badge carries
+ * the collective fact. */
+export function ownTerminal(task: TaskRecord): boolean {
+  return task.status_type === "done" || task.status_type === "cancelled";
+}
+
 /** Case-insensitive substring — the one spelling of "does this text contain
  *  the query". An empty query matches everything, so a caller can pass the
  *  raw input straight through. */
@@ -368,7 +377,7 @@ export function taskPasses(task: TaskRecord, f: FilterSet, today: string): boole
     if (f.spanWindow === "week" && (!end || end < today || end > shiftISO(today, WEEK_DAYS))) return false;
   }
   if (f.inboxOnly && !task.in_inbox) return false;
-  if (!f.showCompleted && task.is_display_done) return false;
+  if (!f.showCompleted && ownTerminal(task)) return false;
   return true;
 }
 
