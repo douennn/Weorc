@@ -74,7 +74,8 @@ func (s *CatalogService) CreateStatus(ctx context.Context, req models.CreateStat
 }
 
 // UpdateStatus applies a partial update (rename, retype, toggle
-// blocking); a type flip carries the completed_at maintenance with it.
+// blocking, edit description/color); a type flip carries the completed_at
+// maintenance with it.
 func (s *CatalogService) UpdateStatus(ctx context.Context, id string, req models.UpdateStatusRequest) (StatusResult, error) {
 	status, err := s.repo.UpdateStatus(ctx, id, req)
 	return writeStatus(s.logger, "update status failed", status, err)

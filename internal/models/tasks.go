@@ -10,8 +10,8 @@ type TaskRecord struct {
 	StatusName    string  `json:"status_name"`
 	StatusDisplay string  `json:"status_display"`
 	// StatusType and IsOwnDone are the own-status facts (type is the
-	// lifecycle axis — open|done|cancelled): the ladder and any reader
-	// consume them off the record — never a second statuses query.
+	// lifecycle axis — backlog|open|done|cancelled): the ladder and any
+	// reader consume them off the record — never a second statuses query.
 	StatusType  string  `json:"status_type"`
 	IsOwnDone   bool    `json:"is_own_done"`
 	Priority    *int    `json:"priority,omitempty"`

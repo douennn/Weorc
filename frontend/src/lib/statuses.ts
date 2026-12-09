@@ -11,9 +11,10 @@ import type { CreateStatusRequest, Status, StatusType, UpdateStatusRequest } fro
 // a field's refusal lands on the form's field, every other failure toasts
 // at the caller (the form, restore, reorder, the archive dialog).
 
-async function writeStatusWorld(write: () => Promise<unknown>): Promise<void> {
-  await write();
+async function writeStatusWorld<T>(write: () => Promise<T>): Promise<T> {
+  const result = await write();
   await useAppStore.getState().refreshStatusWorld();
+  return result;
 }
 
 export const statusActions = {
@@ -29,6 +30,8 @@ export const statusActions = {
 // labels are UI vocabulary, not data.
 export function typeLabel(type: StatusType): string {
   switch (type) {
+    case "backlog":
+      return "Backlog";
     case "open":
       return "Open";
     case "done":
@@ -40,10 +43,10 @@ export function typeLabel(type: StatusType): string {
 
 // createDefaultStatus: the archive dialog's opening reassign pick — the
 // client mirror of the server's create-default rule (lowest-rank live
-// open status, non-blocking preferred), so the preselect is exactly what
-// an empty choice resolves to.
+// backlog status, non-blocking preferred), so the preselect is exactly
+// what an empty choice resolves to.
 export function createDefaultStatus(statuses: Status[]): Status | undefined {
   return [...statuses]
-    .filter((s) => s.type === "open")
+    .filter((s) => s.type === "backlog")
     .sort((a, b) => Number(a.blocking) - Number(b.blocking) || a.rank - b.rank || a.name.localeCompare(b.name))[0];
 }

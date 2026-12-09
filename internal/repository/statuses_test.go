@@ -70,8 +70,8 @@ func TestCreateStatusValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if created.Name != "Waiting" || created.Rank != 5 {
-		t.Fatalf("created = %+v, want trimmed name and rank 5", created)
+	if created.Name != "Waiting" || created.Rank != 6 {
+		t.Fatalf("created = %+v, want trimmed name and rank 6", created)
 	}
 
 	if _, err := repo.CreateStatus(ctx, models.CreateStatusRequest{Name: "   ", Type: "open"}); err == nil {
@@ -84,6 +84,15 @@ func TestCreateStatusValidation(t *testing.T) {
 		t.Fatal("bogus type accepted")
 	} else {
 		wantBadRequest(t, err, fieldType)
+	}
+
+	// Backlog joins the axis: a plain backlog status and a holding one are
+	// both legal — parked work may hold its subtree.
+	if _, err := repo.CreateStatus(ctx, models.CreateStatusRequest{Name: "Icebox", Type: "backlog"}); err != nil {
+		t.Fatalf("create backlog: %v", err)
+	}
+	if _, err := repo.CreateStatus(ctx, models.CreateStatusRequest{Name: "Blocked parking", Type: "backlog", Blocking: true}); err != nil {
+		t.Fatalf("create blocking backlog: %v", err)
 	}
 
 	if _, err := repo.CreateStatus(ctx, models.CreateStatusRequest{Name: "Stuck", Type: "done", Blocking: true}); err == nil {
@@ -189,19 +198,21 @@ func TestArchiveStatusGuardsAndRanks(t *testing.T) {
 		t.Fatalf("archive Done err = %v, want last-of-type conflict", err)
 	}
 
-	// Open statuses archive freely down to the last one, which refuses —
-	// the create-default needs a target.
-	for _, name := range []string{"On hold", "Doing"} {
+	// Backlog is the capture target — the last one refuses.
+	backlog := statusByName(t, repo, "Backlog")
+	if err := repo.ArchiveStatus(ctx, backlog.ID, ""); err == nil {
+		t.Fatal("archive last backlog accepted")
+	} else if _, ok := models.IsConflict(err); !ok {
+		t.Fatalf("archive last backlog err = %v, want last-of-type conflict", err)
+	}
+
+	// Open statuses archive freely down to zero — nothing resolves an open
+	// status (the ladder displays work, it never resolves a row).
+	for _, name := range []string{"On hold", "Doing", "Todo"} {
 		st := statusByName(t, repo, name)
 		if err := repo.ArchiveStatus(ctx, st.ID, ""); err != nil {
 			t.Fatalf("archive %s: %v", name, err)
 		}
-	}
-	todo := statusByName(t, repo, "Todo")
-	if err := repo.ArchiveStatus(ctx, todo.ID, ""); err == nil {
-		t.Fatal("archive last open accepted")
-	} else if _, ok := models.IsConflict(err); !ok {
-		t.Fatalf("archive last open err = %v, want last-of-type conflict", err)
 	}
 
 	// Cancelled has no guard — nothing resolves one.
@@ -213,14 +224,14 @@ func TestArchiveStatusGuardsAndRanks(t *testing.T) {
 		t.Fatalf("archive cancelled: %v", err)
 	}
 
-	// Ranks stayed dense through every archive: Todo survives (it refused —
-	// the create-default's target) beside Done, at 1 and 2.
+	// Ranks stayed dense through every archive: Backlog and Done survive
+	// (the capture target and the completion target), at 1 and 2.
 	statuses, err := repo.ListStatuses(ctx)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if len(statuses) != 2 || statuses[0].Name != "Todo" || statuses[0].Rank != 1 || statuses[1].Name != "Done" || statuses[1].Rank != 2 {
-		t.Fatalf("live = %+v, want [Todo rank 1, Done rank 2]", statuses)
+	if len(statuses) != 2 || statuses[0].Name != "Backlog" || statuses[0].Rank != 1 || statuses[1].Name != "Done" || statuses[1].Rank != 2 {
+		t.Fatalf("live = %+v, want [Backlog rank 1, Done rank 2]", statuses)
 	}
 }
 
@@ -262,13 +273,13 @@ func TestArchiveReassignSemantics(t *testing.T) {
 		wantBadRequest(t, err, fieldReassign)
 	}
 
-	// Empty target: the create-default resolution (non-blocking todo,
+	// Empty target: the create-default resolution (non-blocking backlog,
 	// lowest rank) — never the status being archived.
 	if err := repo.ArchiveStatus(ctx, doing.ID, ""); err != nil {
 		t.Fatalf("archive doing: %v", err)
 	}
-	if got := taskByTitle(t, repo, "On doing"); got.StatusID != idStatusTodo {
-		t.Fatalf("task status = %q, want the todo default %q", got.StatusID, idStatusTodo)
+	if got := taskByTitle(t, repo, "On doing"); got.StatusID != idStatusBacklog {
+		t.Fatalf("task status = %q, want the backlog default %q", got.StatusID, idStatusBacklog)
 	}
 	if n := countTasksOn(t, repo, doing.ID); n != 0 {
 		t.Fatalf("%d tasks still reference the archived status", n)
@@ -300,11 +311,11 @@ func TestRestoreStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restore: %v", err)
 	}
-	if restored.Rank != 3 {
-		t.Fatalf("restored rank = %d, want its former 3", restored.Rank)
+	if restored.Rank != 4 {
+		t.Fatalf("restored rank = %d, want its former 4", restored.Rank)
 	}
 	statuses, _ := repo.ListStatuses(ctx)
-	want := []string{"Todo", "Doing", "On hold", "Done"}
+	want := []string{"Backlog", "Todo", "Doing", "On hold", "Done"}
 	for i, st := range statuses {
 		if st.Name != want[i] || st.Rank != i+1 {
 			t.Fatalf("after restore statuses[%d] = %q rank %d, want %q rank %d", i, st.Name, st.Rank, want[i], i+1)
@@ -342,12 +353,13 @@ func TestReorderStatuses(t *testing.T) {
 	doing := statusByName(t, repo, "Doing")
 	onHold := statusByName(t, repo, "On hold")
 	done := statusByName(t, repo, "Done")
+	backlog := statusByName(t, repo, "Backlog")
 
-	reordered, err := repo.ReorderStatuses(ctx, []string{done.ID, todo.ID, doing.ID, onHold.ID})
+	reordered, err := repo.ReorderStatuses(ctx, []string{done.ID, todo.ID, doing.ID, onHold.ID, backlog.ID})
 	if err != nil {
 		t.Fatalf("reorder: %v", err)
 	}
-	want := []string{"Done", "Todo", "Doing", "On hold"}
+	want := []string{"Done", "Todo", "Doing", "On hold", "Backlog"}
 	for i, st := range reordered {
 		if st.Name != want[i] || st.Rank != i+1 {
 			t.Fatalf("reordered[%d] = %q rank %d, want %q rank %d", i, st.Name, st.Rank, want[i], i+1)
@@ -355,9 +367,9 @@ func TestReorderStatuses(t *testing.T) {
 	}
 
 	for name, order := range map[string][]string{
-		"missing":   {done.ID, todo.ID, doing.ID},
-		"foreign":   {done.ID, todo.ID, doing.ID, onHold.ID, "no-such-id"},
-		"duplicate": {done.ID, todo.ID, doing.ID, onHold.ID, todo.ID},
+		"missing":   {done.ID, todo.ID, doing.ID, onHold.ID},
+		"foreign":   {done.ID, todo.ID, doing.ID, onHold.ID, backlog.ID, "no-such-id"},
+		"duplicate": {done.ID, todo.ID, doing.ID, onHold.ID, backlog.ID, todo.ID},
 		"empty":     nil,
 	} {
 		if _, err := repo.ReorderStatuses(ctx, order); err == nil {
@@ -372,12 +384,12 @@ func TestCreateDefaultPrefersNonBlocking(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestTasks(t)
 
-	waiting, err := repo.CreateStatus(ctx, models.CreateStatusRequest{Name: "Waiting", Type: "open", Blocking: true})
+	waiting, err := repo.CreateStatus(ctx, models.CreateStatusRequest{Name: "Waiting", Type: "backlog", Blocking: true})
 	if err != nil {
 		t.Fatalf("create waiting: %v", err)
 	}
 
-	// A blocking open-status ranked first does not become the default:
+	// A blocking backlog-status ranked first does not become the default:
 	// new work is never born held.
 	statuses, err := repo.ListStatuses(ctx)
 	if err != nil {
@@ -396,20 +408,15 @@ func TestCreateDefaultPrefersNonBlocking(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if task.Task.StatusID != idStatusTodo {
-		t.Fatalf("default status = %q, want the non-blocking open %q", task.Task.StatusID, idStatusTodo)
+	if task.Task.StatusID != idStatusBacklog {
+		t.Fatalf("default status = %q, want the non-blocking backlog %q", task.Task.StatusID, idStatusBacklog)
 	}
 
-	// Archive every NON-blocking open status (Todo and the seed Doing row —
-	// both open-typed now, so Doing would otherwise be the default): what
-	// remains all blocks, and the fallback lands on the lowest-rank blocking
-	// open status rather than failing.
-	if err := repo.ArchiveStatus(ctx, idStatusTodo, waiting.ID); err != nil {
-		t.Fatalf("archive todo: %v", err)
-	}
-	doing := statusByName(t, repo, "Doing")
-	if err := repo.ArchiveStatus(ctx, doing.ID, waiting.ID); err != nil {
-		t.Fatalf("archive doing: %v", err)
+	// Archive the only NON-blocking backlog status: what remains blocks,
+	// and the fallback lands on the holding backlog status rather than
+	// failing — new work is born parked, and only as a last resort held.
+	if err := repo.ArchiveStatus(ctx, idStatusBacklog, waiting.ID); err != nil {
+		t.Fatalf("archive backlog: %v", err)
 	}
 	fallback, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Fallback landing"})
 	if err != nil {
@@ -417,5 +424,44 @@ func TestCreateDefaultPrefersNonBlocking(t *testing.T) {
 	}
 	if fallback.Task.StatusID != waiting.ID {
 		t.Fatalf("fallback default = %q, want %q", fallback.Task.StatusID, waiting.ID)
+	}
+}
+
+func TestStatusDescriptionAndColor(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestTasks(t)
+
+	created, err := repo.CreateStatus(ctx, models.CreateStatusRequest{
+		Name: "Review", Type: "open", Description: "Second pair of eyes", Color: "#12ab34",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if created.Description != "Second pair of eyes" || created.Color != "#12ab34" {
+		t.Fatalf("created = %+v, want description and color carried", created)
+	}
+	if got := statusByName(t, repo, "Review"); got.Description != "Second pair of eyes" || got.Color != "#12ab34" {
+		t.Fatalf("read back = %+v, want the written description and color", got)
+	}
+
+	// A patch replaces each field; "" on color clears back to the derived
+	// default (NULL in the column), and an unrelated patch keeps both.
+	desc := "Tightened wording"
+	color := ""
+	patched, err := repo.UpdateStatus(ctx, created.ID, models.UpdateStatusRequest{Description: &desc, Color: &color})
+	if err != nil {
+		t.Fatalf("patch: %v", err)
+	}
+	if patched.Description != "Tightened wording" || patched.Color != "" {
+		t.Fatalf("patched = %+v, want updated description and cleared color", patched)
+	}
+
+	name := "Peer review"
+	kept, err := repo.UpdateStatus(ctx, created.ID, models.UpdateStatusRequest{Name: &name})
+	if err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if kept.Description != "Tightened wording" || kept.Color != "" || kept.Name != "Peer review" {
+		t.Fatalf("after rename = %+v, want the description kept and the name applied", kept)
 	}
 }

@@ -28,7 +28,7 @@ test("the board shows the four seeded statuses as columns; the retracted fifth i
   for (const id of SEEDED_STATUS_IDS) {
     await expect(page.getByTestId(`kanban-column-header-${id}`)).toBeVisible();
   }
-  // Only the seeded four exist — a fifth status must not appear on this fresh DB.
+  // Only the seeded five exist — a sixth status must not appear on this fresh DB.
   await expect(page.getByTestId(`kanban-column-${RETRACTED_STATUS_ID}`)).toHaveCount(0);
   await expect(page.getByText("Resources required")).toHaveCount(0);
 });
@@ -71,7 +71,7 @@ test("holding a parent tags its descendants Blocked and the ancestor Blockers �
   // The descendant reads Blocked — display-only: its own status cell still
   // tells the truth.
   await expect(childRow.getByTestId(`blocked-chip-${childId}`)).toBeVisible();
-  await expect(childRow.getByLabel(`Status of ${childTitle}`)).toHaveText("Todo");
+  await expect(childRow.getByLabel(`Status of ${childTitle}`)).toHaveText("Backlog");
 
   // Now hold the child too: the parent gains Blockers (held work beneath),
   // the child stays Blocked (the ancestor still holds it) while its own

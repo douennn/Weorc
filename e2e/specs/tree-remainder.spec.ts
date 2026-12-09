@@ -362,7 +362,7 @@ test("the drag ghost carries the task title instead of the grip's box", async ({
   const ghostText = (await overlay.textContent()) ?? "";
   expect(ghostText).toContain(title);
   // Row parity: the ghost carries the row's status, not just its title.
-  expect(ghostText).toContain("Todo");
+  expect(ghostText).toContain("Backlog");
   // And it trails the cursor instead of sitting on the seam the pointer is
   // aiming at: the ghost (the element carrying the testid) sits above the
   // wrapper dnd-kit positions — its transform is what puts it there.

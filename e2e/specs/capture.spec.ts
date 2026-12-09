@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bindingsCall, capture, openApp, row } from "./helpers";
+import { bindingsCall, capture, captureAndPromote, openApp, row } from "./helpers";
 
 // Capture is the app's always-on gesture. This spec pins the grammar's
 // breadth over the real wire, the multi-line contract, the ladder seam,
@@ -95,7 +95,9 @@ test("capture → Home: a due-today p1 row leads an undated row in the ladder", 
   await capture(page, `${dated} today p1`);
   await capture(page, undated);
 
-  await page.getByTestId("nav-home").click();
+  await captureAndPromote(page, dated, undated);
+  // The ladder reads bounding boxes (no expect to auto-wait on) — pin
+  // Home before the `!` assertions below.
   await expect(page.getByTestId("page-home")).toBeVisible();
   const yOf = async (title: string) =>
     (await page.getByTestId("next-up-row").filter({ hasText: title }).boundingBox())!.y;

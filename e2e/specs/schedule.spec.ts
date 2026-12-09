@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bindingsCall, capture, openApp } from "./helpers";
+import { bindingsCall, capture, captureAndPromote, openApp } from "./helpers";
 
 // The schedule's own gestures, beyond home.spec's creation spine: event
 // move (the respan write), click-select → × delete, the native overlap
@@ -125,8 +125,7 @@ test("create → select → delete: the block, its Σ footer, and the ×", async
   await openApp(page);
   const title = A();
   await capture(page, title);
-  await page.getByTestId("nav-home").click();
-  await expect(page.getByTestId("page-home")).toBeVisible();
+  await captureAndPromote(page, title);
 
   await clearGrid(page);
   await dragRowTo(page, title, 1);
@@ -143,8 +142,7 @@ test("move rewrites the span — the event's times follow the block, duration un
   await openApp(page);
   const title = A();
   await capture(page, title);
-  await page.getByTestId("nav-home").click();
-  await expect(page.getByTestId("page-home")).toBeVisible();
+  await captureAndPromote(page, title);
 
   await clearGrid(page);
   await dragRowTo(page, title, 1);
@@ -182,8 +180,7 @@ test("overlap refusal: a drop on an occupied slot lands nothing", async ({ page 
   // parent's row drag proved the one setup whose receive never takes.
   await capture(page, first);
   await capture(page, second);
-  await page.getByTestId("nav-home").click();
-  await expect(page.getByTestId("page-home")).toBeVisible();
+  await captureAndPromote(page, first, second);
 
   await clearGrid(page);
   // Drag the FIRST onto now+1, then the SECOND onto the same cell: the

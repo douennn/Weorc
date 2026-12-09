@@ -70,12 +70,15 @@ export class CreateGoalRequest {
 
 /**
  * CreateStatusRequest is the create-status payload. The form never
- * offers blocking on a done status; the service re-validates anyway.
+ * offers blocking on a terminal status; the service re-validates anyway.
+ * Description and color ride verbatim ("" = absent).
  */
 export class CreateStatusRequest {
     "name": string;
     "type": string;
     "blocking": boolean;
+    "description": string;
+    "color": string;
 
     /** Creates a new CreateStatusRequest instance. */
     constructor($$source: Partial<CreateStatusRequest> = {}) {
@@ -87,6 +90,12 @@ export class CreateStatusRequest {
         }
         if (!("blocking" in $$source)) {
             this["blocking"] = false;
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("color" in $$source)) {
+            this["color"] = "";
         }
 
         Object.assign(this, $$source);
@@ -350,12 +359,13 @@ export class Size {
 
 /**
  * Status is one row of statuses. `type` is the lifecycle axis
- * (open|done|cancelled) — rules read type, never names or ranks.
- * `blocking` is the per-status hold flag, settable only on an open status
- * (the service refuses it elsewhere): a task on a blocking status is
- * held, and the derived Blocked/Blockers labels read the flag. Every
- * status is own-able (a task status and a kanban column) — there is no
- * override mechanism.
+ * (backlog|open|done|cancelled) — rules read type, never names or ranks.
+ * `blocking` is the per-status hold flag, settable only on an open or
+ * backlog status (the service refuses it elsewhere): a task on a blocking
+ * status is held, and the derived Blocked/Blockers labels read the flag.
+ * Description and color are presentation-only (color NULL = the derived
+ * type color). Every status is own-able (a task status and a kanban
+ * column) — there is no override mechanism.
  */
 export class Status {
     "id": string;
@@ -363,6 +373,8 @@ export class Status {
     "rank": number;
     "type": string;
     "blocking": boolean;
+    "description": string;
+    "color": string;
 
     /** Creates a new Status instance. */
     constructor($$source: Partial<Status> = {}) {
@@ -380,6 +392,12 @@ export class Status {
         }
         if (!("blocking" in $$source)) {
             this["blocking"] = false;
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("color" in $$source)) {
+            this["color"] = "";
         }
 
         Object.assign(this, $$source);
@@ -408,8 +426,8 @@ export class TaskRecord {
 
     /**
      * StatusType and IsOwnDone are the own-status facts (type is the
-     * lifecycle axis — open|done|cancelled): the ladder and any reader
-     * consume them off the record — never a second statuses query.
+     * lifecycle axis — backlog|open|done|cancelled): the ladder and any
+     * reader consume them off the record — never a second statuses query.
      */
     "status_type": string;
     "is_own_done": boolean;
@@ -565,12 +583,14 @@ export class UpdateGoalRequest {
 
 /**
  * UpdateStatusRequest carries only the fields present in the update — absent
- * pointer fields mean unchanged.
+ * pointer fields mean unchanged; "" on description/color clears to NULL.
  */
 export class UpdateStatusRequest {
     "name": string | null;
     "type": string | null;
     "blocking": boolean | null;
+    "description": string | null;
+    "color": string | null;
 
     /** Creates a new UpdateStatusRequest instance. */
     constructor($$source: Partial<UpdateStatusRequest> = {}) {
@@ -582,6 +602,12 @@ export class UpdateStatusRequest {
         }
         if (!("blocking" in $$source)) {
             this["blocking"] = null;
+        }
+        if (!("description" in $$source)) {
+            this["description"] = null;
+        }
+        if (!("color" in $$source)) {
+            this["color"] = null;
         }
 
         Object.assign(this, $$source);

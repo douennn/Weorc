@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { capture, openApp, row } from "./helpers";
+import { capture, captureAndPromote, openApp, row } from "./helpers";
 
 // The Performance view over the real wire. PerformanceView.test.tsx and
 // performance-integration.test.tsx pin the rendering, the preset, the
@@ -77,6 +77,7 @@ test("real records drive the stats: capture lands, completion counts, both survi
   // next-up-row; the tree's are task-row.
   const title = TASK();
   await capture(page, title);
+  await captureAndPromote(page, title);
   await expect(page.locator(`[data-testid="next-up-row"][data-title="${title}"]`)).toBeVisible();
 
   await page.getByTestId("nav-performance").click();

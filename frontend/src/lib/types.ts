@@ -108,7 +108,7 @@ export interface WorkLogEntry {
 // and in progress alike); done and cancelled are the two terminal values.
 // Values are shared by design (the column is an axis, not an enum over
 // rows); names and ranks are cosmetic.
-export type StatusType = "open" | "done" | "cancelled";
+export type StatusType = "backlog" | "open" | "done" | "cancelled";
 
 // Status: one row of the statuses table — every status is own-able (a task
 // can sit on it, the board draws it as a column). `blocking` is the flag
@@ -119,22 +119,31 @@ export interface Status {
   type: StatusType;
   rank: number;
   blocking: boolean;
+  /** Presentation-only (rules never read it): the hover note on the dot. */
+  description?: string;
+  /** Presentation-only: a custom hex color; absent/empty = the derived
+   *  type palette (statusColor). */
+  color?: string;
 }
 
 // Status write contracts, verified against the Go models
-// (models/catalog.go): create carries the three form fields; PATCH is
-// partial — only the present fields change. blocking on a done status is
-// refused server-side; the form never offers it.
+// (models/catalog.go): create carries the form fields; PATCH is
+// partial — only the present fields change. blocking on a terminal
+// status is refused server-side; the form never offers it.
 export interface CreateStatusRequest {
   name: string;
   type: StatusType;
   blocking: boolean;
+  description?: string;
+  color?: string;
 }
 
 export interface UpdateStatusRequest {
   name?: string;
   type?: StatusType;
   blocking?: boolean;
+  description?: string;
+  color?: string;
 }
 
 // Size: t-shirt label + the point mapping (unitless; letters in the UI).
@@ -226,6 +235,6 @@ export interface CreateTaskRequest {
   size_id?: string;
   due_date?: string;
   goals?: string[];
-  /** Work state to create in; absent = the server's default todo. */
+  /** Work state to create in; absent = the server's capture default. */
   status_id?: string;
 }

@@ -264,9 +264,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 // re-do finished work).
 const completeStampSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`
 const completeKeepSQL = `UPDATE tasks SET status_id = ?, updated_at = ? WHERE id = ?`
-// completeSweepSQL writes only OPEN work: a row already terminal is skipped
-// — done keeps the instant it earned, cancelled never stamps —
-// even if it reached the sweep's target list.
+// completeSweepSQL writes only NON-TERMINAL work (open and backlog): a row
+// already terminal is skipped — done keeps the instant it earned,
+// cancelled never stamps — even if it reached the sweep's target list.
 const completeSweepSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ?
 WHERE id = ? AND NOT EXISTS (
     SELECT 1 FROM statuses s WHERE s.id = tasks.status_id AND s.type IN ('done', 'cancelled'))`
@@ -510,7 +510,7 @@ func (r *Repository) chainIDs(ctx context.Context, rootID string) ([]string, err
 }
 
 // resolveCreateStatus resolves the task's status on create: the request's
-// explicit choice, else the create-default (todo-type, non-blocking
+// explicit choice, else the create-default (backlog-type, non-blocking
 // preferred — type decides, never the name). One query serves both facts:
 // the live own-able check and the done flag that stamps completed_at on
 // insert — a task born done is completed like any other (the per-column
@@ -598,6 +598,12 @@ func (r *Repository) CreateTask(ctx context.Context, req models.CreateTaskReques
 		r.logger.Error("task goal tagging failed", "error", err)
 		return models.MutationResponse{}, err
 	}
+	// The promotion roll-up re-derives the new child's ancestors — a
+	// born-open child adopts a parked parent in the same write.
+	if err := r.rollUpAbove(ctx, tx, uid.String()); err != nil {
+		_ = tx.Rollback()
+		return models.MutationResponse{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return models.MutationResponse{}, fmt.Errorf("commit create: %w", err)
 	}
@@ -681,6 +687,12 @@ func (r *Repository) DuplicateTask(ctx context.Context, taskID string, req model
 			_ = tx.Rollback()
 			return models.MutationResponse{}, fmt.Errorf("copy task goals: %w", err)
 		}
+	}
+	// The copy lands in its own neighborhood: a copied open root adopts a
+	// parked parent, same rule as create.
+	if err := r.rollUpAbove(ctx, tx, newID[sources[0].id]); err != nil {
+		_ = tx.Rollback()
+		return models.MutationResponse{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return models.MutationResponse{}, fmt.Errorf("commit duplicate: %w", err)
@@ -1076,6 +1088,14 @@ func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.U
 			return models.MutationResponse{}, err
 		}
 	}
+	// A status write hands its ancestors to the roll-up — the promotion
+	// built-in owns the backlog <-> open edge above the task.
+	if req.StatusID != nil {
+		if err := r.rollUpAbove(ctx, tx, taskID); err != nil {
+			_ = tx.Rollback()
+			return models.MutationResponse{}, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return models.MutationResponse{}, fmt.Errorf("commit update: %w", err)
 	}
@@ -1233,6 +1253,11 @@ func (r *Repository) restoreSubtree(ctx context.Context, taskID string) error {
 		_ = tx.Rollback()
 		return fmt.Errorf("restore %w", err)
 	}
+	// The restored subtree re-enters its parent's children — re-derive.
+	if err := r.rollUpAbove(ctx, tx, taskID); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit restore: %w", err)
 	}
@@ -1284,6 +1309,11 @@ func (r *Repository) archiveSubtree(ctx context.Context, taskID string) error {
 	}); err != nil {
 		_ = tx.Rollback()
 		return fmt.Errorf("archive %w", err)
+	}
+	// The archived subtree leaves its parent's children — re-derive.
+	if err := r.rollUpAbove(ctx, tx, taskID); err != nil {
+		_ = tx.Rollback()
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit archive: %w", err)
@@ -1352,6 +1382,11 @@ func (r *Repository) dissolve(ctx context.Context, taskID string) error {
 		archiveTaskSQL, now, now, taskID); err != nil {
 		_ = tx.Rollback()
 		return fmt.Errorf("archive dissolved node: %w", err)
+	}
+	// The lifted children join the parent's set — re-derive it.
+	if err := r.rollUpAbove(ctx, tx, taskID); err != nil {
+		_ = tx.Rollback()
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit dissolve: %w", err)

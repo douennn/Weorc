@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bindingsCall, capture, openApp, row } from "./helpers";
+import { bindingsCall, capture, captureAndPromote, openApp, row } from "./helpers";
 
 // Home: the ladder's badges and modal seam, and the Time-Blocking
 // Schedule's external drag — the seam only E2E can prove (real
@@ -116,8 +116,7 @@ test("ladder badges and the modal seam: overdue is red, p1 rides the badge, the 
   await capture(page, `${overdue} 2020-01-05`);
   await capture(page, `${p1} p1`);
 
-  await page.getByTestId("nav-home").click();
-  await expect(page.getByTestId("page-home")).toBeVisible();
+  await captureAndPromote(page, overdue, p1);
 
   const overdueRow = page.locator(`[data-testid="next-up-row"][data-title="${overdue}"]`);
   await expect(overdueRow.getByTestId("next-up-overdue")).toBeVisible();
@@ -137,8 +136,7 @@ test("the schedule spine: drag-create lands the block, Ctrl+Z removes it, a seco
 
   const title = DRAG();
   await capture(page, title);
-  await page.getByTestId("nav-home").click();
-  await expect(page.getByTestId("page-home")).toBeVisible();
+  await captureAndPromote(page, title);
 
   const nextUpRow = page.locator(`[data-testid="next-up-row"][data-title="${title}"]`);
   await expect(nextUpRow).toBeVisible();
@@ -169,8 +167,7 @@ test("grid → modal consistency: the scheduled block shows in the task's Work L
 
   const title = WL();
   await capture(page, title);
-  await page.getByTestId("nav-home").click();
-  await expect(page.getByTestId("page-home")).toBeVisible();
+  await captureAndPromote(page, title);
 
   const nextUpRow = page.locator(`[data-testid="next-up-row"][data-title="${title}"]`);
   await dragToSlot(page, nextUpRow, attemptNo);

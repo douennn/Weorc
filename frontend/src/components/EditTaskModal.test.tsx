@@ -220,12 +220,12 @@ describe("EditTaskModal", () => {
       screen.getByTestId("edit-status").closest(".mantine-Input-wrapper")!.querySelector(".status-dot")!;
 
     // The task opens Todo (open work → blue)…
-    expect(dot().getAttribute("style")).toContain("blue-6");
+    expect(dot().getAttribute("style")).toContain("rgb(34, 139, 230)");
 
     await user.click(screen.getByTestId("edit-status"));
     await user.click(await screen.findByTestId("edit-status-option-s-done"));
     // …a pick flips it (done → green)…
-    expect(dot().getAttribute("style")).toContain("green-6");
+    expect(dot().getAttribute("style")).toContain("rgb(64, 192, 87)");
 
     // …and the NEXT pick flips it again. The second pick must be a THIRD
     // status, not a return to the original: picking back to Todo flips the
@@ -234,7 +234,7 @@ describe("EditTaskModal", () => {
     // without re-rendering anything on its own).
     await user.click(screen.getByTestId("edit-status"));
     await user.click(await screen.findByTestId("edit-status-option-s-doing"));
-    expect(dot().getAttribute("style")).toContain("blue-6");
+    expect(dot().getAttribute("style")).toContain("rgb(34, 139, 230)");
   });
 
   it("Cancel discards — onSave is never called", async () => {

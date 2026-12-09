@@ -35,14 +35,13 @@ describe("theme", () => {
 });
 
 // The accent gate. Blue may survive only where the accent rule allows it:
-// the work-status semantic, the capture token legend, FullCalendar's
+// the capture token legend, FullCalendar's
 // palette import — the import stays by design while its tokens are all
 // retargeted — and the insertion band's accent, which is blue by the
 // pinned look, not by drift (a small blue highlight marking where the
 // task lands). Comments are stripped first,
 // because a comment about blue paints nothing.
 const ALLOWED: Array<{ file: string; pattern: RegExp }> = [
-  { file: "lib/views.ts", pattern: /return "blue"/ },
   { file: "components/QuickAddComposer.tsx", pattern: /date: "blue"/ },
   { file: "components/HomeView.tsx", pattern: /color="blue"/ },
   { file: "components/WorkLogSection.tsx", pattern: /palettes\/blue\.css/ },

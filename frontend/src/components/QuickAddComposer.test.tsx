@@ -224,6 +224,27 @@ describe("QuickAddComposer", () => {
     expect(backend.posts[0]).not.toHaveProperty("start_date");
   });
 
+  it("@status rides the wire by catalog id — the name-language seam", async () => {
+    const user = userEvent.setup();
+    const backend = stubBackend();
+    renderWithRouter(routes, ["/home"]);
+    const status = datasetStubs.ListStatuses.statuses[0]!;
+
+    const textarea = await openComposer();
+    await user.type(textarea, `Review @${status.name} p2`);
+
+    // The chip previews the extraction before anything is written.
+    await waitFor(() => expect(screen.getByTestId("token-status")).toBeInTheDocument());
+    await user.type(textarea, "{Enter}");
+
+    await waitFor(() => {
+      expect(backend.posts).toHaveLength(1);
+    });
+    // The status NAME resolved to the catalog id at the wire — same seam
+    // as sizes (parse stays catalog-id-free).
+    expect(backend.posts[0]).toMatchObject({ title: "Review", status_id: status.id, priority: 2 });
+  });
+
   it("a saved paste lands in the dataset — the loader refetched and the raw page shows it", async () => {
     const user = userEvent.setup();
     stubBackend();

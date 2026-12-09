@@ -132,11 +132,12 @@ test("the real wire refuses duplicates, reassigns on archive, guards the last Do
   await expect(page.getByTestId(`status-row-${id}`)).toHaveCount(0);
   await expect(page.getByTestId("archived-toggle")).toBeVisible();
 
-  // --- The reassignment is real: after a reload the task sits on Todo,
-  // the dialog's preselected target.
+  // --- The reassignment is real: after a reload the task sits on Backlog,
+  // the dialog's preselected target (the create-default mirror — the
+  // lowest-rank non-blocking backlog status).
   await page.goto("/#/tree");
   await page.reload();
-  await expect(taskRow.getByLabel(`Status of ${title}`)).toHaveText("Todo");
+  await expect(taskRow.getByLabel(`Status of ${title}`)).toHaveText("Backlog");
 
   // --- Archived survives a reload; Restore returns the row to the live
   // list, also across a reload.

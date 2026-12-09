@@ -40,6 +40,29 @@ export async function capture(page: Page, text: string) {
   await expect(composer).toHaveValue("");
 }
 
+// The seeded open status a promotion lands on (the capture default is
+// Backlog — parked work stays out of Next-up).
+export const TODO_STATUS = "01JT1000000000000000000000";
+
+// Sets one row's status to Todo through the tree's status cell — the
+// picker every capture path uses; waits for the cell to read back.
+export async function promote(page: Page, title: string) {
+  const target = page.locator(row(title));
+  await target.getByLabel(`Status of ${title}`).click();
+  await page.getByTestId(`status-option-${TODO_STATUS}`).click();
+  await expect(target.getByLabel(`Status of ${title}`)).toHaveText("Todo");
+}
+
+// Captures land parked on Backlog: a test whose intent needs open work
+// (a Next-up row, an own-status assertion) promotes each captured row
+// through the tree's status cell, then lands on Home where those surfaces
+// live. Call after capture(); the next Home interaction auto-waits.
+export async function captureAndPromote(page: Page, ...titles: string[]) {
+  await page.goto("/#/tree");
+  for (const title of titles) await promote(page, title);
+  await page.getByTestId("nav-home").click();
+}
+
 // dnd-kit's PointerSensor gates at a strict >8px and CONSUMES the
 // threshold-crossing move without repositioning the drag — a one-hop drag
 // drops back at the grab point. Hence the sequence: press → nudge past the

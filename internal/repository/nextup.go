@@ -11,8 +11,8 @@ import (
 // Next-up: the ladder — the targeted query behind
 // Home's first section. Ready set = "everything open": own type open
 // (in-progress work APPEARS), not held by an own blocking status, and not
-// blocked by a blocking-status ancestor. Cancelled and done both drop out
-// through their type. Order: overdue → priority desc → due asc →
+// blocked by a blocking-status ancestor. Backlog, cancelled and done all
+// drop out through their type. Order: overdue → priority desc → due asc →
 // size-points asc, with the undated/unprioritised tail in tree-position
 // order — nothing hides until it's late.
 
@@ -43,7 +43,7 @@ func (r *Repository) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
 		// Everything open: own type open (facts ride the record — the ladder
 		// never re-queries statuses), not held by an own blocking status
 		// (Held — the own-hold exclusion), and not blocked by a blocking-
-		// status ancestor. Done and cancelled drop through their type.
+		// status ancestor. Backlog, done and cancelled drop through their type.
 		if rec.StatusType != statusTypeOpen || rec.Held || rec.Blocked {
 			continue
 		}

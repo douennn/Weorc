@@ -115,11 +115,11 @@ func TestNextUpReadsTheViewersLocalDay(t *testing.T) {
 
 	t.Run("a task due the viewer's yesterday leads a p1 that is undated", func(t *testing.T) {
 		repo := setupTestTasks(t)
-		yesterday, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "due yesterday", DueDate: localDay(-1)})
+		yesterday, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "due yesterday", StatusID: idStatusTodo, DueDate: localDay(-1)})
 		if err != nil {
 			t.Fatalf("create overdue: %v", err)
 		}
-		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "p1 undated", Priority: intPtr(1)}); err != nil {
+		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "p1 undated", StatusID: idStatusTodo, Priority: intPtr(1)}); err != nil {
 			t.Fatalf("create p1: %v", err)
 		}
 		ladder, err := repo.NextUp(ctx)
@@ -135,10 +135,10 @@ func TestNextUpReadsTheViewersLocalDay(t *testing.T) {
 
 	t.Run("a p1 that is undated leads a task due the viewer's today", func(t *testing.T) {
 		repo := setupTestTasks(t)
-		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "due today", DueDate: localDay(0)}); err != nil {
+		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "due today", StatusID: idStatusTodo, DueDate: localDay(0)}); err != nil {
 			t.Fatalf("create due today: %v", err)
 		}
-		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "p1 undated", Priority: intPtr(1)}); err != nil {
+		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "p1 undated", StatusID: idStatusTodo, Priority: intPtr(1)}); err != nil {
 			t.Fatalf("create p1: %v", err)
 		}
 		ladder, err := repo.NextUp(ctx)

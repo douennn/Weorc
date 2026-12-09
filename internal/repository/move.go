@@ -38,12 +38,36 @@ func (r *Repository) MoveTask(ctx context.Context, taskID string, req models.Mov
 		return models.MutationResponse{}, err
 	}
 
-	if _, err := r.db.ExecContext(ctx,
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return models.MutationResponse{}, fmt.Errorf("begin move: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
 		"UPDATE tasks SET parent_id = ?, position = ?, updated_at = ? WHERE id = ?",
 		sql.NullString{String: stringOrEmpty(newParent), Valid: newParent != nil},
 		position, r.now(), taskID); err != nil {
+		_ = tx.Rollback()
 		r.logger.Error("move task failed", "id", taskID, "error", err)
 		return models.MutationResponse{}, fmt.Errorf("move task: %w", err)
+	}
+	// Both sides of a reparent changed their children — re-derive each in
+	// the same write; a reorder within one parent changes neither set.
+	leftOld := oldParentID != nil && (newParent == nil || *oldParentID != *newParent)
+	joinedNew := newParent != nil && (oldParentID == nil || *oldParentID != *newParent)
+	if leftOld {
+		if err := r.rollUpChain(ctx, tx, *oldParentID, taskID); err != nil {
+			_ = tx.Rollback()
+			return models.MutationResponse{}, err
+		}
+	}
+	if joinedNew {
+		if err := r.rollUpAbove(ctx, tx, taskID); err != nil {
+			_ = tx.Rollback()
+			return models.MutationResponse{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return models.MutationResponse{}, fmt.Errorf("commit move: %w", err)
 	}
 
 	return r.response(ctx, taskID, responseOptions{oldParent: oldParentID, newParent: newParent})

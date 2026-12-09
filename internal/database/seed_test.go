@@ -63,8 +63,8 @@ func TestSeedRebuildsASetupBootstrappedDB(t *testing.T) {
 		if err := ApplySeed(ctx, db); err != nil {
 			t.Fatalf("ApplySeed after reset: %v", err)
 		}
-		if got := seedCount(t, db, "tasks"); got != 29 {
-			t.Fatalf("seeded tasks: got %d, want 29", got)
+		if got := seedCount(t, db, "tasks"); got != 44 {
+			t.Fatalf("seeded tasks: got %d, want 44", got)
 		}
 	})
 
@@ -77,8 +77,8 @@ func TestSeedRebuildsASetupBootstrappedDB(t *testing.T) {
 		if err := ResetSeed(ctx, db); err != nil {
 			t.Fatalf("ResetSeed: %v", err)
 		}
-		if got := seedCount(t, db, "statuses"); got != 4 {
-			t.Fatalf("statuses after reset: got %d, want 4 (migration defaults)", got)
+		if got := seedCount(t, db, "statuses"); got != 5 {
+			t.Fatalf("statuses after reset: got %d, want 5 (migration defaults)", got)
 		}
 		if got := seedCount(t, db, "sizes"); got != 5 {
 			t.Fatalf("sizes after reset: got %d, want 5 (migration defaults)", got)
@@ -134,10 +134,11 @@ ORDER BY rank`)
 			got = append(got, [4]any{name, rank, typ, blocking})
 		}
 		want := [][4]any{
-			{"Todo", 1, "open", 0},
-			{"Doing", 2, "open", 0},
-			{"On hold", 3, "open", 1},
-			{"Done", 4, "done", 0},
+			{"Backlog", 1, "backlog", 0},
+			{"Todo", 2, "open", 0},
+			{"Doing", 3, "open", 0},
+			{"On hold", 4, "open", 1},
+			{"Done", 5, "done", 0},
 		}
 		if len(got) != len(want) {
 			t.Fatalf("statuses = %v, want %v", got, want)
@@ -168,8 +169,8 @@ ORDER BY rank`)
 		if err := ApplySeed(ctx, db); err != nil {
 			t.Fatalf("first ApplySeed: %v", err)
 		}
-		if got := seedCount(t, db, "tasks"); got != 29 {
-			t.Fatalf("first seed tasks: got %d, want 29", got)
+		if got := seedCount(t, db, "tasks"); got != 44 {
+			t.Fatalf("first seed tasks: got %d, want 44", got)
 		}
 		if err := ResetSeed(ctx, db); err != nil {
 			t.Fatalf("ResetSeed: %v", err)
@@ -180,8 +181,8 @@ ORDER BY rank`)
 		if err := ApplySeed(ctx, db); err != nil {
 			t.Fatalf("second ApplySeed: %v", err)
 		}
-		if got := seedCount(t, db, "tasks"); got != 29 {
-			t.Fatalf("tasks after re-seed: got %d, want 29", got)
+		if got := seedCount(t, db, "tasks"); got != 44 {
+			t.Fatalf("tasks after re-seed: got %d, want 44", got)
 		}
 	})
 }

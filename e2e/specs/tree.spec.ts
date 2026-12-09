@@ -385,8 +385,9 @@ test("search and filters stack live — query + status funnel compose", async ({
   await expect(page.getByTestId("tree-no-matches")).toBeVisible();
   await expect(page.getByTestId("sort-title")).toBeVisible();
 
-  // Back to Todo: the query was live the whole time — alpha returns.
-  await page.getByRole("option", { name: "Todo" }).click();
+  // Back to Backlog (where captures land): the query was live the whole
+  // time — alpha returns.
+  await page.getByRole("option", { name: "Backlog" }).click();
   await expect(page.locator(row(`E2E filter alpha ${RUN}`))).toBeVisible();
   await expect(page.locator(row(`E2E filter beta ${RUN}`))).toHaveCount(0);
 

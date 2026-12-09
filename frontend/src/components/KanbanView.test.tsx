@@ -1,10 +1,15 @@
 import { MantineProvider } from "@mantine/core";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { KanbanView } from "./KanbanView";
+import { stubBindings } from "@/test/bindingsStub";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
+
+// The board's header drives the status catalog through the real statuses
+// module over the bindings stub — the stub's call history is the
+// assertion seam.
 
 function record(overrides: Partial<TaskRecord> & { id: string; title: string }): TaskRecord {
   return {
@@ -282,5 +287,257 @@ describe("KanbanView — the ladder default", () => {
   it("an active sort key re-sorts flat — the ladder is the picker's null", () => {
     renderBoard({ records: board, sort: { key: "title", dir: "asc" } });
     expect(columnCards()).toEqual(["Alpha", "Zulu"]);
+  });
+});
+
+describe("board-side status editing", () => {
+  // The catalog wire a status write rides: the real statusActions runs
+  // over the bindings stub, and refreshStatusWorld's three re-sync reads
+  // answer from the same stub — each test asserts on the stub's history.
+  function statusWriteStubs(extra: Record<string, unknown> = {}) {
+    return {
+      ListStatuses: { statuses, archived: [] },
+      ListTasks: [],
+      NextUp: [],
+      UpdateStatus: { status: statuses[0] },
+      ReorderStatuses: { statuses },
+      ...extra,
+    };
+  }
+
+  it("rename lives in the header — Enter writes the name", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(statusWriteStubs());
+    renderBoard();
+
+    await user.click(screen.getByTestId("kanban-status-menu-todo"));
+    await user.click(await screen.findByTestId("kanban-rename-todo"));
+    const input = screen.getByTestId("kanban-rename-input-todo");
+    await user.clear(input);
+    await user.type(input, "Queue{Enter}");
+
+    await waitFor(() => expect(CatalogService.UpdateStatus).toHaveBeenCalledWith("todo", { name: "Queue" }));
+    expect(screen.queryByTestId("kanban-rename-input-todo")).toBeNull();
+  });
+
+  it("Escape cancels a rename — no write", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(statusWriteStubs());
+    renderBoard();
+
+    await user.click(screen.getByTestId("kanban-status-menu-todo"));
+    await user.click(await screen.findByTestId("kanban-rename-todo"));
+    const input = screen.getByTestId("kanban-rename-input-todo");
+    await user.clear(input);
+    await user.type(input, "Queue");
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByTestId("kanban-rename-input-todo")).toBeNull();
+    expect(CatalogService.UpdateStatus).not.toHaveBeenCalled();
+  });
+
+  it("the color panel writes a custom color; Default clears back to derived", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(statusWriteStubs());
+    renderBoard();
+
+    await user.click(screen.getByTestId("kanban-status-menu-todo"));
+    await user.click(await screen.findByTestId("kanban-color-todo"));
+    // The panel opens on the color the column paints, so the picker
+    // lands on it: value and preview both carry the derived paint while
+    // the draft is empty (Default's promise).
+    // Mantine's own preview swatch in the field's left section — the
+    // overlay span carrying the inline paint:
+    const swatchColor = (inputTestId: string) => {
+      const swatch = screen.getByTestId(inputTestId).parentElement?.querySelector(".mantine-ColorSwatch-root");
+      return [...(swatch?.querySelectorAll("span") ?? [])].find((s) => s.style.backgroundColor);
+    };
+    expect(screen.getByTestId("kanban-color-input-todo")).toHaveValue("#228be6");
+    // jsdom's computed style normalizes colors to rgb(): #228be6 → rgb(34, 139, 230).
+    expect(swatchColor("kanban-color-input-todo")).toHaveStyle({ backgroundColor: "rgb(34, 139, 230)" });
+    // The field carries the derived paint, so a typed hex replaces it.
+    const color = screen.getByTestId("kanban-color-input-todo") as HTMLInputElement;
+    await user.type(color, "#12ab34", { initialSelectionStart: 0, initialSelectionEnd: color.value.length });
+    await user.click(screen.getByTestId("kanban-color-save-todo"));
+    await waitFor(() => expect(CatalogService.UpdateStatus).toHaveBeenCalledWith("todo", { color: "#12ab34" }));
+
+    await user.click(screen.getByTestId("kanban-status-menu-todo"));
+    await user.click(await screen.findByTestId("kanban-color-todo"));
+    await user.click(screen.getByTestId("kanban-color-default-todo"));
+    await waitFor(() => expect(CatalogService.UpdateStatus).toHaveBeenCalledWith("todo", { color: "" }));
+
+    // Reopening after Default: the draft is empty again and the derived
+    // paint is back as the current color.
+    await user.click(screen.getByTestId("kanban-status-menu-todo"));
+    await user.click(await screen.findByTestId("kanban-color-todo"));
+    expect(screen.getByTestId("kanban-color-input-todo")).toHaveValue("#228be6");
+    expect(swatchColor("kanban-color-input-todo")).toHaveStyle({ backgroundColor: "rgb(34, 139, 230)" });
+  });
+
+  it("More settings hands off to the settings surface", async () => {
+    const user = userEvent.setup();
+    const noop = vi.fn();
+    render(
+      <MemoryRouter initialEntries={["/kanban"]}>
+        <MantineProvider env="test">
+          <Routes>
+            <Route path="/settings" element={<div data-testid="page-settings" />} />
+            <Route
+              path="*"
+              element={
+                <KanbanView
+                  records={records}
+                  statuses={statuses}
+                  sizes={sizes}
+                  goals={goals}
+                  rootId={null}
+                  query=""
+                  actions={{
+                    onComplete: noop,
+                    onMoveStatus: noop,
+                    onReRoot: noop,
+                    onAdd: vi.fn().mockResolvedValue(true),
+                    onOpenEdit: noop,
+                    onSetPriority: noop,
+                    onSetSize: noop,
+                    onSetDueDate: noop,
+                    onSetGoals: noop,
+                  }}
+                />
+              }
+            />
+          </Routes>
+        </MantineProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByTestId("kanban-status-menu-todo"));
+    await user.click(await screen.findByTestId("kanban-more-settings-todo"));
+    expect(await screen.findByTestId("page-settings")).toBeInTheDocument();
+  });
+
+  it("the column grip is pointer-only — presentation role, out of the tab order", () => {
+    renderBoard();
+    const grip = screen.getByTestId("kanban-col-grip-todo");
+    // The keyboard route to a rank write is the settings list (it answers
+    // arrows); the board's grip must not become a dead tab stop.
+    expect(grip).toHaveAttribute("role", "presentation");
+    expect(grip).toHaveAttribute("tabindex", "-1");
+  });
+
+  // jsdom has no layout: stub the lanes' rects so dnd-kit's collision
+  // detection sees columns to hit (the settings drag's pattern).
+  // data-column marks the lane roots only — the header/count testids
+  // share the kanban-column- prefix and would shift the indices.
+  function stubLaneRects() {
+    document.querySelectorAll("[data-column]").forEach((col, i) => {
+      (col as HTMLElement).getBoundingClientRect = () =>
+        ({
+          x: i * 240,
+          y: 0,
+          top: 0,
+          bottom: 400,
+          left: i * 240,
+          right: i * 240 + 220,
+          width: 220,
+          height: 400,
+          toJSON: () => {},
+        }) as DOMRect;
+    });
+  }
+
+  it("the grip drags a column onto another lane — the same rank write as settings", async () => {
+    const { CatalogService } = stubBindings(statusWriteStubs());
+    renderBoard();
+    stubLaneRects();
+
+    const grip = screen.getByTestId("kanban-col-grip-todo");
+    fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
+    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 260, clientY: 10 });
+    fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, clientX: 260, clientY: 10 });
+
+    await waitFor(() =>
+      expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith(["doing", "todo", "done"]),
+    );
+  });
+
+  it("the grip drag shifts siblings live — the gap previews, the drop commits it", async () => {
+    const { CatalogService } = stubBindings(statusWriteStubs());
+    renderBoard();
+    stubLaneRects();
+    const renderedOrder = () =>
+      [...screen.getByTestId("kanban-board").querySelectorAll("[data-column]")].map((el) =>
+        el.getAttribute("data-column"),
+      );
+
+    const grip = screen.getByTestId("kanban-col-grip-todo");
+    fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10 });
+    // Past the gate over its own lane, then across to the Doing lane: the
+    // carried column slides into the hovered slot — the gap is live
+    // before the drop. (Scoped to the board: the ghost mirrors data-column.)
+    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
+    expect(renderedOrder()).toEqual(["Todo", "Doing", "Done"]);
+    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 260, clientY: 10 });
+    expect(renderedOrder()).toEqual(["Doing", "Todo", "Done"]);
+    expect(screen.getByTestId("kanban-column-ghost")).toBeInTheDocument();
+    // The carried column's slot rides the preview as the landing gap.
+    expect(within(screen.getByTestId("kanban-board")).getByTestId("kanban-column-gap-todo")).toBeInTheDocument();
+
+    fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 260, clientY: 10 });
+    // The drop commits exactly the previewed order — one rank write. (No
+    // post-drop DOM assertion: the stubbed ListStatuses never re-ranks, so
+    // the store — and with it the lanes — can't reflect the write here.)
+    await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith(["doing", "todo", "done"]));
+    expect(screen.queryByTestId("kanban-column-ghost")).toBeNull();
+  });
+
+  it("a drop that changed nothing writes nothing", async () => {
+    const { CatalogService } = stubBindings(statusWriteStubs());
+    renderBoard();
+    stubLaneRects();
+
+    const grip = screen.getByTestId("kanban-col-grip-todo");
+    fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10 });
+    // Released over its own lane — the preview never moved.
+    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
+    fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
+
+    await waitFor(() => expect(screen.queryByTestId("kanban-column-ghost")).toBeNull());
+    expect(CatalogService.ReorderStatuses).not.toHaveBeenCalled();
+  });
+
+  it("the grip drag lifts a ghost of the column header — cleared on drop", async () => {
+    const { CatalogService } = stubBindings(statusWriteStubs());
+    renderBoard();
+    stubLaneRects();
+
+    const grip = screen.getByTestId("kanban-col-grip-todo");
+    fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10 });
+    // Past the 8px gate the drag is live: the ghost strip follows the
+    // cursor — the carried column's name in its status color.
+    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
+    const ghost = screen.getByTestId("kanban-column-ghost");
+    // True representation: the ghost IS the lane's own markup — grip,
+    // header, add affordance, menu, and the card itself — at the measured
+    // footprint. Scoped queries: the ghost mirrors the lane's testids.
+    expect(ghost).toHaveStyle({ width: "220px", height: "400px" });
+    expect(within(ghost).getByTestId("kanban-column-header-todo")).toHaveTextContent("Todo");
+    expect(within(ghost).getByTestId("kanban-column-count-todo")).toHaveTextContent("1");
+    expect(within(ghost).getByLabelText("Reorder Todo")).toBeInTheDocument();
+    expect(within(ghost).getByLabelText("Add a task to Todo")).toBeInTheDocument();
+    expect(within(ghost).getByTestId("kanban-status-menu-todo")).toBeInTheDocument();
+    expect(within(ghost).getByTestId("kanban-card")).toHaveTextContent("Grout");
+    // The carried column has lifted out of the row — its slot is the gap.
+    const board = screen.getByTestId("kanban-board");
+    expect(within(board).queryByTestId("kanban-column-todo")).toBeNull();
+    expect(within(board).getByTestId("kanban-column-gap-todo")).toBeInTheDocument();
+
+    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 260, clientY: 10 });
+    fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 260, clientY: 10 });
+    await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalled());
+    expect(screen.queryByTestId("kanban-column-ghost")).toBeNull();
+    // The lane is back in the row — the gap closes with the drag.
+    expect(within(screen.getByTestId("kanban-board")).getByTestId("kanban-column-todo")).toBeInTheDocument();
   });
 });

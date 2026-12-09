@@ -1,8 +1,8 @@
-import type { Goal, Size } from "@/lib/types";
+import type { Goal, Size, Status } from "@/lib/types";
 import { comingCalendarLocal, inTwoWeeksLocal, nextMonthLocal, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "@/lib/day";
 
 interface ParsedToken {
-  type: "goal" | "priority" | "description" | "date" | "start" | "size";
+  type: "goal" | "priority" | "description" | "date" | "start" | "size" | "status";
   value: string;
   goalName?: string;
   /** Character range in the original text */
@@ -23,6 +23,9 @@ interface ParsedLine {
   /** `~s`/`~m`/`~l`/`~xl` — the size NAME; the composer maps it to the
    * catalog id on the wire (same name-language seam as goals). */
   sizeName: string | null;
+  /** `@name` — the live status NAME; the composer maps it to the id on
+   * the wire (same name-language seam as sizes). */
+  statusName: string | null;
   indentLevel: number;
   /** Which earlier line this one nests under (nearest shallower line), or
    * null for top level. Parse resolves structure; the composer threads the
@@ -32,15 +35,15 @@ interface ParsedLine {
 
 /**
  * Parse a line of quick-add input into title + tokens.
- * Conservative recognition — only exact existing goal/size names, p1-p4,
- * //description, NL dates. Tokens claim character ranges
+ * Conservative recognition — only exact existing goal/size/status names,
+ * p1-p4, //description, NL dates. Tokens claim character ranges
  * in extraction priority — description (the trailing // swallows the rest of
  * the line), start (the sigil claims before its inner date word can),
- * goal, priority, size, date — and any candidate overlapping a claimed range
+ * goal, priority, size, status, date — and any candidate overlapping a claimed range
  * is dropped, so the cleaned title can never be corrupted by two tokens
  * fighting over the same characters.
  */
-export function parseLine(line: string, goals: Goal[], sizes: Size[] = []): ParsedLine {
+export function parseLine(line: string, goals: Goal[], sizes: Size[] = [], statuses: Status[] = []): ParsedLine {
   // A trailing //description swallows everything after it — only text before
   // the sigil is scanned for other tokens.
   const descMatch = line.match(/\/\/(.+)$/);
@@ -113,6 +116,30 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = []): Pars
     }
   }
 
+  // `@status` — the live catalog's names only (never auto-create: an
+  // unknown @word stays title, and "me@example.com" never claims — the @
+  // must open the token and the name must end it, whitespace-bounded like
+  // goals). Prefix overlaps ("Do" vs "Doing") resolve longest-first at
+  // each position.
+  const statusMatches: { idx: number; tag: string; name: string }[] = [];
+  for (const status of statuses) {
+    const tag = `@${status.name.toLowerCase()}`;
+    const idx = scanned.toLowerCase().indexOf(tag);
+    if (idx === -1) continue;
+    const before = idx === 0 ? " " : scanned[idx - 1]!;
+    const after = idx + tag.length >= scanned.length ? " " : scanned[idx + tag.length]!;
+    if (/[\s]/.test(before) && /[\s]/.test(after)) {
+      statusMatches.push({ idx, tag, name: status.name });
+    }
+  }
+  statusMatches.sort((a, b) => a.idx - b.idx || b.tag.length - a.tag.length);
+  const statusPositions = new Set<number>();
+  for (const m of statusMatches) {
+    if (statusPositions.has(m.idx)) continue;
+    statusPositions.add(m.idx);
+    candidates.push({ type: "status", value: m.name, start: m.idx, end: m.idx + m.tag.length });
+  }
+
   // All NL date occurrences, positionally — the retired start sigil claims
   // its own copy; the first date left over becomes the due date.
   const dates = findNLDates(scanned);
@@ -151,6 +178,7 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = []): Pars
   const descToken = claimed.find((t) => t.type === "description");
   const dateToken = claimed.find((t) => t.type === "date");
   const sizeToken = claimed.find((t) => t.type === "size");
+  const statusToken = claimed.find((t) => t.type === "status");
   const goalTokens = claimed.filter((t) => t.type === "goal");
 
   return {
@@ -163,6 +191,7 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = []): Pars
     description: descToken?.value ?? null,
     dueDate: dateToken ? parseDateToISO(dateToken.value) : null,
     sizeName: sizeToken?.value ?? null,
+    statusName: statusToken?.value ?? null,
     indentLevel: 0,
     parentLineIndex: null,
   };
@@ -251,12 +280,12 @@ function parseDateToISO(text: string): string | null {
  * nearest earlier line with a smaller indent — resolved here as a line
  * index, never as a server id.
  */
-export function parseMultiLine(input: string, goals: Goal[], sizes: Size[] = []): ParsedLine[] {
+export function parseMultiLine(input: string, goals: Goal[], sizes: Size[] = [], statuses: Status[] = []): ParsedLine[] {
   const lines = input.split("\n");
   const parsed = lines.map((line) => {
     const indentLevel = line.match(/^\t+/)?.[0].length ?? 0;
     const stripped = line.replace(/^\t+/, "");
-    const result = parseLine(stripped, goals, sizes);
+    const result = parseLine(stripped, goals, sizes, statuses);
     result.indentLevel = indentLevel;
     return result;
   });

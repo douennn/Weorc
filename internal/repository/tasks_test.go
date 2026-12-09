@@ -16,11 +16,12 @@ import (
 // Seeded default ids (Guaranteed by the versioned migration; asserted in
 // database tests reading statuses).
 const (
-	idStatusTodo  = "01JT1000000000000000000000"
-	idStatusDoing = "01JT2000000000000000000000"
-	idStatusDone  = "01JT3000000000000000000000"
-	idSizeS       = "01JS1000000000000000000000"
-	idSizeL       = "01JS4000000000000000000000"
+	idStatusBacklog = "01JT0000000000000000000000"
+	idStatusTodo    = "01JT1000000000000000000000"
+	idStatusDoing   = "01JT2000000000000000000000"
+	idStatusDone    = "01JT3000000000000000000000"
+	idSizeS         = "01JS1000000000000000000000"
+	idSizeL         = "01JS4000000000000000000000"
 )
 
 // setupTestTasks returns a Repository over a fresh migrated in-memory
@@ -156,8 +157,8 @@ func TestHoldIsOwnStatusWithLabels(t *testing.T) {
 		}
 		for _, rec := range list {
 			if rec.ParentID != nil {
-				if rec.StatusDisplay != "Todo" {
-					t.Fatalf("child display = %q, want its own status (Todo) preserved", rec.StatusDisplay)
+				if rec.StatusDisplay != "Backlog" {
+					t.Fatalf("child display = %q, want its own status (Backlog — the capture default) preserved", rec.StatusDisplay)
 				}
 				if !rec.Blocked {
 					t.Fatal("child of a held parent must read Blocked")
@@ -1034,11 +1035,11 @@ func TestDateInvariant(t *testing.T) {
 	})
 
 	t.Run("clearing via empty string nulls the column and drops overdue ordering", func(t *testing.T) {
-		willClear, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Will clear", DueDate: "2026-10-04"})
+		willClear, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Will clear", StatusID: idStatusTodo, DueDate: "2026-10-04"})
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}
-		staysOverdue, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Stays overdue", DueDate: "2026-10-02"})
+		staysOverdue, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Stays overdue", StatusID: idStatusTodo, DueDate: "2026-10-02"})
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}

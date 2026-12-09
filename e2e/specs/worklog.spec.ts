@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { capture, openApp } from "./helpers";
+import { capture, captureAndPromote, openApp } from "./helpers";
 
 // The Work Log's own flows over the real wire. The section lives in the
 // deep-edit modal: drag-to-create on the day grid, click-to-select with
@@ -31,7 +31,7 @@ test("create in the modal, persist across reload, reach the schedule; delete sta
   await openApp(page);
   const title = TASK();
   await capture(page, title);
-  await page.getByTestId("nav-home").click();
+  await captureAndPromote(page, title);
   const nextUpRow = page.locator(`[data-testid="next-up-row"][data-title="${title}"]`);
   await expect(nextUpRow).toBeVisible();
 

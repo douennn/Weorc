@@ -14,7 +14,7 @@ import (
 // status; descendants read the derived Blocked/Blockers labels).
 const onHoldStatusID = "01JT4000000000000000000000"
 
-// The computed-facts seam: statuses carry `type` (open|done|cancelled)
+// The computed-facts seam: statuses carry `type` (backlog|open|done|cancelled)
 // plus the blocking flag — names become cosmetic — and every record carries
 // the facts — status_type, is_display_done, held, blocked, blockers,
 // completed_at — with the rules computing server-side.
@@ -34,13 +34,13 @@ func TestStatusRenameKeepsRules(t *testing.T) {
 		}
 	}
 
-	t.Run("default create lands on the todo role, not the name", func(t *testing.T) {
+	t.Run("default create lands on the backlog role, not the name", func(t *testing.T) {
 		created, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "No status given"})
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}
-		if created.Task.StatusID != idStatusTodo {
-			t.Fatalf("default status = %q, want the todo-role row (%q)", created.Task.StatusID, idStatusTodo)
+		if created.Task.StatusID != idStatusBacklog {
+			t.Fatalf("default status = %q, want the backlog-role row (%q)", created.Task.StatusID, idStatusBacklog)
 		}
 	})
 
@@ -329,7 +329,7 @@ func TestBlockedBlockersFacts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create leaf: %v", err)
 	}
-	sibling, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Buy milk"})
+	sibling, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Buy milk", StatusID: idStatusTodo})
 	if err != nil {
 		t.Fatalf("create sibling: %v", err)
 	}

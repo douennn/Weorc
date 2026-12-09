@@ -77,7 +77,8 @@ export function RestoreStatus(id: string): $CancellablePromise<$models.StatusRes
 
 /**
  * UpdateStatus applies a partial update (rename, retype, toggle
- * blocking); a type flip carries the completed_at maintenance with it.
+ * blocking, edit description/color); a type flip carries the completed_at
+ * maintenance with it.
  */
 export function UpdateStatus(id: string, req: models$0.UpdateStatusRequest): $CancellablePromise<$models.StatusResult> {
     return $Call.ByID(670510400, id, req).then(($result: any) => {

@@ -5,7 +5,7 @@ import { write } from "@/lib/taskActions";
 import { parseMultiLine } from "@/lib/parse";
 import { errorMessage, showErrorToast } from "@/lib/notify";
 import { useSuccessTick } from "@/lib/successTick";
-import { useGoals, useSizes } from "@/lib/store";
+import { useGoals, useSizes, useStatuses } from "@/lib/store";
 import type { CreateTaskRequest } from "@/lib/types";
 
 // The capture composer: goals/sizes come from the task-state store, and
@@ -17,7 +17,7 @@ import type { CreateTaskRequest } from "@/lib/types";
 // modal to close.
 //
 // Conservative recognition — NL dates, existing-goal #tags, p1-p4, //description,
-// ~size;
+// ~size, @status;
 // Tab-indented lines nest; Enter saves and continues. The parsed line carries
 // the create contract; this composer owns only I/O — threading the created
 // ids as responses arrive. A bare root line is an untriaged capture by
@@ -26,6 +26,7 @@ import type { CreateTaskRequest } from "@/lib/types";
 export function QuickAddComposer() {
   const goals = useGoals();
   const sizes = useSizes();
+  const statuses = useStatuses();
   const [input, setInput] = useState("");
   const [saving, setSaving] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -33,8 +34,8 @@ export function QuickAddComposer() {
   const tick = useSuccessTick();
 
   const parsedLines = useMemo(
-    () => parseMultiLine(input, goals, sizes),
-    [input, goals, sizes],
+    () => parseMultiLine(input, goals, sizes, statuses),
+    [input, goals, sizes, statuses],
   );
   // One filter, one truth: the saveable lines feed the count, the summary
   // gate, and the save loop.
@@ -78,6 +79,12 @@ export function QuickAddComposer() {
           : undefined;
         if (size) req.size_id = size.id;
         if (line.goalNames.length > 0) req.goals = line.goalNames;
+        // The status NAME from parse resolves to the catalog id here —
+        // same seam as sizes (parse stays catalog-id-free).
+        const status = line.statusName
+          ? statuses.find((s) => s.name.toLowerCase() === line.statusName!.toLowerCase())
+          : undefined;
+        if (status) req.status_id = status.id;
 
         // A refusal throws out of api.ts — surface it and stop the paste here.
         // `write` is the shared landing: the response applies to the store,
@@ -129,6 +136,7 @@ export function QuickAddComposer() {
     date: "blue",
     description: "gray",
     size: "cyan",
+    status: "teal",
   };
 
   return (

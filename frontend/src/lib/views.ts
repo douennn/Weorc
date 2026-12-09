@@ -10,16 +10,40 @@ export function boardColumns(statuses: Status[]): Status[] {
   return [...statuses].sort((a, b) => a.rank - b.rank);
 }
 
-export function statusColor(status: Status | undefined): string {
-  if (!status) return "gray";
-  if (status.type === "done") return "green";
-  if (status.type === "cancelled") return "gray";
-  if (status.blocking) return "orange";
-  return "blue";
+// The derived palette in hex — the theme's …-6 steps, which the status
+// migration seeds as the built-ins' colors, so a seeded status and a
+// Default one paint the same. Hex, not the scale name: only a hex
+// survives every reader — the dot paints it raw and the color field's
+// picker parses it.
+export const HOLD_COLOR = "#fd7e14";
+
+// statusColor: the dot/header paint. The status's own color (a custom
+// hex) wins everywhere — the derived palette is the fallback: done green,
+// cancelled gray, hold orange (the held vocabulary keeps its meaning),
+// backlog violet, open blue. Partial on purpose: callers holding only the
+// fields that decide the paint (a form's draft) pass those.
+export function statusColor(status: Partial<Status> | undefined): string {
+  if (!status) return "#868e96";
+  if (status.color) return status.color;
+  if (status.type === "done") return "#40c057";
+  if (status.type === "cancelled") return "#868e96";
+  if (status.blocking) return HOLD_COLOR;
+  if (status.type === "backlog") return "#7950f2";
+  return "#228be6";
 }
 
 export function statusIndex(statuses: Status[]): Map<string, Status> {
   return new Map(statuses.map((s) => [s.id, s]));
+}
+
+// themeSwatches: the ColorInput's swatch row — the …-6 step of every
+// theme scale, the exact step the dots paint with, so a pick is always a
+// color the rest of the app can render. A scale short of ten contributes
+// nothing.
+export function themeSwatches(colors: Record<string, readonly unknown[]>): string[] {
+  return Object.values(colors)
+    .map((scale) => scale[6])
+    .filter((hex): hex is string => typeof hex === "string");
 }
 
 // goalNameByID: id → name lookup. A goal picker selects ids while the wire

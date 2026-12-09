@@ -15,3 +15,18 @@ export function useRefocusOnOpen(ref: RefObject<HTMLElement | null>): void {
     return () => window.clearTimeout(timer);
   }, [ref]);
 }
+
+// The Escape/blur collapse the board header's add-forms share — Escape
+// always closes; a blur closes only an EMPTY draft (clicking away with a
+// half-typed title would silently lose it, while an empty input is just
+// an unclosed affordance).
+export function addFormCollapse(draft: string, close: () => void) {
+  return {
+    onKeyDown: (e: { key: string }) => {
+      if (e.key === "Escape") close();
+    },
+    onBlur: () => {
+      if (draft.trim() === "") close();
+    },
+  };
+}

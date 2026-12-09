@@ -68,9 +68,9 @@ func (r *Repository) CompleteTask(ctx context.Context, taskID string, req models
 		}
 	}
 
-	// Open work detection: any live descendant that is not terminal (done
-	// or cancelled — a cancelled child is closed work the sweep never
-	// touches).
+	// Non-terminal work detection: any live descendant that is not terminal
+	// (done or cancelled — a cancelled child is closed work the sweep never
+	// touches; a backlog child counts — parked work closes with the parent).
 	var openCount int
 	err = r.db.QueryRowContext(ctx, walkSubtreeCTE+`
 SELECT COUNT(*)
@@ -88,9 +88,10 @@ WHERE sub.id != ? AND s.type NOT IN ('done', 'cancelled')`, taskID, taskID).Scan
 	now := r.now()
 	var swept []string
 	if req.Sweep && openCount > 0 {
-		// Sweep targets = OPEN descendants only: terminal rows are neither
-		// written nor reported — `swept` names exactly the rows this sweep
-		// completed (done keeps its instant, cancelled never stamps).
+		// Sweep targets = NON-TERMINAL descendants (open and backlog):
+		// terminal rows are neither written nor reported — `swept` names
+		// exactly the rows this sweep completed (done keeps its instant,
+		// cancelled never stamps).
 		rows, err := r.db.QueryContext(ctx, walkSubtreeCTE+`
 SELECT sub.id FROM sub
 JOIN tasks t ON t.id = sub.id
@@ -134,6 +135,13 @@ WHERE sub.id != ? AND s.type NOT IN ('done', 'cancelled')`, taskID, taskID)
 			_ = tx.Rollback()
 			return models.MutationResponse{}, fmt.Errorf("complete %s: %w", taskID, err)
 		}
+	}
+	// The uniform event hook above the completion: the rule skips terminal
+	// levels, so this never writes a parent — it re-derives ancestors of a
+	// child whose type just changed.
+	if err := r.rollUpAbove(ctx, tx, taskID); err != nil {
+		_ = tx.Rollback()
+		return models.MutationResponse{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return models.MutationResponse{}, fmt.Errorf("commit complete: %w", err)

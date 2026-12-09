@@ -11,8 +11,8 @@ import { Badge, Button, Group, Menu, MultiSelect, Popover, Stack, Text, Tooltip 
 import { DatePickerInput } from "@mantine/dates";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 import { duePresets, localDateLabel, type DueMeta } from "@/lib/day";
-import { statusColor, goalNameByID } from "@/lib/views";
-import { StatusDot, TaskStatusDot } from "@/components/StatusDot";
+import { HOLD_COLOR, statusColor, goalNameByID } from "@/lib/views";
+import { StatusDot, StatusTooltip, TaskStatusDot } from "@/components/StatusDot";
 import { unset } from "@/components/Unset";
 
 // Transparent, not opaque: the cell paints nothing of its own, so it takes
@@ -64,8 +64,10 @@ export function StatusEditor({
     <Menu withinPortal position="bottom-start" shadow="md">
       <Menu.Target>
         <button data-testid={testid} style={cellBtn} aria-label={`Status of ${task.title}`}>
-          <TaskStatusDot status={own} held={held} />
-          <Text size="sm" c={held ? "orange" : undefined} style={{ maxWidth: 110 }} truncate>
+          <StatusTooltip status={own}>
+            <TaskStatusDot status={own} held={held} />
+          </StatusTooltip>
+          <Text size="sm" c={held ? HOLD_COLOR : undefined} style={{ maxWidth: 110 }} truncate>
             {task.status_name}
           </Text>
         </button>
@@ -73,7 +75,7 @@ export function StatusEditor({
       <Menu.Dropdown>
         {statuses
           .map((s) => (
-            <Menu.Item key={s.id} leftSection={<StatusDot color={statusColor(s)} />} onClick={() => onPick(s)} data-testid={`status-option-${s.id}`}>
+            <Menu.Item key={s.id} leftSection={<StatusTooltip status={s}><StatusDot color={statusColor(s)} /></StatusTooltip>} onClick={() => onPick(s)} data-testid={`status-option-${s.id}`}>
               {s.name}
             </Menu.Item>
           ))}

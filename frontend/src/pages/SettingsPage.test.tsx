@@ -38,10 +38,11 @@ vi.mock("@wailsio/runtime", () => ({
 // client and the real store refresh.
 
 
-const TODO: Status = { id: "s-todo", name: "Todo", type: "open", rank: 1, blocking: false };
-const DOING: Status = { id: "s-doing", name: "Doing", type: "open", rank: 2, blocking: false };
-const ON_HOLD: Status = { id: "s-hold", name: "On hold", type: "open", rank: 3, blocking: true };
-const DONE: Status = { id: "s-done", name: "Done", type: "done", rank: 4, blocking: false };
+const BACKLOG: Status = { id: "s-backlog", name: "Backlog", type: "backlog", rank: 1, blocking: false };
+const TODO: Status = { id: "s-todo", name: "Todo", type: "open", rank: 2, blocking: false };
+const DOING: Status = { id: "s-doing", name: "Doing", type: "open", rank: 3, blocking: false };
+const ON_HOLD: Status = { id: "s-hold", name: "On hold", type: "open", rank: 4, blocking: true };
+const DONE: Status = { id: "s-done", name: "Done", type: "done", rank: 5, blocking: false };
 
 function heldTask(id: string): TaskRecord {
   return { ...TASK, id, status_id: ON_HOLD.id, status_name: ON_HOLD.name };
@@ -52,17 +53,17 @@ function heldTask(id: string): TaskRecord {
 // a rules-critical type refuses archiving with the 409 copy, restore
 // refuses a live name collision.
 function statusBackend() {
-  let live: Status[] = [TODO, DOING, ON_HOLD, DONE];
+  let live: Status[] = [BACKLOG, TODO, DOING, ON_HOLD, DONE];
   let archived: Status[] = [];
   let nextRank = live.length + 1;
   let nextId = 100;
 
   return {
     ListStatuses: () => ({ statuses: [...live], archived: [...archived] }),
-    CreateStatus: (req: { name: string; type: Status["type"]; blocking: boolean }) => {
-      if (req.blocking && req.type !== "open") {
+    CreateStatus: (req: { name: string; type: Status["type"]; blocking: boolean; description?: string; color?: string }) => {
+      if (req.blocking && req.type !== "open" && req.type !== "backlog") {
         return {
-          refusal: { code: "validation", message: "only an open status can block", field: "blocking" },
+          refusal: { code: "validation", message: "only an open or backlog status can block", field: "blocking" },
         };
       }
       if (live.some((s) => s.name.toLowerCase() === req.name.toLowerCase())) {
@@ -93,9 +94,13 @@ function statusBackend() {
       const target = live.find((s) => s.id === id);
       if (!target) return { refusal: { code: "not_found", message: "no such status" } };
       const count = live.filter((s) => s.type === target.type).length;
-      if (target.type !== "cancelled" && count <= 1) {
+      // The server guards the capture target (backlog) and the completion
+      // target (done); open and cancelled resolve nothing, so they archive
+      // down to zero.
+      const guarded = target.type === "backlog" || target.type === "done";
+      if (guarded && count <= 1) {
         const copy: Record<string, string> = {
-          open: "The last Open status can't be archived — new tasks start there",
+          backlog: "The last Backlog status can't be archived — new tasks start there",
           done: "The last Done status can't be archived — completions write it",
         };
         return { refusal: { code: "last_of_type", message: copy[target.type] } };
@@ -372,7 +377,94 @@ describe("SettingsPage", () => {
       name: "Waiting",
       type: "open",
       blocking: false,
+      description: "",
+      color: "",
     });
+  });
+
+  it("the lifecycle select lists the axis in order — Backlog first", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    await user.click(screen.getByTestId("add-status"));
+    await user.click(screen.getByTestId("status-type"));
+    const options = await screen.findAllByTestId(/^status-type-option-/);
+    expect(options.map((o) => o.getAttribute("data-testid"))).toEqual([
+      "status-type-option-backlog",
+      "status-type-option-open",
+      "status-type-option-done",
+      "status-type-option-cancelled",
+    ]);
+  });
+
+  it("the form carries description and color — Default clears back to derived", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    // A new status with both presentation fields written through.
+    await user.click(screen.getByTestId("add-status"));
+    await user.type(screen.getByTestId("status-name"), "Waiting");
+    await user.type(screen.getByTestId("status-description"), "Second pair of eyes");
+    // The field carries the derived paint, so a typed hex replaces it.
+    let color = screen.getByTestId("status-color") as HTMLInputElement;
+    await user.type(color, "#12ab34", { initialSelectionStart: 0, initialSelectionEnd: color.value.length });
+    await user.click(screen.getByTestId("status-save"));
+    await waitFor(() =>
+      expect(CatalogService.CreateStatus).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Waiting", description: "Second pair of eyes", color: "#12ab34" }),
+      ),
+    );
+
+    // Editing it: Default clears the color back to the derived lifecycle paint.
+    await user.click(screen.getByTestId("status-edit-s-backlog"));
+    color = screen.getByTestId("status-color") as HTMLInputElement;
+    await user.type(color, "#abcdef", { initialSelectionStart: 0, initialSelectionEnd: color.value.length });
+    await user.click(screen.getByTestId("status-color-default"));
+    expect(screen.getByTestId("status-color")).toHaveValue("#7950f2");
+    await user.click(screen.getByTestId("status-save"));
+    await waitFor(() =>
+      expect(CatalogService.UpdateStatus).toHaveBeenCalledWith(
+        "s-backlog",
+        expect.objectContaining({ color: "" }),
+      ),
+    );
+  });
+
+  it("the color field reflects the current color — the custom hex or the derived paint", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+    renderWithRouter(routes, ["/settings"]);
+    // Mantine's own preview swatch in the field's left section — the
+    // overlay span carrying the inline paint.
+    const swatchColor = (inputTestId: string) => {
+      const swatch = screen.getByTestId(inputTestId).parentElement?.querySelector(".mantine-ColorSwatch-root");
+      return [...(swatch?.querySelectorAll("span") ?? [])].find((s) => s.style.backgroundColor);
+    };
+
+    // Derived (an open status): the field carries the paint it resolves
+    // to, so the picker opens on it — value and preview both.
+    await user.click(await screen.findByTestId("status-edit-s-doing"));
+    expect(screen.getByTestId("status-color")).toHaveValue("#228be6");
+    // jsdom's computed style normalizes colors to rgb(): #228be6 → rgb(34, 139, 230).
+    expect(swatchColor("status-color")).toHaveStyle({ backgroundColor: "rgb(34, 139, 230)" });
+    await user.click(screen.getByTestId("status-cancel"));
+
+    // Custom: a hex set and saved carries into the reopened form as both
+    // the value and the preview.
+    await user.click(await screen.findByTestId("status-edit-s-todo"));
+    const color = screen.getByTestId("status-color") as HTMLInputElement;
+    await user.type(color, "#12ab34", { initialSelectionStart: 0, initialSelectionEnd: color.value.length });
+    await user.click(screen.getByTestId("status-save"));
+    await waitFor(() => expect(screen.queryByTestId("status-form")).toBeNull());
+    await user.click(await screen.findByTestId("status-edit-s-todo"));
+    expect(screen.getByTestId("status-color")).toHaveValue("#12ab34");
+    expect(swatchColor("status-color")).toHaveStyle({ backgroundColor: "rgb(18, 171, 52)" }); // #12ab34
   });
 
   it("a duplicate name refuses inline on the name field — the draft stays open", async () => {
@@ -434,6 +526,11 @@ describe("SettingsPage", () => {
     await user.click(screen.getByTestId("status-blocking"));
     expect(screen.getByTestId("status-blocking")).toBeChecked();
 
+    // …and Backlog keeps it enabled — a holding-capable lifecycle.
+    await user.click(screen.getByTestId("status-type"));
+    await user.click(await screen.findByTestId("status-type-option-backlog"));
+    expect(screen.getByTestId("status-blocking")).not.toBeDisabled();
+
     // …and Cancelled locks and clears it too — blocking lives on open only.
     await user.click(screen.getByTestId("status-type"));
     await user.click(await screen.findByTestId("status-type-option-cancelled"));
@@ -453,13 +550,13 @@ describe("SettingsPage", () => {
 
     expect(await screen.findByTestId("archive-dialog")).toBeInTheDocument();
     expect(screen.getByText("2 tasks will move to")).toBeInTheDocument();
-    // The picker opens on the create-default: the non-blocking todo.
-    expect(screen.getByTestId("archive-target")).toHaveValue("Todo");
+    // The picker opens on the create-default: the non-blocking backlog.
+    expect(screen.getByTestId("archive-target")).toHaveValue("Backlog");
 
     await user.click(screen.getByTestId("archive-confirm"));
 
     await waitFor(() => expect(screen.queryByTestId("status-row-s-hold")).not.toBeInTheDocument());
-    expect(CatalogService.ArchiveStatus).toHaveBeenCalledWith("s-hold", "s-todo");
+    expect(CatalogService.ArchiveStatus).toHaveBeenCalledWith("s-hold", "s-backlog");
     expect(screen.getByTestId("archived-toggle")).toHaveTextContent("Archived (1)");
     expect(screen.queryByTestId("archive-dialog")).not.toBeInTheDocument();
   });
@@ -531,16 +628,18 @@ describe("SettingsPage", () => {
 
     await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith([
+      "s-backlog",
       "s-doing",
       "s-todo",
       "s-hold",
       "s-done",
     ]);
     await waitFor(() =>
-      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Doing to position 1 of 4"),
+      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Doing to position 2 of 5"),
     );
     const rows = screen.getAllByTestId(/^status-row-/);
-    expect(rows[0]).toHaveAttribute("data-testid", "status-row-s-doing");
+    expect(rows[0]).toHaveAttribute("data-testid", "status-row-s-backlog");
+    expect(rows[1]).toHaveAttribute("data-testid", "status-row-s-doing");
   });
 
   it("a second arrow press while a reorder is in flight is refused — one request, one announcement", async () => {
@@ -572,9 +671,9 @@ describe("SettingsPage", () => {
     await user.keyboard("{ArrowDown}");
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1);
 
-    release({ statuses: [TODO, DOING, ON_HOLD, DONE] });
+    release({ statuses: [BACKLOG, TODO, DOING, ON_HOLD, DONE] });
     await waitFor(() =>
-      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Todo to position 2 of 4"),
+      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Todo to position 3 of 5"),
     );
     // Still one request: the refused press left no trace.
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1);
@@ -616,6 +715,7 @@ describe("SettingsPage", () => {
     await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith([
       "s-hold",
+      "s-backlog",
       "s-todo",
       "s-doing",
       "s-done",

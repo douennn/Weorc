@@ -5,7 +5,7 @@ import { useForm } from "@mantine/form";
 import { IconArrowDown, IconLayoutKanban, IconListTree } from "@tabler/icons-react";
 import { WorkLogSection } from "@/components/WorkLogSection";
 import { WorkNotes } from "@/components/WorkNotes";
-import { StatusDot, TaskStatusDot } from "@/components/StatusDot";
+import { StatusDot, StatusTooltip, TaskStatusDot } from "@/components/StatusDot";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { UndoRedoButtons } from "@/components/UndoRedoButtons";
 import { duePresets, localDateLabel } from "@/lib/day";
@@ -421,17 +421,22 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                         // The cell editor's dot vocabulary, both halves: the
                         // trigger dot is the task rule (the status's colour,
                         // held overriding to orange — StatusEditor's
-                        // trigger); the options carry statusColor (done
-                        // green, blocking orange, work blue).
+                        // trigger); the options carry statusColor (custom
+                        // hex wins, else done green, blocking orange, work
+                        // blue).
                         leftSection={
-                          <TaskStatusDot
-                            status={pickedStatus}
-                            held={task.blocked || Boolean(pickedStatus?.blocking)}
-                          />
+                          <StatusTooltip status={pickedStatus}>
+                            <TaskStatusDot
+                              status={pickedStatus}
+                              held={task.blocked || Boolean(pickedStatus?.blocking)}
+                            />
+                          </StatusTooltip>
                         }
                         renderOption={({ option }) => (
                           <Group gap={6} wrap="nowrap" data-testid={`edit-status-option-${option.value}`}>
-                            <StatusDot color={statusColor(statuses.find((s) => s.id === option.value))} />
+                            <StatusTooltip status={statuses.find((s) => s.id === option.value)}>
+                              <StatusDot color={statusColor(statuses.find((s) => s.id === option.value))} />
+                            </StatusTooltip>
                             {option.label}
                           </Group>
                         )}

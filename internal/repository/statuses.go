@@ -15,15 +15,17 @@ import (
 // Statuses are the user-definable catalog behind every kanban column and
 // task status. Rules read `type` and `blocking` only — names and ranks are
 // the user's presentation. Seeded:
-// Todo, Doing, On hold (open + blocking), Done. Archive is soft and
-// reversible; the live set always keeps at least one open status (the
-// create-default resolves one) and one done status (completion, display,
-// and the sweep resolve one).
+// Backlog (the capture target), Todo, Doing, On hold (open + blocking),
+// Done. Archive is soft and reversible; the live set always keeps at least
+// one backlog status (the create-default resolves one) and one done status
+// (completion, display, and the sweep resolve one).
 
-// statusTypes is the closed lifecycle vocabulary the rules read: open
-// (work that may still happen), done (finished), cancelled (terminal but
-// not finished). Unlimited statuses share each value.
+// statusTypes is the closed lifecycle vocabulary the rules read: backlog
+// (uncommitted, not-started work — out of the ladder, the capture target),
+// open (work that may still happen), done (finished), cancelled (terminal
+// but not finished). Unlimited statuses share each value.
 var statusTypes = map[string]bool{
+	statusTypeBacklog:   true,
 	statusTypeOpen:      true,
 	statusTypeDone:      true,
 	statusTypeCancelled: true,
@@ -31,10 +33,12 @@ var statusTypes = map[string]bool{
 
 // lastOfTypeCopy is the refusal for archiving the last live status of a
 // load-bearing type — each sentence names the rule that would break.
-// Cancelled is absent: nothing resolves one.
+// Open and cancelled are absent: nothing resolves an open status (the
+// ladder displays work, it never resolves a row) and nothing resolves a
+// cancelled one.
 var lastOfTypeCopy = map[string]string{
-	statusTypeOpen: "The last Open status can't be archived — new tasks start there",
-	statusTypeDone: "The last Done status can't be archived — completions write it",
+	statusTypeBacklog: "The last Backlog status can't be archived — new tasks start there",
+	statusTypeDone:    "The last Done status can't be archived — completions write it",
 }
 
 // ListStatuses returns every live status by rank — the kanban builds its
@@ -53,12 +57,12 @@ func (r *Repository) ListArchivedStatuses(ctx context.Context) ([]models.Status,
 
 func (r *Repository) listStatusesByArchival(ctx context.Context, archived bool) ([]models.Status, error) {
 	query := `
-SELECT id, name, rank, type, blocking FROM statuses
+SELECT id, name, rank, type, blocking, COALESCE(description, ''), COALESCE(color, '') FROM statuses
 WHERE archived_at IS NULL
 ORDER BY rank, name`
 	if archived {
 		query = `
-SELECT id, name, rank, type, blocking FROM statuses
+SELECT id, name, rank, type, blocking, COALESCE(description, ''), COALESCE(color, '') FROM statuses
 WHERE archived_at IS NOT NULL
 ORDER BY rank, name`
 	}
@@ -72,7 +76,7 @@ ORDER BY rank, name`
 	for rows.Next() {
 		var st models.Status
 		var blocking int
-		if err := rows.Scan(&st.ID, &st.Name, &st.Rank, &st.Type, &blocking); err != nil {
+		if err := rows.Scan(&st.ID, &st.Name, &st.Rank, &st.Type, &blocking, &st.Description, &st.Color); err != nil {
 			return nil, fmt.Errorf("scan status: %w", err)
 		}
 		st.Blocking = blocking == 1
@@ -91,10 +95,10 @@ func (r *Repository) CreateStatus(ctx context.Context, req models.CreateStatusRe
 		return models.Status{}, &models.BadRequestError{Code: models.CodeValidation, Message: msgNameRequired, Field: fieldName}
 	}
 	if !statusTypes[req.Type] {
-		return models.Status{}, &models.BadRequestError{Code: models.CodeValidation, Message: "type must be open, done, or cancelled", Field: fieldType}
+		return models.Status{}, &models.BadRequestError{Code: models.CodeValidation, Message: "type must be backlog, open, done, or cancelled", Field: fieldType}
 	}
-	if req.Blocking && req.Type != statusTypeOpen {
-		return models.Status{}, &models.BadRequestError{Code: models.CodeValidation, Message: "only an open status can block", Field: fieldBlocking}
+	if req.Blocking && req.Type != statusTypeOpen && req.Type != statusTypeBacklog {
+		return models.Status{}, &models.BadRequestError{Code: models.CodeValidation, Message: "only an open or backlog status can block", Field: fieldBlocking}
 	}
 	if err := r.requireUniqueStatusName(ctx, name, ""); err != nil {
 		return models.Status{}, err
@@ -107,18 +111,19 @@ func (r *Repository) CreateStatus(ctx context.Context, req models.CreateStatusRe
 	}
 	uid := ulid.Make().String()
 	if _, err := r.db.ExecContext(ctx,
-		"INSERT INTO statuses (id, name, rank, type, blocking) VALUES (?, ?, ?, ?, ?)",
-		uid, name, rank, req.Type, boolInt(req.Blocking)); err != nil {
+		"INSERT INTO statuses (id, name, rank, type, blocking, description, color) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		uid, name, rank, req.Type, boolInt(req.Blocking), nullIfEmpty(req.Description), nullIfEmpty(req.Color)); err != nil {
 		return models.Status{}, fmt.Errorf("insert status: %w", err)
 	}
-	return models.Status{ID: uid, Name: name, Rank: rank, Type: req.Type, Blocking: req.Blocking}, nil
+	return models.Status{ID: uid, Name: name, Rank: rank, Type: req.Type, Blocking: req.Blocking,
+		Description: req.Description, Color: req.Color}, nil
 }
 
-// UpdateStatus applies a partial update. A type flip carries the
-// completed_at maintenance a task-level status write performs: onto done
-// stamps, off done clears — the stamp follows the type, or the
-// performance time-series would keep reading a completion the edit
-// revoked (and miss one it granted).
+// UpdateStatus applies a partial update (name, type, blocking,
+// description, color). A type flip carries the completed_at maintenance a
+// task-level status write performs: onto done stamps, off done clears —
+// the stamp follows the type, or the performance time-series would keep
+// reading a completion the edit revoked (and miss one it granted).
 func (r *Repository) UpdateStatus(ctx context.Context, id string, req models.UpdateStatusRequest) (models.Status, error) {
 	if !hasPresentFields(req) {
 		return models.Status{}, &models.BadRequestError{Code: models.CodeValidation, Message: msgEmptyPatch, Field: ""}
@@ -131,6 +136,14 @@ func (r *Repository) UpdateStatus(ctx context.Context, id string, req models.Upd
 	if err != nil {
 		return models.Status{}, err
 	}
+	description := current.Description
+	if req.Description != nil {
+		description = *req.Description
+	}
+	color := current.Color
+	if req.Color != nil {
+		color = *req.Color
+	}
 
 	now := r.now()
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -138,8 +151,8 @@ func (r *Repository) UpdateStatus(ctx context.Context, id string, req models.Upd
 		return models.Status{}, fmt.Errorf("begin status update: %w", err)
 	}
 	result, err := tx.ExecContext(ctx,
-		"UPDATE statuses SET name = ?, type = ?, blocking = ?, updated_at = ? WHERE id = ? AND archived_at IS NULL",
-		name, typ, boolInt(blocking), now, id)
+		"UPDATE statuses SET name = ?, type = ?, blocking = ?, description = ?, color = ?, updated_at = ? WHERE id = ? AND archived_at IS NULL",
+		name, typ, boolInt(blocking), nullIfEmpty(description), nullIfEmpty(color), now, id)
 	if err != nil {
 		_ = tx.Rollback()
 		return models.Status{}, fmt.Errorf("update status: %w", err)
@@ -152,6 +165,15 @@ func (r *Repository) UpdateStatus(ctx context.Context, id string, req models.Upd
 		_ = tx.Rollback()
 		return models.Status{}, err
 	}
+	// A type flip re-types the tasks carrying the status (a re-typed parent
+	// may need to leave backlog again), and an un-hold releases a level the
+	// rule had skipped while it held — both re-derive, tasks first.
+	if current.Type != typ || (current.Blocking && !blocking) {
+		if err := r.rollUpTasksOn(ctx, tx, id); err != nil {
+			_ = tx.Rollback()
+			return models.Status{}, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return models.Status{}, fmt.Errorf("commit status update: %w", err)
 	}
@@ -160,9 +182,11 @@ func (r *Repository) UpdateStatus(ctx context.Context, id string, req models.Upd
 
 // resolveStatusPatch validates a status PATCH against its current row and
 // returns the full post-patch state: trimmed name, type, blocking. The
-// done×blocking refusal covers both directions of a flip (retyping a
+// terminal×blocking refusal covers both directions of a flip (retyping a
 // blocking row to done, or blocking a done row); the name check runs last
 // so a patch failing the type/blocking rule spends no name query.
+// Description and color carry no rule — they ride UpdateStatus verbatim
+// ("" clears to NULL — the wire's empty-means-absent convention).
 func (r *Repository) resolveStatusPatch(ctx context.Context, current models.Status, req models.UpdateStatusRequest) (string, string, bool, error) {
 	name := current.Name
 	if req.Name != nil {
@@ -174,7 +198,7 @@ func (r *Repository) resolveStatusPatch(ctx context.Context, current models.Stat
 	typ := current.Type
 	if req.Type != nil {
 		if !statusTypes[*req.Type] {
-			return "", "", false, &models.BadRequestError{Code: models.CodeValidation, Message: "type must be open, done, or cancelled", Field: fieldType}
+			return "", "", false, &models.BadRequestError{Code: models.CodeValidation, Message: "type must be backlog, open, done, or cancelled", Field: fieldType}
 		}
 		typ = *req.Type
 	}
@@ -182,8 +206,8 @@ func (r *Repository) resolveStatusPatch(ctx context.Context, current models.Stat
 	if req.Blocking != nil {
 		blocking = *req.Blocking
 	}
-	if typ != statusTypeOpen && blocking {
-		return "", "", false, &models.BadRequestError{Code: models.CodeValidation, Message: "only an open status can block", Field: fieldBlocking}
+	if typ != statusTypeOpen && typ != statusTypeBacklog && blocking {
+		return "", "", false, &models.BadRequestError{Code: models.CodeValidation, Message: "only an open or backlog status can block", Field: fieldBlocking}
 	}
 	if req.Name != nil {
 		if err := r.requireUniqueStatusName(ctx, name, current.ID); err != nil {
@@ -240,8 +264,8 @@ func (r *Repository) ArchiveStatus(ctx context.Context, id, reassignTo string) e
 }
 
 // guardLastOfType refuses to archive the last live status of a
-// load-bearing type (open, done); cancelled has no guard — nothing
-// resolves one.
+// load-bearing type (backlog, done); open and cancelled have no guard —
+// nothing resolves one.
 func (r *Repository) guardLastOfType(ctx context.Context, st models.Status) error {
 	copy, ok := lastOfTypeCopy[st.Type]
 	if !ok {
@@ -308,6 +332,14 @@ func (r *Repository) archiveStatusTx(ctx context.Context, current models.Status,
 	if err != nil {
 		return fmt.Errorf("begin status archive: %w", err)
 	}
+	// The reassign changes those tasks' type under their parents — collect
+	// them first (the old status finds none after the move), re-derive
+	// after the rewrites.
+	moved, err := taskIDsOn(ctx, tx, current.ID)
+	if err != nil {
+		_ = tx.Rollback()
+		return err
+	}
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE tasks SET status_id = ?,
  completed_at = CASE WHEN ? = 1 THEN COALESCE(completed_at, ?) ELSE NULL END,
@@ -333,6 +365,10 @@ func (r *Repository) archiveStatusTx(ctx context.Context, current models.Status,
 		current.Rank); err != nil {
 		_ = tx.Rollback()
 		return fmt.Errorf("close status rank gap: %w", err)
+	}
+	if err := r.rollUpTaskIDs(ctx, tx, moved); err != nil {
+		_ = tx.Rollback()
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit status archive: %w", err)
@@ -427,15 +463,15 @@ func (r *Repository) ReorderStatuses(ctx context.Context, order []string) ([]mod
 }
 
 // resolveDefaultStatus picks where a task lands when the caller names no
-// status: the lowest-rank live open status, non-blocking preferred —
+// status: the lowest-rank live backlog status, non-blocking preferred —
 // new work can never be born held — falling back to a blocking one only
-// when every remaining open status blocks. excludeID skips a row the
+// when every remaining backlog status blocks. excludeID skips a row the
 // caller is about to remove (archive's reassign default).
 func resolveDefaultStatus(ctx context.Context, q dbtx, excludeID string) (string, error) {
 	var id string
 	err := q.QueryRowContext(ctx, `
 SELECT id FROM statuses
-WHERE type = 'open' AND archived_at IS NULL AND id <> ?
+WHERE type = 'backlog' AND archived_at IS NULL AND id <> ?
 ORDER BY blocking, rank, name
 LIMIT 1`, excludeID).Scan(&id)
 	if err != nil {
@@ -446,13 +482,13 @@ LIMIT 1`, excludeID).Scan(&id)
 
 // getStatus reads one status in the given archived state.
 func (r *Repository) getStatus(ctx context.Context, id string, archived bool) (models.Status, error) {
-	query := "SELECT id, name, rank, type, blocking FROM statuses WHERE id = ? AND archived_at IS NULL"
+	query := "SELECT id, name, rank, type, blocking, COALESCE(description, ''), COALESCE(color, '') FROM statuses WHERE id = ? AND archived_at IS NULL"
 	if archived {
-		query = "SELECT id, name, rank, type, blocking FROM statuses WHERE id = ? AND archived_at IS NOT NULL"
+		query = "SELECT id, name, rank, type, blocking, COALESCE(description, ''), COALESCE(color, '') FROM statuses WHERE id = ? AND archived_at IS NOT NULL"
 	}
 	var st models.Status
 	var blocking int
-	err := r.db.QueryRowContext(ctx, query, id).Scan(&st.ID, &st.Name, &st.Rank, &st.Type, &blocking)
+	err := r.db.QueryRowContext(ctx, query, id).Scan(&st.ID, &st.Name, &st.Rank, &st.Type, &blocking, &st.Description, &st.Color)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return models.Status{}, models.ErrStatusNotFound

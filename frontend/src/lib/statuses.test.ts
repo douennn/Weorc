@@ -3,7 +3,7 @@ import { createDefaultStatus } from "@/lib/statuses";
 import type { Status } from "@/lib/types";
 
 // createDefaultStatus is the client mirror of the server's archive-default
-// rule (lowest-rank live OPEN status, non-blocking preferred) — the
+// rule (lowest-rank live BACKLOG status, non-blocking preferred) — the
 // archive dialog's preselect is exactly what an empty choice resolves to,
 // so a drift here silently re-targets task reassignment. The common path
 // is pinned through SettingsPage's preselect assertion; these pin the
@@ -11,7 +11,7 @@ import type { Status } from "@/lib/types";
 // a blocking status ranked first.
 
 function status(overrides: Partial<Status> & { id: string; name: string }): Status {
-  return { type: "open", rank: 1, blocking: false, ...overrides };
+  return { type: "backlog", rank: 1, blocking: false, ...overrides };
 }
 
 describe("createDefaultStatus", () => {
@@ -33,12 +33,13 @@ describe("createDefaultStatus", () => {
     expect(createDefaultStatus(tied)?.id).toBe("s-a");
   });
 
-  it("considers only open statuses", () => {
-    const doneOnly = [
+  it("considers only backlog statuses", () => {
+    const noBacklog = [
       status({ id: "s-done", name: "Done", type: "done", rank: 1 }),
       status({ id: "s-cancel", name: "Cancelled", type: "cancelled", rank: 2 }),
+      status({ id: "s-open", name: "Todo", type: "open", rank: 3 }),
     ];
-    expect(createDefaultStatus(doneOnly)).toBeUndefined();
+    expect(createDefaultStatus(noBacklog)).toBeUndefined();
     expect(createDefaultStatus([])).toBeUndefined();
   });
 });

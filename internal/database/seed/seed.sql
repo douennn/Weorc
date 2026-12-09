@@ -43,6 +43,10 @@ INSERT INTO tasks (id, parent_id, title, description, status_id, priority, size_
     -- status), its child reads Blocked, and the root picks up Blockers.
     ('01JDVF00000000000000000000', '01JDVA00000000000000000000', 'Book plumber visit', 'Waiting on the plumber to call back', '01JT4000000000000000000000', NULL, '01JS2000000000000000000000', date('now', '+4 days'), '0000000050', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-16 days')),
     ('01JDVG00000000000000000000', '01JDVF00000000000000000000', 'Confirm fixture compatibility', NULL, '01JT1000000000000000000000', NULL, '01JS1000000000000000000000', date('now', '+5 days'), '0000000010', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-18 days')),
+    -- More completed history and forward work: the by-goal distribution
+    -- and the burn-down need legs beyond the original set.
+    ('01JDVA10000000000000000000', '01JDVA00000000000000000000', 'Order the tap', NULL, '01JT3000000000000000000000', NULL, '01JS1000000000000000000000', NULL, '0000000060', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-20 days')),
+    ('01JDVA20000000000000000000', '01JDVA00000000000000000000', 'Book the skip', NULL, '01JT1000000000000000000000', NULL, '01JS2000000000000000000000', date('now', '+14 days'), '0000000070', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 days')),
 
 -- Project 2: Ship Weorc beta — the dev-work mirror: an overdue bug that
 -- leads Next-up, a due-today note draft, and two just-finished chores with
@@ -52,13 +56,18 @@ INSERT INTO tasks (id, parent_id, title, description, status_id, priority, size_
     ('01JDVK00000000000000000000', '01JDVH00000000000000000000', 'Write beta release notes', 'Covers the On-hold build and the sizing pass', '01JT2000000000000000000000', 2, '01JS1000000000000000000000', date('now'), '0000000020', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-20 days')),
     ('01JDVL00000000000000000000', '01JDVH00000000000000000000', 'Set up e2e CI run', NULL, '01JT3000000000000000000000', 4, '01JS2000000000000000000000', NULL, '0000000030', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-16 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-21 days')),
     ('01JDVM00000000000000000000', '01JDVH00000000000000000000', 'Migrate dev DB to the new schema', NULL, '01JT3000000000000000000000', NULL, '01JS1000000000000000000000', NULL, '0000000040', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-22 days')),
+    ('01JDVH10000000000000000000', '01JDVH00000000000000000000', 'Fix the CSP header', NULL, '01JT3000000000000000000000', NULL, '01JS1000000000000000000000', NULL, '0000000050', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-16 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-24 days')),
+    ('01JDVH20000000000000000000', '01JDVH00000000000000000000', 'Write the migration notes', NULL, '01JT1000000000000000000000', NULL, '01JS2000000000000000000000', date('now', '+6 days'), '0000000060', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-4 days')),
 
--- Inbox captures: bare roots, nothing set — untriaged by construction.
+-- Inbox captures: bare roots, nothing set — untriaged by construction,
+-- parked on Backlog (capture lands parked; promote to commit).
 -- Ages span the freshness buckets: passport and gym are the 90+ examples.
-    ('01JDVN00000000000000000000', NULL, 'Renew passport', NULL, '01JT1000000000000000000000', NULL, NULL, NULL, '0000000030', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-95 days')),
+    ('01JDVN00000000000000000000', NULL, 'Renew passport', NULL, '01JT0000000000000000000000', NULL, NULL, NULL, '0000000030', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-95 days')),
     ('01JDVP00000000000000000000', NULL, 'Look into a standing desk mat', NULL, '01JT3000000000000000000000', NULL, NULL, NULL, '0000000040', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-11 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-11 days')),
     ('01JDVR00000000000000000000', NULL, 'Fix the squeaky front door', NULL, '01JT3000000000000000000000', NULL, NULL, NULL, '0000000050', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-21 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-100 days')),
-    ('01JDVI00000000000000000000', NULL, 'Cancel the unused gym membership', NULL, '01JT1000000000000000000000', NULL, NULL, NULL, '0000000060', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-120 days')),
+    ('01JDVI00000000000000000000', NULL, 'Cancel the unused gym membership', NULL, '01JT0000000000000000000000', NULL, NULL, NULL, '0000000060', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-120 days')),
+    ('01JDVE30000000000000000000', NULL, 'Compare broadband deals', NULL, '01JT0000000000000000000000', NULL, NULL, NULL, '0000000140', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-13 days')),
+    ('01JDVE40000000000000000000', NULL, 'Sort the loft insulation quotes', NULL, '01JT0000000000000000000000', NULL, NULL, NULL, '0000000150', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-36 days')),
 
 -- Project 3: Trip to Portugal — a deadline-shaped project: one leg already
 -- booked, one in flight, a second hold (visas — the pattern repeats), and
@@ -71,6 +80,8 @@ INSERT INTO tasks (id, parent_id, title, description, status_id, priority, size_
     ('01JDVV00000000000000000000', '01JDVS00000000000000000000', 'Apply for the visa', 'Appointment slots open on the 1st', '01JT4000000000000000000000', 1, '01JS1000000000000000000000', date('now', '+21 days'), '0000000030', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 days')),
     ('01JDVW00000000000000000000', '01JDVS00000000000000000000', 'Draft the five-day itinerary', NULL, '01JT1000000000000000000000', 3, '01JS4000000000000000000000', date('now', '+25 days'), '0000000040', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-24 days')),
     ('01JDVX00000000000000000000', '01JDVS00000000000000000000', 'Buy travel insurance', NULL, '01JT3000000000000000000000', NULL, '01JS1000000000000000000000', NULL, '0000000050', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-13 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-26 days')),
+    ('01JDVS10000000000000000000', '01JDVS00000000000000000000', 'Buy the guidebook', NULL, '01JT3000000000000000000000', NULL, '01JS0000000000000000000000', NULL, '0000000060', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-19 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-28 days')),
+    ('01JDVS20000000000000000000', '01JDVS00000000000000000000', 'Reserve the restaurant', NULL, '01JT1000000000000000000000', NULL, NULL, date('now', '+30 days'), '0000000070', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days')),
 
 -- Project 4: 2025 tax return — the annual chore with a paper trail: legs
 -- done with work-log entries, one in flight with a journal note, the
@@ -80,12 +91,24 @@ INSERT INTO tasks (id, parent_id, title, description, status_id, priority, size_
     ('01JDTC00000000000000000000', '01JDTA00000000000000000000', 'Reconcile freelance invoices', 'Two clients paid in the wrong tax year — flag both to the accountant', '01JT2000000000000000000000', 1, '01JS4000000000000000000000', date('now', '+6 days'), '0000000020', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-45 days')),
     ('01JDTD00000000000000000000', '01JDTA00000000000000000000', 'Submit the self-assessment', NULL, '01JT1000000000000000000000', 1, '01JS2000000000000000000000', date('now', '+21 days'), '0000000030', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-26 days')),
     ('01JDTE00000000000000000000', '01JDTA00000000000000000000', 'Pay the balancing payment', NULL, '01JT1000000000000000000000', NULL, '01JS2000000000000000000000', date('now', '+28 days'), '0000000040', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-35 days')),
+    ('01JDTA10000000000000000000', '01JDTA00000000000000000000', 'Check the tax code changes', NULL, '01JT3000000000000000000000', NULL, '01JS1000000000000000000000', NULL, '0000000050', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-13 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-31 days')),
+
+-- Project 5: Plan the garden build — the parked-project demo: a Backlog
+-- parent with every child backlogged except one already in flight. The
+-- promotion roll-up adopts the parent the next time a child's status
+-- changes (the automation's live case).
+    ('01JDVG10000000000000000000', NULL, 'Plan the garden build', 'Parked until the spring — sketch first, spend later', '01JT0000000000000000000000', NULL, NULL, NULL, '0000000110', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-47 days')),
+    ('01JDVG20000000000000000000', '01JDVG10000000000000000000', 'Sketch the layout', NULL, '01JT0000000000000000000000', NULL, '01JS1000000000000000000000', NULL, '0000000010', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-47 days')),
+    ('01JDVG30000000000000000000', '01JDVG10000000000000000000', 'Price the decking', 'Quoted early while the numbers were being looked at', '01JT2000000000000000000000', NULL, '01JS2000000000000000000000', date('now', '+9 days'), '0000000020', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-7 days')),
+    ('01JDVG40000000000000000000', '01JDVG10000000000000000000', 'Clear the old patio', NULL, '01JT0000000000000000000000', NULL, '01JS4000000000000000000000', NULL, '0000000030', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-47 days')),
 
 -- Dated standalone roots: actionable work that never needed a project —
 -- they sit in Next-up by their own dates, not in the Inbox. Fresh 0–7
 -- examples.
     ('01JDVC10000000000000000000', NULL, 'Renew car insurance', 'Comparison site quotes beat the renewal letter two years running', '01JT1000000000000000000000', 1, '01JS1000000000000000000000', date('now', '+8 days'), '0000000090', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-5 days')),
-    ('01JDVD10000000000000000000', NULL, 'Book the dentist checkup', NULL, '01JT1000000000000000000000', 2, NULL, date('now', '+35 days'), '0000000100', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-3 days'));
+    ('01JDVD10000000000000000000', NULL, 'Book the dentist checkup', NULL, '01JT1000000000000000000000', 2, NULL, date('now', '+35 days'), '0000000100', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-3 days')),
+    ('01JDVE10000000000000000000', NULL, 'Service the boiler', 'Annual service — the engineer books up fast', '01JT1000000000000000000000', 3, '01JS2000000000000000000000', date('now', '+12 days'), '0000000120', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-9 days')),
+    ('01JDVE20000000000000000000', NULL, 'Book the annual eye test', NULL, '01JT1000000000000000000000', NULL, NULL, date('now', '+45 days'), '0000000130', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-34 days'));
 
 -- Goals tag roots, leaves, and the finished work — the by-goal
 -- distribution reads off completions, so the done legs carry tags too
@@ -106,7 +129,11 @@ INSERT INTO task_goals (task_id, goal_id) VALUES
     ('01JDVT00000000000000000000', '01JDVGT0000000000000000000'),
     ('01JDVX00000000000000000000', '01JDVGT0000000000000000000'),
     ('01JDVX00000000000000000000', '01JDVGF0000000000000000000'),
-    ('01JDTB00000000000000000000', '01JDVGF0000000000000000000');
+    ('01JDTB00000000000000000000', '01JDVGF0000000000000000000'),
+    ('01JDVA10000000000000000000', '01JDVZ00000000000000000000'),
+    ('01JDVH10000000000000000000', '01JDVY00000000000000000000'),
+    ('01JDVS10000000000000000000', '01JDVGT0000000000000000000'),
+    ('01JDTA10000000000000000000', '01JDVGF0000000000000000000');
 
 -- Work Notes: the journal on real rows — inert prose beside the work.
 INSERT INTO task_notes (id, task_id, body, created_at, updated_at) VALUES

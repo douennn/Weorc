@@ -13,14 +13,17 @@ import {
 import {
   Badge,
   Button,
+  ColorInput,
   Collapse,
   Group,
   Select,
   Switch,
   Text,
+  Textarea,
   TextInput,
   UnstyledButton,
   VisuallyHidden,
+  useMantineTheme,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import {
@@ -31,13 +34,13 @@ import {
   IconPlus,
   IconRestore,
 } from "@tabler/icons-react";
-import { ConfirmModal } from "@/components/ConfirmModal";
+import { ArchiveDialog } from "@/components/ArchiveStatusDialog";
 import { DragOverlayCard } from "@/components/DragOverlayCard";
-import { StatusDot } from "@/components/StatusDot";
+import { StatusDot, StatusTooltip } from "@/components/StatusDot";
 import { showErrorToast, showFailure, showSuccessToast } from "@/lib/notify";
-import { createDefaultStatus, statusActions, typeLabel } from "@/lib/statuses";
+import { statusActions, typeLabel } from "@/lib/statuses";
 import { useArchivedStatuses, useStatuses, useTasks } from "@/lib/store";
-import { statusColor } from "@/lib/views";
+import { HOLD_COLOR, statusColor, themeSwatches } from "@/lib/views";
 import type { Status, StatusType } from "@/lib/types";
 import classes from "./StatusesSection.module.css";
 
@@ -50,6 +53,7 @@ import classes from "./StatusesSection.module.css";
 // toasts.
 
 const TYPE_OPTIONS: { value: StatusType; label: string }[] = [
+  { value: "backlog", label: "Backlog — not committed" },
   { value: "open", label: "Open — not finished" },
   { value: "done", label: "Completed — finished" },
   { value: "cancelled", label: "Cancelled — not being worked" },
@@ -71,6 +75,8 @@ function StatusFormRow({ status, onCancel, onArchive }: StatusFormProps) {
       name: status?.name ?? "",
       type: (status?.type ?? "open") as StatusType,
       blocking: status?.blocking ?? false,
+      description: status?.description ?? "",
+      color: status?.color ?? "",
     },
     validateInputOnBlur: true,
     validate: {
@@ -78,6 +84,28 @@ function StatusFormRow({ status, onCancel, onArchive }: StatusFormProps) {
     },
   });
   const [submitting, setSubmitting] = useState(false);
+  const theme = useMantineTheme();
+  const swatches = themeSwatches(theme.colors);
+  // The paint the status resolves to without a custom color — Default's
+  // promise — and what the field shows while the draft is empty.
+  const derived = statusColor({
+    ...status,
+    type: form.values.type,
+    blocking: form.values.blocking,
+    color: "",
+  });
+  // The field carries the paint the status will use, so the preview and
+  // the picker open on it.
+  const colorValue = form.values.color || derived;
+  // Only a real change is written back: the picker restores the value on
+  // blur, and a paint equal to the derived one is Default rather than a
+  // pin — pinning it would stop the status recoloring with its type.
+  const setColor = (value: string) => {
+    if (value === colorValue) return;
+    // forceUpdate: false keeps form.key("color") stable — a bump remounts
+    // the input and drops the typing that caused it.
+    form.setFieldValue("color", value === derived ? "" : value, { forceUpdate: false });
+  };
 
   const submit = async (values: typeof form.values) => {
     // One save at a time: Enter re-fires while the spinner is up.
@@ -86,10 +114,22 @@ function StatusFormRow({ status, onCancel, onArchive }: StatusFormProps) {
     setSubmitting(true);
     try {
       if (status) {
-        await statusActions.update(status.id, { name, type: values.type, blocking: values.blocking });
+        await statusActions.update(status.id, {
+          name,
+          type: values.type,
+          blocking: values.blocking,
+          description: values.description,
+          color: values.color,
+        });
         showSuccessToast(`Saved "${name}"`);
       } else {
-        await statusActions.create({ name, type: values.type, blocking: values.blocking });
+        await statusActions.create({
+          name,
+          type: values.type,
+          blocking: values.blocking,
+          description: values.description,
+          color: values.color,
+        });
         showSuccessToast(`Added "${name}"`);
       }
       onCancel();
@@ -126,18 +166,51 @@ function StatusFormRow({ status, onCancel, onArchive }: StatusFormProps) {
           )}
           onChange={(value) => {
             form.setFieldValue("type", (value ?? "open") as StatusType);
-            // Leaving Open never offers the server-refused combo (blocking
-            // lives on open only): the switch clears and stays locked
-            // off-Open.
-            if (value !== "open" && form.values.blocking) form.setFieldValue("blocking", false);
+            // Leaving a holding-capable lifecycle (Open and Backlog) never
+            // offers the server-refused combo (blocking lives on those two):
+            // the switch clears and stays locked off them.
+            if (value !== "open" && value !== "backlog" && form.values.blocking) form.setFieldValue("blocking", false);
           }}
         />
+      </Group>
+      <Textarea
+        label="Description"
+        description="Shown on hover over the status's dot."
+        size="sm"
+        minRows={2}
+        autosize
+        data-testid="status-description"
+        key={form.key("description")}
+        {...form.getInputProps("description")}
+      />
+      <Group align="flex-end" gap="xs">
+        <ColorInput
+          label="Color"
+          description="Default clears back to the derived lifecycle color."
+          size="sm"
+          style={{ flex: 1 }}
+          swatches={swatches}
+          swatchesPerRow={7}
+          data-testid="status-color"
+          key={form.key("color")}
+          {...form.getInputProps("color")}
+          value={colorValue}
+          onChange={setColor}
+        />
+        <Button
+          variant="default"
+          size="sm"
+          onClick={() => form.setFieldValue("color", "")}
+          data-testid="status-color-default"
+        >
+          Default
+        </Button>
       </Group>
       <Switch
         label="Holds subtree"
         description="Descendants show the Blocked chip and stay out of Next-up."
         size="sm"
-        disabled={form.values.type !== "open"}
+        disabled={form.values.type !== "open" && form.values.type !== "backlog"}
         data-testid="status-blocking"
         checked={form.values.blocking}
         onChange={(event) => form.setFieldValue("blocking", event.currentTarget.checked)}
@@ -167,73 +240,6 @@ function StatusFormRow({ status, onCancel, onArchive }: StatusFormProps) {
         </Group>
       </Group>
     </form>
-  );
-}
-
-interface ArchiveDialogProps {
-  status: Status;
-  live: Status[];
-  taskCount: number;
-  onClose: () => void;
-  /** Close the dialog and the edit row it opened from. */
-  onArchived: () => void;
-}
-
-function ArchiveDialog({ status, live, taskCount, onClose, onArchived }: ArchiveDialogProps) {
-  // Mirror the server's create-default rule over the valid targets (every
-  // live status but the one leaving), so the preselect is exactly what an
-  // empty choice resolves to.
-  const targets = live.filter((s) => s.id !== status.id);
-  const [target, setTarget] = useState<string | null>(createDefaultStatus(targets)?.id ?? null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async () => {
-    setBusy(true);
-    try {
-      await statusActions.archive(status.id, target ?? "");
-      onArchived();
-    } catch (err) {
-      showErrorToast(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <ConfirmModal
-      opened
-      onClose={onClose}
-      title={`Archive "${status.name}"?`}
-      message={
-        taskCount > 0 ? (
-          <>
-            <Text size="sm">
-              {taskCount} {taskCount === 1 ? "task" : "tasks"} will move to
-            </Text>
-            <Select
-              aria-label="Move tasks to"
-              data-testid="archive-target"
-              data={targets.map((s) => ({ value: s.id, label: s.name }))}
-              value={target}
-              onChange={setTarget}
-              allowDeselect={false}
-            />
-            <Text size="xs" c="dimmed">
-              Restore later from Archived — tasks stay where they move.
-            </Text>
-          </>
-        ) : (
-          <Text size="sm">No tasks sit on this status. Restore later from Archived.</Text>
-        )
-      }
-      confirmLabel="Archive"
-      confirmColor="red"
-      confirming={busy}
-      contentTestId="archive-dialog"
-      cancelTestId="archive-cancel"
-      confirmTestId="archive-confirm"
-      onConfirm={() => void submit()}
-    />
   );
 }
 
@@ -291,7 +297,9 @@ function LiveStatusRow({ status, onEdit, onMoveBy, reordering }: LiveStatusRowPr
         <IconGripVertical size={16} />
       </button>
       <UnstyledButton className={classes.rowMain} onClick={onEdit} data-testid={`status-edit-${status.id}`}>
-        <StatusDot color={statusColor(status)} />
+        <StatusTooltip status={status}>
+          <StatusDot color={statusColor(status)} />
+        </StatusTooltip>
         <Text size="sm" fw={500} className={classes.name}>
           {status.name}
         </Text>
@@ -299,7 +307,7 @@ function LiveStatusRow({ status, onEdit, onMoveBy, reordering }: LiveStatusRowPr
           {typeLabel(status.type)}
         </Text>
         {status.blocking && (
-          <Badge color="orange" variant="light" size="xs">
+          <Badge color={HOLD_COLOR} variant="light" size="xs">
             Holds subtree
           </Badge>
         )}
@@ -478,7 +486,9 @@ export function StatusesSection() {
             <div className={classes.list}>
               {archived.map((status) => (
                 <div className={classes.row} key={status.id} data-testid={`archived-row-${status.id}`}>
-                  <StatusDot color={statusColor(status)} />
+                  <StatusTooltip status={status}>
+                    <StatusDot color={statusColor(status)} />
+                  </StatusTooltip>
                   <Text size="sm" className={classes.name}>
                     {status.name}
                   </Text>

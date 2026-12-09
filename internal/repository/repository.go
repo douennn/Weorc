@@ -71,6 +71,7 @@ const (
 // The status lifecycle vocabulary — the closed axis the rules read
 // (never names), shared by validation, guards, and the ladder.
 const (
+	statusTypeBacklog   = "backlog"
 	statusTypeOpen      = "open"
 	statusTypeDone      = "done"
 	statusTypeCancelled = "cancelled"

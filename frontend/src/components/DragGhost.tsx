@@ -5,6 +5,7 @@ import { TaskStatusDot } from "@/components/StatusDot";
 import { unset } from "@/components/Unset";
 import { dueMeta, localDateLabel, todayLocal } from "@/lib/day";
 import { ownTerminal, type ColumnDef, type ColumnId } from "@/lib/table";
+import { HOLD_COLOR } from "@/lib/views";
 import type { Status, TaskRecord } from "@/lib/types";
 
 // The tree's drag ghost: a picture of the row being dragged, not the row
@@ -40,7 +41,7 @@ export function DragGhost({ task, columns, statuses }: DragGhostProps) {
         return (
           <Fragment key="status">
             <TaskStatusDot status={statuses.find((s) => s.id === task.status_id)} held={held} />
-            <Text size="sm" c={held ? "orange" : undefined} truncate style={{ maxWidth: 110 }}>
+            <Text size="sm" c={held ? HOLD_COLOR : undefined} truncate style={{ maxWidth: 110 }}>
               {task.status_name}
             </Text>
           </Fragment>
