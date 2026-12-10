@@ -71,7 +71,14 @@ export async function captureAndPromote(page: Page, ...titles: string[]) {
 // activation because some droppables only mount while a drag is live (the
 // tree's top-level drop strip). Shared by the dnd-kit specs (board cards,
 // tree grips); the FullCalendar specs have their own mechanics.
-export async function pointerDrag(page: Page, source: Locator, target: Locator | (() => Locator)) {
+// overlayTestId is required and per-surface — each drag wears its own
+// drag-overlay testid; there is no shared overlay testid to wait on.
+export async function pointerDrag(
+  page: Page,
+  source: Locator,
+  target: Locator | (() => Locator),
+  overlayTestId: string,
+) {
   // Raw mouse coordinates cannot reach a row below the fold — Playwright's
   // mouse never auto-scrolls, and scrollIntoViewIfNeeded accepts a
   // partially visible element (a deep card's center can stay below the
@@ -86,7 +93,7 @@ export async function pointerDrag(page: Page, source: Locator, target: Locator |
   // gate checks, but the grip drags have an established record on this
   // exact vector — the FC external drags use a horizontal one instead.
   await page.mouse.move(cx + 12, cy + 12, { steps: 4 });
-  await page.getByTestId("drag-overlay").waitFor();
+  await page.getByTestId(overlayTestId).waitFor();
   // The top-level drop strip mounts with the drag, and it is a sibling of
   // the scrollport in the same flex column — so mounting it shrinks the
   // container and the browser re-clamps/anchors the scroll. Measuring the

@@ -8,7 +8,7 @@ import type { Status } from "@/lib/types";
 // contract: a custom hex wins, the derived hex is the fallback).
 // TaskStatusDot is the task-facing rule
 // over it, shared by the row's status cell, the deep-edit selector, and
-// the drag ghost: the status's own colour, held overriding to orange —
+// the drag overlay: the status's own colour, held overriding to orange —
 // orange always says "held" (an own blocking status or an ancestor), so
 // the held vocabulary keeps its meaning wherever a task's dot shows —
 // unless the status carries a color of its own (a custom color wins

@@ -88,7 +88,7 @@ test("the real grip drag: indent onto a sibling, the mid-drag top-level strip, t
   // (a) A leaf dragged onto its sibling becomes that sibling's child —
   // the pointer must END inside the target row (pointerWithin), and the
   // grip is the only drag source.
-  await pointerDrag(page, alphaRow.getByTestId("drag-handle"), betaRow);
+  await pointerDrag(page, alphaRow.getByTestId("drag-handle"), betaRow, "tree-row-drag-overlay");
   await expect(alphaRow).toHaveAttribute("data-depth", "2");
   await expect(betaRow).toHaveAttribute("data-depth", "1");
   await whenSettled(page);
@@ -96,7 +96,7 @@ test("the real grip drag: indent onto a sibling, the mid-drag top-level strip, t
   // (b) The top-level drop strip exists ONLY while a drag is live, and
   // takes the dragged task back to the top level (the drag-side outdent).
   await expect(page.getByTestId("top-level-drop")).toHaveCount(0);
-  await pointerDrag(page, alphaRow.getByTestId("drag-handle"), () => page.getByTestId("top-level-drop"));
+  await pointerDrag(page, alphaRow.getByTestId("drag-handle"), () => page.getByTestId("top-level-drop"), "tree-row-drag-overlay");
   await expect(alphaRow).toHaveAttribute("data-depth", "0");
   await whenSettled(page);
 
@@ -104,7 +104,7 @@ test("the real grip drag: indent onto a sibling, the mid-drag top-level strip, t
   // resolves to nothing — the pure core refuses, so the hierarchy is
   // exactly as before the gesture. A refusal writes nothing, so there is
   // no reconcile to wait out.
-  await pointerDrag(page, parentRow.getByTestId("drag-handle"), betaRow);
+  await pointerDrag(page, parentRow.getByTestId("drag-handle"), betaRow, "tree-row-drag-overlay");
   await expect(parentRow).toHaveAttribute("data-depth", "0");
   await expect(betaRow).toHaveAttribute("data-depth", "1");
   await expect(alphaRow).toHaveAttribute("data-depth", "0");
@@ -134,9 +134,9 @@ test("the drop state spans the full row — tint, leading accent bar, rail mirro
   await page.mouse.down();
   // Nudge from the PRESS POINT (center), not the box origin — an
   // origin-relative hop lands within the 8px gate and never arms the
-  // sensor (the drag-overlay never mounts).
+  // sensor (the drag overlay never mounts).
   await page.mouse.move(grip.x + grip.width / 2 + 12, grip.y + grip.height / 2 + 12, { steps: 4 });
-  await page.getByTestId("drag-overlay").waitFor();
+  await page.getByTestId("tree-row-drag-overlay").waitFor();
   // Let the top-level strip's mount settle the scroll geometry before
   // measuring the target (the pointerDrag helper's lesson).
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -328,47 +328,89 @@ test("archive removes the subtree and stays removed across a reload", async ({ p
   await expect(page.locator(row(child))).toHaveCount(0);
 });
 
-test("the drag ghost carries the task title instead of the grip's box", async ({ page }) => {
+test("the drag overlay IS the row — measured width, full content, trailing the cursor", async ({ page }) => {
   await openApp(page);
   await page.goto("/#/tree");
 
-  // Deliberately long: real titles push the ghost past its cap, and that is
-  // the case where a too-small cap squeezes the cells and the title alike.
-  const title = `${DRAG()} with a deliberately long title to widen the ghost`;
+  // Deliberately long: real titles push the row wide, and the overlay must
+  // wear the row's own footprint rather than a tuned cap.
+  const title = `${DRAG()} with a deliberately long title to widen the overlay`;
   await capture(page, title);
   await whenSettled(page);
 
   const taskRow = page.locator(row(title));
   await expect(taskRow).toBeVisible();
 
-  // Start a real grip drag and measure the ghost mid-drag: dnd-kit sizes
-  // the overlay wrapper from the drag SOURCE node, which in the tree is the
-  // grip (≈18px) — without an explicit size the title is clipped and the
-  // ghost is an empty square under the cursor.
   const handle = taskRow.getByTestId("drag-handle");
   await handle.scrollIntoViewIfNeeded();
+  const rowBox = (await taskRow.boundingBox())!;
+  // Backdrop parity: the live row is transparent over the page, so the
+  // floating copy must fill its own box with that same surface or the
+  // table shows through it. Captured before the press — mid-drag the
+  // locator would match the overlay's mirrored row too.
+  const backdrop = await taskRow.evaluate((el) => {
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const bg = getComputedStyle(n).backgroundColor;
+      if (bg !== "rgba(0, 0, 0, 0)") return bg;
+    }
+    return "";
+  });
+  // Start a real grip drag and measure the overlay mid-drag: the wrapper
+  // anchors on the grip, so the shell corrects to the row's measured rect.
   const grip = (await handle.boundingBox())!;
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await page.mouse.down();
   await page.mouse.move(grip.x + 40, grip.y + 40, { steps: 4 });
 
-  const overlay = page.getByTestId("drag-overlay");
+  const overlay = page.getByTestId("tree-row-drag-overlay");
   await overlay.waitFor();
   const box = (await overlay.boundingBox())!;
-  // Width floor: with the long title above the ghost must render past the
-  // 420 cap (it would be exactly 420 there), so this fails if the cap
-  // squeezes the content.
-  expect(box.width).toBeGreaterThan(450);
-  const ghostText = (await overlay.textContent()) ?? "";
-  expect(ghostText).toContain(title);
-  // Row parity: the ghost carries the row's status, not just its title.
-  expect(ghostText).toContain("Backlog");
+  // Row parity: the overlay wears the source row's exact width — a curated
+  // picture with a width cap of its own fails here.
+  expect(Math.abs(box.width - rowBox.width)).toBeLessThan(1);
+  const overlayText = (await overlay.textContent()) ?? "";
+  // Full content: the title and the row's status cell — the same cells the
+  // live row shows.
+  expect(overlayText).toContain(title);
+  expect(overlayText).toContain("Backlog");
+  const overlayBg = await overlay.locator("table").evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(overlayBg).toBe(backdrop);
   // And it trails the cursor instead of sitting on the seam the pointer is
-  // aiming at: the ghost (the element carrying the testid) sits above the
+  // aiming at: the overlay (the element carrying the testid) sits above the
   // wrapper dnd-kit positions — its transform is what puts it there.
   const wrapperY = await overlay.evaluate((el) => el.parentElement!.getBoundingClientRect().y);
   expect(box.y).toBeLessThan(wrapperY);
 
   await page.mouse.up();
   await expect(overlay).toHaveCount(0);
+});
+
+test("Escape cancels a live drag — the drag overlay and the top-level strip both clear", async ({ page }) => {
+  await openApp(page);
+  await page.goto("/#/tree");
+
+  const title = DRAG();
+  await capture(page, title);
+  await whenSettled(page);
+
+  const taskRow = page.locator(row(title));
+  await expect(taskRow).toBeVisible();
+
+  const handle = taskRow.getByTestId("drag-handle");
+  await handle.scrollIntoViewIfNeeded();
+  const grip = (await handle.boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + 12, grip.y + grip.height / 2 + 12, { steps: 4 });
+  await page.getByTestId("tree-row-drag-overlay").waitFor();
+  // The drag-side outdent mounts with the drag — the second piece of state
+  // the cancel has to release.
+  await expect(page.getByTestId("top-level-drop")).toBeVisible();
+
+  // dnd-kit cancels on Escape (resize/visibility/pointercancel too); without
+  // a handler the overlay and the strip strand until the next drag clears them.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("tree-row-drag-overlay")).toHaveCount(0);
+  await expect(page.getByTestId("top-level-drop")).toHaveCount(0);
+  await page.mouse.up();
 });

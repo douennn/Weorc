@@ -10,7 +10,7 @@ import { buildTree, type TreeNode } from "@/lib/tree";
 import { BlockedChip } from "@/components/HoldLabels";
 import { StatusTooltip } from "@/components/StatusDot";
 import { StatusColumnActions } from "@/components/StatusColumnActions";
-import { DragOverlayCard } from "@/components/DragOverlayCard";
+import { DragOverlayShell } from "@/components/DragOverlayShell";
 import { DueEditor, GoalsEditor, PriorityEditor, SizeEditor, StatusEditor } from "@/components/CellEditors";
 import { showErrorToast } from "@/lib/notify";
 import { statusActions } from "@/lib/statuses";
@@ -74,16 +74,16 @@ interface Board {
 }
 
 // The overlay's payload: what follows the cursor while a drag is live —
-// the grabbed card, or the carried column's header strip.
+// the grabbed card's leaf, or the carried column's header strip.
 type Dragged =
-  | { kind: "card"; card: TaskRecord; box: { width: number; height: number } }
+  | { kind: "card"; leaf: TreeNode; box: { width: number; height: number } }
   | {
       kind: "column";
       column: Status;
       /** The carried column's cards, in display order. */
       cards: TreeNode[];
       filtering: boolean;
-      /** The lane's measured rect — the ghost wears the column's full footprint. */
+      /** The lane's measured rect — the drag overlay wears the column's full footprint. */
       width: number;
       height: number;
     };
@@ -151,9 +151,8 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
       // The preview starts at the rendered order; every move slides the
       // carried column into the hovered slot from there.
       setColOrder(columns.map((c) => c.id));
-      // The ghost is the lane's own markup, so it measures the lane; the
-      // overlay lands on the grip (the lane's inner edge), which the
-      // ghost's own translate corrects back to the lane's top-left.
+      // The drag overlay is the lane's own markup, so it measures the lane;
+      // the correction puts the grip-anchored wrapper back at its top-left.
       setDragged(
         column && rect
           ? {
@@ -168,8 +167,8 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
       );
       return;
     }
-    const card = records.find((r) => r.id === activeID) ?? null;
-    setDragged(card && rect ? { kind: "card", card, box: { width: Math.round(rect.width), height: Math.round(rect.height) } } : null);
+    const leaf = ordered.find((l) => l.task.id === activeID) ?? null;
+    setDragged(leaf && rect ? { kind: "card", leaf, box: { width: Math.round(rect.width), height: Math.round(rect.height) } } : null);
   }
 
   function onDragOver(event: DragOverEvent) {
@@ -222,7 +221,7 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
 
   function onDragCancel() {
     // A cancelled drag (the source unmounts mid-flight) releases both
-    // pieces of drag state — no ghost, no previewed order, no write.
+    // pieces of drag state — no overlay, no previewed order, no write.
     setDragged(null);
     setColOrder(null);
   }
@@ -279,49 +278,30 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
             here (the Paper's own copy below is belt-and-braces). */}
         <DragOverlay dropAnimation={null} style={{ pointerEvents: "none" }}>
           {dragged?.kind === "card" ? (
-            <DragOverlayCard
-              p="xs"
-              style={{
-                width: dragged.box.width,
-                height: dragged.box.height,
-                // The overlay never hit-tests: droppables resolve by pointer
-                // geometry, and the clone must not swallow the drop.
-                pointerEvents: "none",
-              }}
-            >
-              <Text size="sm" fw={500} truncate>
-                {dragged.card.title}
-              </Text>
-            </DragOverlayCard>
+            // The card itself, inert: no origin correction — the wrapper
+            // anchors on the card — so only the shared trail applies.
+            <DragOverlayShell testid="kanban-card-drag-overlay" width={dragged.box.width} height={dragged.box.height}>
+              <CardFace leaf={dragged.leaf} board={board} actions={actions} />
+            </DragOverlayShell>
           ) : dragged?.kind === "column" ? (
-            // The column itself, rendered inert: ColumnLane is the
-            // presentational half dnd-kit prescribes for DragOverlay
-            // children — the hook-calling KanbanColumn in the overlay
-            // would collide on draggable ids. The overlay lands on the
-            // grip, so the -8 shifts the lane's padding back into place;
-            // the lane's flex:1 fills the measured footprint.
-            <div
-              data-testid="kanban-column-ghost"
-              aria-hidden="true"
-              inert
-              style={{
-                width: dragged.width,
-                height: dragged.height,
-                transform: "translate(-8px, -8px)",
-                display: "flex",
-                flexDirection: "column",
-                pointerEvents: "none",
-              }}
+            // The lane, inert: the -8 correction puts the wrapper (anchored
+            // on the grip) back at the lane's origin; flex:1 fills the box.
+            <DragOverlayShell
+              testid="kanban-column-drag-overlay"
+              width={dragged.width}
+              height={dragged.height}
+              correction={{ x: -8, y: -8 }}
+              style={{ display: "flex", flexDirection: "column" }}
             >
               <ColumnLane
-                ghost
+                dragOverlay
                 column={dragged.column}
                 cards={dragged.cards}
                 filtering={dragged.filtering}
                 board={board}
                 actions={actions}
               />
-            </div>
+            </DragOverlayShell>
           ) : null}
         </DragOverlay>
       </div>
@@ -371,7 +351,7 @@ interface ColumnLaneProps extends ColumnProps {
   /** The card-drop tint — a card landing in this status. Column drags
    * tint nothing; their indicator is the landing gap. */
   over?: boolean;
-  /** The live lane's droppable ref + grip drag plumbing; absent on a ghost. */
+  /** The live lane's droppable ref + grip drag plumbing; absent on the overlay copy. */
   drag?: {
     laneRef: (el: HTMLDivElement | null) => void;
     grip: {
@@ -381,15 +361,12 @@ interface ColumnLaneProps extends ColumnProps {
     };
   };
   /** The overlay's copy: same markup, no draggable hooks (id collision). */
-  ghost?: boolean;
+  dragOverlay?: boolean;
 }
 
-// The lane's full markup — the presentational half of KanbanColumn.
-// dnd-kit's DragOverlay rule: the overlay renders this, never the
-// hook-calling KanbanColumn (two nodes under the same draggable id is
-// undefined behavior), so the ghost carries the column's real chrome —
-// grip, header, add affordance, menu, cards — pixel-identical and inert.
-function ColumnLane({ column, cards, filtering, board, actions, over, drag, ghost }: ColumnLaneProps) {
+// The lane's markup — KanbanColumn's presentational half, the overlay's copy: a same-id
+// copy renders silently inert since dnd-kit 5.0.0: dead listeners, default role=button/tabIndex=0.
+function ColumnLane({ column, cards, filtering, board, actions, over, drag, dragOverlay }: ColumnLaneProps) {
   const [value, setValue] = useState("");
   // The header's "+" becomes the input — one affordance in two states,
   // instead of a permanent form at the column's foot.
@@ -434,7 +411,7 @@ function ColumnLane({ column, cards, filtering, board, actions, over, drag, ghos
         }}
       >
         {/* Pointer-only grip: ref/listeners ride the live drag plumbing; a
-            ghost renders the identical button with neither. */}
+            an overlay copy renders the identical button with neither. */}
         <button
           ref={drag?.grip.ref}
           {...drag?.grip.listeners}
@@ -503,7 +480,7 @@ function ColumnLane({ column, cards, filtering, board, actions, over, drag, ghos
       </div>
       <Stack gap="xs">
         {cards.map((leaf) =>
-          ghost ? (
+          dragOverlay ? (
             <CardFace key={leaf.task.id} leaf={leaf} board={board} actions={actions} />
           ) : (
             <KanbanCard key={leaf.task.id} leaf={leaf} board={board} actions={actions} />
@@ -536,10 +513,8 @@ interface CardFaceProps extends HTMLAttributes<HTMLDivElement> {
   dimmed?: boolean;
 }
 
-// The card's full markup — the presentational half of KanbanCard, and
-// what the drag overlay renders for a lifted card. No hooks live here:
-// dnd-kit forbids one draggable id appearing in both the list and the
-// overlay, so the overlay renders this while KanbanCard owns the hook.
+// The card's markup — KanbanCard's presentational half, the overlay's copy: a same-id
+// copy renders silently inert since dnd-kit 5.0.0: dead listeners, default role=button/tabIndex=0.
 const CardFace = forwardRef<HTMLDivElement, CardFaceProps>(function CardFace(
   { leaf, board, actions, dimmed = false, style, ...paperProps },
   ref,

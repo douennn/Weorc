@@ -475,12 +475,12 @@ describe("board-side status editing", () => {
     fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10 });
     // Past the gate over its own lane, then across to the Doing lane: the
     // carried column slides into the hovered slot — the gap is live
-    // before the drop. (Scoped to the board: the ghost mirrors data-column.)
+    // before the drop. (Scoped to the board: the drag overlay mirrors data-column.)
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
     expect(renderedOrder()).toEqual(["Todo", "Doing", "Done"]);
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 260, clientY: 10 });
     expect(renderedOrder()).toEqual(["Doing", "Todo", "Done"]);
-    expect(screen.getByTestId("kanban-column-ghost")).toBeInTheDocument();
+    expect(screen.getByTestId("kanban-column-drag-overlay")).toBeInTheDocument();
     // The carried column's slot rides the preview as the landing gap.
     expect(within(screen.getByTestId("kanban-board")).getByTestId("kanban-column-gap-todo")).toBeInTheDocument();
 
@@ -489,7 +489,7 @@ describe("board-side status editing", () => {
     // post-drop DOM assertion: the stubbed ListStatuses never re-ranks, so
     // the store — and with it the lanes — can't reflect the write here.)
     await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith(["doing", "todo", "done"]));
-    expect(screen.queryByTestId("kanban-column-ghost")).toBeNull();
+    expect(screen.queryByTestId("kanban-column-drag-overlay")).toBeNull();
   });
 
   it("a drop that changed nothing writes nothing", async () => {
@@ -503,31 +503,33 @@ describe("board-side status editing", () => {
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
     fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
 
-    await waitFor(() => expect(screen.queryByTestId("kanban-column-ghost")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("kanban-column-drag-overlay")).toBeNull());
     expect(CatalogService.ReorderStatuses).not.toHaveBeenCalled();
   });
 
-  it("the grip drag lifts a ghost of the column header — cleared on drop", async () => {
+  it("the grip drag lifts the column in a drag overlay — cleared on drop", async () => {
     const { CatalogService } = stubBindings(statusWriteStubs());
     renderBoard();
     stubLaneRects();
 
     const grip = screen.getByTestId("kanban-col-grip-todo");
     fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10 });
-    // Past the 8px gate the drag is live: the ghost strip follows the
+    // Past the 8px gate the drag is live: the drag overlay follows the
     // cursor — the carried column's name in its status color.
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
-    const ghost = screen.getByTestId("kanban-column-ghost");
-    // True representation: the ghost IS the lane's own markup — grip,
+    const overlay = screen.getByTestId("kanban-column-drag-overlay");
+    // True representation: the drag overlay IS the lane's own markup — grip,
     // header, add affordance, menu, and the card itself — at the measured
-    // footprint. Scoped queries: the ghost mirrors the lane's testids.
-    expect(ghost).toHaveStyle({ width: "220px", height: "400px" });
-    expect(within(ghost).getByTestId("kanban-column-header-todo")).toHaveTextContent("Todo");
-    expect(within(ghost).getByTestId("kanban-column-count-todo")).toHaveTextContent("1");
-    expect(within(ghost).getByLabelText("Reorder Todo")).toBeInTheDocument();
-    expect(within(ghost).getByLabelText("Add a task to Todo")).toBeInTheDocument();
-    expect(within(ghost).getByTestId("kanban-status-menu-todo")).toBeInTheDocument();
-    expect(within(ghost).getByTestId("kanban-card")).toHaveTextContent("Grout");
+    // footprint. Scoped queries: the overlay mirrors the lane's testids.
+    expect(overlay).toHaveStyle({ width: "220px", height: "400px" });
+    // Correction (the wrapper anchors on the grip) + the shared trail offset.
+    expect(overlay).toHaveStyle({ transform: "translate(-20px, -32px)" });
+    expect(within(overlay).getByTestId("kanban-column-header-todo")).toHaveTextContent("Todo");
+    expect(within(overlay).getByTestId("kanban-column-count-todo")).toHaveTextContent("1");
+    expect(within(overlay).getByLabelText("Reorder Todo")).toBeInTheDocument();
+    expect(within(overlay).getByLabelText("Add a task to Todo")).toBeInTheDocument();
+    expect(within(overlay).getByTestId("kanban-status-menu-todo")).toBeInTheDocument();
+    expect(within(overlay).getByTestId("kanban-card")).toHaveTextContent("Grout");
     // The carried column has lifted out of the row — its slot is the gap.
     const board = screen.getByTestId("kanban-board");
     expect(within(board).queryByTestId("kanban-column-todo")).toBeNull();
@@ -536,8 +538,32 @@ describe("board-side status editing", () => {
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 260, clientY: 10 });
     fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 260, clientY: 10 });
     await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalled());
-    expect(screen.queryByTestId("kanban-column-ghost")).toBeNull();
+    expect(screen.queryByTestId("kanban-column-drag-overlay")).toBeNull();
     // The lane is back in the row — the gap closes with the drag.
     expect(within(screen.getByTestId("kanban-board")).getByTestId("kanban-column-todo")).toBeInTheDocument();
+  });
+
+  it("the card drag lifts the real card in a drag overlay — cleared on drop", async () => {
+    renderBoard();
+    stubLaneRects();
+
+    // The card is its own active node: no correction, the measured rect (the
+    // seam rides data-kanban-card on CardFace).
+    const card = document.querySelector('[data-testid="kanban-card"][data-title="Grout"]') as HTMLElement;
+    card.getBoundingClientRect = () =>
+      ({ x: 0, y: 0, top: 0, bottom: 80, left: 0, right: 200, width: 200, height: 80, toJSON: () => {} }) as DOMRect;
+
+    fireEvent.pointerDown(card, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 24, clientY: 24 });
+
+    const overlay = screen.getByTestId("kanban-card-drag-overlay");
+    expect(overlay).toHaveStyle({ width: "200px", height: "80px" });
+    // True representation: the drag overlay IS the card — its testids
+    // mirrored inside the wrapper (scoped queries, the column precedent).
+    expect(within(overlay).getByTestId("kanban-card")).toBeInTheDocument();
+    expect(within(overlay).getByTestId("kanban-card-title")).toHaveTextContent("Grout");
+
+    fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, clientX: 24, clientY: 24 });
+    await waitFor(() => expect(screen.queryByTestId("kanban-card-drag-overlay")).toBeNull());
   });
 });

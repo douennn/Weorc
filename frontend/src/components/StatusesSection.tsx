@@ -35,7 +35,7 @@ import {
   IconRestore,
 } from "@tabler/icons-react";
 import { ArchiveDialog } from "@/components/ArchiveStatusDialog";
-import { DragOverlayCard } from "@/components/DragOverlayCard";
+import { DragOverlayShell } from "@/components/DragOverlayShell";
 import { StatusDot, StatusTooltip } from "@/components/StatusDot";
 import { showErrorToast, showFailure, showSuccessToast } from "@/lib/notify";
 import { statusActions, typeLabel } from "@/lib/statuses";
@@ -254,45 +254,55 @@ interface LiveStatusRowProps {
   reordering: boolean;
 }
 
-// LiveStatusRow: one reorderable row — the dnd-kit pair (droppable row,
-// draggable grip with an 8px activation, handle-only like the tree and
-// board). The hooks live here because dnd-kit registers through them; the
-// parent owns the DndContext and the reorder policy.
-function LiveStatusRow({ status, onEdit, onMoveBy, reordering }: LiveStatusRowProps) {
-  const { setNodeRef, isOver } = useDroppable({ id: status.id });
-  // Deliberately keeps dnd-kit's defaults (role="button", tabIndex: 0):
-  // this grip answers ArrowUp/ArrowDown, so its tab stop is NOT inert — it
-  // is the one handle a keyboard user can operate, unlike the tree and board
-  // grips (which take a presentation role and leave the tab order).
-  // Disabled while a reorder runs — the press is refused visibly:
-  // against a stale list a second press would post the same order.
-  const { setNodeRef: setGripRef, listeners, attributes, isDragging } = useDraggable({ id: status.id, disabled: reordering });
+// The live row's plumbing: the dnd-kit pair, its drag-local states, and
+// the grip's keyboard reorder. The overlay's face renders with none of it.
+interface StatusRowDrag {
+  rowRef: (el: HTMLDivElement | null) => void;
+  over: boolean;
+  gripRef: (el: HTMLButtonElement | null) => void;
+  listeners: ReturnType<typeof useDraggable>["listeners"];
+  attributes: ReturnType<typeof useDraggable>["attributes"];
+  dimmed: boolean;
+  reordering: boolean;
+  onMoveBy: (id: string, delta: number) => void;
+}
+
+// StatusRowFace: LiveStatusRow's presentational half, the overlay's copy — a same-id
+// copy renders silently inert since dnd-kit 5.0.0: dead listeners, default role=button/tabIndex=0.
+function StatusRowFace({ status, onEdit, drag }: { status: Status; onEdit?: () => void; drag?: StatusRowDrag }) {
+  const moveBy = drag?.onMoveBy;
   return (
     <div
-      ref={setNodeRef}
+      ref={drag?.rowRef}
       className={classes.row}
       data-testid={`status-row-${status.id}`}
-      data-dragover={isOver ? "" : undefined}
-      style={{ opacity: isDragging ? 0.4 : undefined }}
+      // Production seam: the overlay measures the row rect at drag start.
+      data-status-row
+      data-dragover={drag?.over ? "" : undefined}
+      style={{ opacity: drag?.dimmed ? 0.4 : undefined }}
     >
       <button
-        ref={setGripRef}
-        {...listeners}
-        {...attributes}
+        ref={drag?.gripRef}
+        {...drag?.listeners}
+        {...drag?.attributes}
         type="button"
-        disabled={reordering}
+        disabled={drag?.reordering}
         className={classes.grip}
         aria-label={`Reorder ${status.name}`}
         data-testid={`status-grip-${status.id}`}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowUp") {
-            e.preventDefault();
-            onMoveBy(status.id, -1);
-          } else if (e.key === "ArrowDown") {
-            e.preventDefault();
-            onMoveBy(status.id, 1);
-          }
-        }}
+        onKeyDown={
+          moveBy
+            ? (e) => {
+                if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  moveBy(status.id, -1);
+                } else if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  moveBy(status.id, 1);
+                }
+              }
+            : undefined
+        }
       >
         <IconGripVertical size={16} />
       </button>
@@ -316,6 +326,37 @@ function LiveStatusRow({ status, onEdit, onMoveBy, reordering }: LiveStatusRowPr
   );
 }
 
+// LiveStatusRow: one reorderable row — the dnd-kit pair (droppable row,
+// draggable grip with an 8px activation, handle-only like the tree and
+// board). The hooks live here because dnd-kit registers through them; the
+// parent owns the DndContext and the reorder policy.
+function LiveStatusRow({ status, onEdit, onMoveBy, reordering }: LiveStatusRowProps) {
+  const { setNodeRef, isOver } = useDroppable({ id: status.id });
+  // Deliberately keeps dnd-kit's defaults (role="button", tabIndex: 0):
+  // this grip answers ArrowUp/ArrowDown, so its tab stop is NOT inert — it
+  // is the one handle a keyboard user can operate, unlike the tree and board
+  // grips (which take a presentation role and leave the tab order).
+  // Disabled while a reorder runs — the press is refused visibly:
+  // against a stale list a second press would post the same order.
+  const { setNodeRef: setGripRef, listeners, attributes, isDragging } = useDraggable({ id: status.id, disabled: reordering });
+  return (
+    <StatusRowFace
+      status={status}
+      onEdit={onEdit}
+      drag={{
+        rowRef: setNodeRef,
+        over: isOver,
+        gripRef: setGripRef,
+        listeners,
+        attributes,
+        dimmed: isDragging,
+        reordering,
+        onMoveBy,
+      }}
+    />
+  );
+}
+
 export function StatusesSection() {
   const statuses = useStatuses();
   const archived = useArchivedStatuses();
@@ -325,9 +366,14 @@ export function StatusesSection() {
   const [creating, setCreating] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<Status | null>(null);
-  // The overlay's content: the status under the pointer. The drop target
-  // comes from dnd-kit's own collision detection, not state here.
-  const [dragId, setDragId] = useState<string | null>(null);
+  // The row lifted whole: rect + grip→row correction read from the activator
+  // event at drag start (dnd-kit's own rect ref is still null in the handler).
+  const [dragOverlay, setDragOverlay] = useState<{
+    status: Status;
+    width: number;
+    height: number;
+    correction: { x: number; y: number };
+  } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   // One reorder in flight: the store only holds the new order after the
   // server answers and the status world refreshes, so a gesture inside that
@@ -415,12 +461,31 @@ export function StatusesSection() {
         // Always re-measure at drag time — the house rule from the tree
         // (its height must be fresh at drop time).
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-        onDragStart={(event) => setDragId(String(event.active.id))}
+        onDragStart={(event) => {
+          const status = statuses.find((s) => s.id === String(event.active.id));
+          const target = event.activatorEvent.target as Element | null;
+          const row = target?.closest?.("[data-status-row]") as HTMLElement | null;
+          const gripRect = (target?.closest?.("button") as HTMLElement | null)?.getBoundingClientRect();
+          const rowRect = row?.getBoundingClientRect();
+          setDragOverlay(
+            status && rowRect && gripRect
+              ? {
+                  status,
+                  width: Math.round(rowRect.width),
+                  height: Math.round(rowRect.height),
+                  correction: {
+                    x: Math.round(rowRect.left - gripRect.left),
+                    y: Math.round(rowRect.top - gripRect.top),
+                  },
+                }
+              : null,
+          );
+        }}
         onDragEnd={(event) => {
-          setDragId(null);
+          setDragOverlay(null);
           if (event.over) dropOn(String(event.active.id), String(event.over.id));
         }}
-        onDragCancel={() => setDragId(null)}
+        onDragCancel={() => setDragOverlay(null)}
       >
       <div className={classes.list}>
         {statuses.map((status) =>
@@ -447,21 +512,12 @@ export function StatusesSection() {
           </div>
         )}
       </div>
-      <DragOverlay dropAnimation={null}>
-        {(() => {
-          const dragged = dragId ? statuses.find((s) => s.id === dragId) : null;
-          if (!dragged) return null;
-          return (
-            <DragOverlayCard p="xs">
-              <Group gap={6} wrap="nowrap">
-                <StatusDot color={statusColor(dragged)} />
-                <Text size="sm" fw={500}>
-                  {dragged.name}
-                </Text>
-              </Group>
-            </DragOverlayCard>
-          );
-        })()}
+      <DragOverlay dropAnimation={null} style={{ pointerEvents: "none" }}>
+        {dragOverlay && (
+          <DragOverlayShell testid="status-row-drag-overlay" width={dragOverlay.width} height={dragOverlay.height} correction={dragOverlay.correction}>
+            <StatusRowFace status={dragOverlay.status} />
+          </DragOverlayShell>
+        )}
       </DragOverlay>
       </DndContext>
 

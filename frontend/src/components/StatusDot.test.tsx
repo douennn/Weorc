@@ -7,7 +7,7 @@ import type { Status } from "@/lib/types";
 
 // The dot's contract: StatusDot paints the color it is handed; TaskStatusDot
 // is the task rule the row cell, the deep-edit selector, and the drag
-// ghost all share — the status's own colour, held overriding to orange.
+// overlay all share — the status's own colour, held overriding to orange.
 
 const status = (over: Partial<Status> = {}): Status => ({
   id: "s",

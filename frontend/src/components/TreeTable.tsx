@@ -37,16 +37,17 @@ import {
   type ColumnId,
   type ColumnPrefs,
   type ColumnWidths,
+  type ProtoRow,
   type SortKey,
   type SortState,
 } from "@/lib/table";
 import { useViewPrefs } from "@/lib/viewPrefs";
 import { TOP_LEVEL_DROP_ID, type TaskActions } from "@/lib/taskActions";
 import { resolveIndent, resolveOutdent } from "@/lib/actions";
-import TaskRowList, { type TaskRowActions } from "@/components/TaskRow";
+import TaskRowList, { type TaskRowActions, TaskRowFace } from "@/components/TaskRow";
 import { FirstRun } from "@/components/FirstRun";
 import { InsertBand } from "@/components/InsertBand";
-import { DragGhost } from "@/components/DragGhost";
+import { DragOverlayShell } from "@/components/DragOverlayShell";
 import { UndoRedoButtons } from "@/components/UndoRedoButtons";
 import { SearchBox } from "@/components/SearchBox";
 import { DueFilter, GoalsFilter, InboxFilter, PriorityFilter, ProgressFilter, SizeFilter, SpanFilter, StatusFilter } from "@/components/ColumnFilters";
@@ -101,7 +102,14 @@ interface TreeTableProps {
 // time; drop semantics route through the pure core (lib/actions).
 export function TreeTable({ records, rootId, statuses, sizes, goals, actions, onRootHere }: TreeTableProps) {
   const sensors = useSensors(useSensor(PointerSensor, POINTER_SENSOR_OPTIONS));
-  const [draggedTask, setDraggedTask] = useState<TaskRecord | null>(null);
+  // The row lifted whole: rect + grip→row correction read from the activator
+  // event at drag start (dnd-kit's own rect ref is still null in the handler).
+  const [dragOverlay, setDragOverlay] = useState<{
+    row: ProtoRow;
+    width: number;
+    height: number;
+    correction: { x: number; y: number };
+  } | null>(null);
   // The landing cue: the row the band just inserted flashes blue for 0.7s.
   // Cleared on a timer; a second insert replaces the first.
   const [flashId, setFlashId] = useState<string | null>(null);
@@ -419,12 +427,32 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   );
 
   function onDragStart(event: DragStartEvent) {
-    setDraggedTask(records.find((r) => r.id === String(event.active.id)) ?? null);
+    const target = event.activatorEvent.target as Element | null;
+    const rowEl = target?.closest?.("[data-tree-row]") as HTMLElement | null;
+    const gripRect = (target?.closest?.("button") as HTMLElement | null)?.getBoundingClientRect();
+    const rect = rowEl?.getBoundingClientRect();
+    const row = rows.find((r) => r.task.id === String(event.active.id)) ?? null;
+    setDragOverlay(
+      row && rect && gripRect
+        ? {
+            row,
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            correction: { x: Math.round(rect.left - gripRect.left), y: Math.round(rect.top - gripRect.top) },
+          }
+        : null,
+    );
   }
 
   function onDragEnd(event: DragEndEvent) {
-    setDraggedTask(null);
+    setDragOverlay(null);
     actions.treeDrop(String(event.active.id), event.over ? String(event.over.id) : null);
+  }
+
+  function onDragCancel() {
+    // Escape/resize/visibility/pointercancel all land here; without this
+    // the drag overlay, the suppressed band and the strip strand until the next drag.
+    setDragOverlay(null);
   }
 
   const headerCell = (c: ColumnDef) => {
@@ -474,6 +502,7 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
       sensors={sensors}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
+      onDragCancel={onDragCancel}
       collisionDetection={pointerWithin}
       measuring={TREE_MEASURING}
     >
@@ -617,25 +646,40 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
         records={records}
         rootId={rootId}
         suppressed={bandsSuppressed}
-        dragging={draggedTask !== null}
+        dragging={dragOverlay !== null}
         flashing={flashId !== null}
         actions={actions}
         onLanded={setFlashId}
       />
       {/* Drag-only affordance: the strip exists while a drag is live. */}
-      {draggedTask && <TopLevelDropZone />}
-      {/* The overlay wrapper is sized to the drag SOURCE node — which in
-          the tree is the grip, not the row — so without an explicit size it
-          collapses to the handle's box and clips the title away (an empty
-          18×38 square). `max-content` sizes it to the ghost, capped by the
-          ghost's own 420. The wrapper is also what hit-tests, so it stays
-          click-transparent: the clone must never swallow the drop — the same
-          reason Kanban's overlay carries pointer-events: none. */}
-      <DragOverlay
-        dropAnimation={null}
-        style={{ width: "max-content", height: "max-content", pointerEvents: "none" }}
-      >
-        {draggedTask ? <DragGhost task={draggedTask} columns={columns} statuses={statuses} /> : null}
+      {dragOverlay && <TopLevelDropZone />}
+      {/* A real table with this view's width plan: a bare <tr> would fall
+          into the browser's anonymous table at different cell widths. */}
+      <DragOverlay dropAnimation={null} style={{ pointerEvents: "none" }}>
+        {dragOverlay && (
+          <DragOverlayShell testid="tree-row-drag-overlay" width={dragOverlay.width} height={dragOverlay.height} correction={dragOverlay.correction}>
+            <Table
+              stickyHeader
+              verticalSpacing={10}
+              horizontalSpacing={12}
+              layout="fixed"
+              // The live row is transparent over the page; the floating
+              // copy fills its own box with the page's surface color.
+              style={{ width: tableWidth, tableLayout: "fixed", backgroundColor: "var(--mantine-color-body)" }}
+            >
+              <colgroup>
+                <col style={{ width: leadingWidth }} />
+                {columns.map((c) => (
+                  <col key={c.id} style={{ width: widths.get(c.id) }} />
+                ))}
+                <col style={{ width: trailingWidth }} />
+              </colgroup>
+              <Table.Tbody>
+                <TaskRowFace row={dragOverlay.row} columns={columns} statuses={statuses} sizes={sizes} goals={goals} query={query} onToggleCollapse={onToggleCollapse} actions={rowActions} />
+              </Table.Tbody>
+            </Table>
+          </DragOverlayShell>
+        )}
       </DragOverlay>
     </DndContext>
   );

@@ -109,8 +109,45 @@ function highlightMatch(title: string, query: string): ReactNode {
   );
 }
 
-function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
-  const { row, columns, statuses, sizes, goals, query, onToggleCollapse, actions, flashId } = props;
+// The live row's plumbing — the dnd-kit pair plus drag-local states; the
+// overlay's face renders with none of it.
+interface TaskRowDrag {
+  rowRef: (el: HTMLTableRowElement | null) => void;
+  over: boolean;
+  gripRef: (el: HTMLButtonElement | null) => void;
+  listeners: ReturnType<typeof useDraggable>["listeners"];
+  attributes: ReturnType<typeof useDraggable>["attributes"];
+  dimmed: boolean;
+}
+
+// TaskRowFace: TaskRow's presentational half, the overlay's copy — a same-id copy
+// renders silently inert since dnd-kit 5.0.0: dead listeners, default role=button/tabIndex=0.
+interface TaskRowFaceProps {
+  row: ProtoRow;
+  columns: ColumnDef[];
+  statuses: Status[];
+  sizes: Size[];
+  goals: Goal[];
+  query: string;
+  onToggleCollapse: (id: string) => void;
+  actions: TaskRowActions;
+  /** The row the insertion band just created — it wears the landing flash. */
+  flashId?: string;
+  drag?: TaskRowDrag;
+}
+
+export function TaskRowFace({
+  row,
+  columns,
+  statuses,
+  sizes,
+  goals,
+  query,
+  onToggleCollapse,
+  actions,
+  flashId,
+  drag,
+}: TaskRowFaceProps) {
   const task = row.task;
   const depth = row.depth;
   const hasChildren = row.hasChildren;
@@ -124,22 +161,6 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
   // The title IS a button to the deep-edit modal — no inline edit
   // state lives in the row.
   const openEdit = () => actions.onOpenEdit(task);
-
-  // Drag handle (listeners live here, not on the row — clicks stay native);
-  // the row itself is the drop target. 8px activation
-  // on the sensor keeps clicks from becoming drags.
-  // Pointer-only: the grip has no keyboard path — the row menu's Indent /
-  // Outdent / Move to… is the keyboard equivalent — so dnd-kit's default
-  // role="button" + tabIndex:0 would be a focus stop that does nothing (and
-  // a virtual-cursor user a "Drag …" button that ignores them). The grip
-  // takes a presentation role and leaves the tab order; its aria-label goes
-  // with the role, since assistive tech discards a label on a presentation
-  // element anyway.
-  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
-    id: task.id,
-    attributes: { role: "presentation", tabIndex: -1 },
-  });
-  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: task.id });
 
   const titleCell = (
     <Group gap={6} wrap="nowrap" style={{ paddingLeft: depth * 18, maxWidth: "100%" }}>
@@ -261,9 +282,11 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
 
   return (
     <Table.Tr
-      ref={setDropRef}
+      ref={drag?.rowRef}
       data-testid="task-row"
-      data-drop-over={isOver || undefined}
+      // Production seam: the overlay measures the row rect at drag start.
+      data-tree-row
+      data-drop-over={drag?.over || undefined}
       data-id={task.id}
       data-title={task.title}
       data-done={done || undefined}
@@ -275,8 +298,8 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
       // browser delivers only from a focused element.
       tabIndex={-1}
       style={{
-        opacity: isDragging ? 0.4 : done ? 0.55 : undefined,
-        backgroundColor: isOver ? "var(--mantine-primary-color-1)" : ready ? "var(--mantine-color-green-0)" : undefined,
+        opacity: drag?.dimmed ? 0.4 : done ? 0.55 : undefined,
+        backgroundColor: drag?.over ? "var(--mantine-primary-color-1)" : ready ? "var(--mantine-color-green-0)" : undefined,
         // No outline here: the drop state is this tint plus the accent
         // bar on the leading cell (TreeTable.module.css) — both paint in
         // the row's own pass, so they snap with the row on every engine.
@@ -307,9 +330,9 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
       <Table.Td>
         <Group gap={5} wrap="nowrap">
           <button
-            ref={setDragRef}
-            {...listeners}
-            {...attributes}
+            ref={drag?.gripRef}
+            {...drag?.listeners}
+            {...drag?.attributes}
             data-testid="drag-handle"
             className="icon-btn"
             style={{ cursor: "grab", touchAction: "none", flexShrink: 0 }}
@@ -363,6 +386,31 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
         </Group>
       </Table.Td>
     </Table.Tr>
+  );
+}
+
+function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
+  const task = props.row.task;
+  // Drag handle (listeners live here, not on the row — clicks stay native);
+  // the row itself is the drop target. 8px activation
+  // on the sensor keeps clicks from becoming drags.
+  // Pointer-only: the grip has no keyboard path — the row menu's Indent /
+  // Outdent / Move to… is the keyboard equivalent — so dnd-kit's default
+  // role="button" + tabIndex:0 would be a focus stop that does nothing (and
+  // a virtual-cursor user a "Drag …" button that ignores them). The grip
+  // takes a presentation role and leaves the tab order; its aria-label goes
+  // with the role, since assistive tech discards a label on a presentation
+  // element anyway.
+  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
+    id: task.id,
+    attributes: { role: "presentation", tabIndex: -1 },
+  });
+  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: task.id });
+  return (
+    <TaskRowFace
+      {...props}
+      drag={{ rowRef: setDropRef, over: isOver, gripRef: setDragRef, listeners, attributes, dimmed: isDragging }}
+    />
   );
 }
 

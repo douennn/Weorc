@@ -53,7 +53,7 @@ test("card status changes ride a real drag — move, undo seam, reload persisten
   // A real grip drag to another column moves the status (whole-card
   // source, rectIntersection against the column).
   const cardEl = page.locator(card(title));
-  await pointerDrag(page, cardEl, page.getByTestId(`kanban-column-${DOING}`));
+  await pointerDrag(page, cardEl, page.getByTestId(`kanban-column-${DOING}`), "kanban-card-drag-overlay");
   await expect(page.locator(inColumn(DOING, title))).toBeVisible();
   await expect(page.locator(inColumn(TODO, title))).toHaveCount(0);
 
@@ -65,7 +65,7 @@ test("card status changes ride a real drag — move, undo seam, reload persisten
 
   // Re-do the move, then prove it on the server: a hard reload re-reads
   // the dataset, and the card is still in its new column.
-  await pointerDrag(page, cardEl, page.getByTestId(`kanban-column-${DOING}`));
+  await pointerDrag(page, cardEl, page.getByTestId(`kanban-column-${DOING}`), "kanban-card-drag-overlay");
   await expect(page.locator(inColumn(DOING, title))).toBeVisible();
   await page.reload();
   await expect(page.locator(inColumn(DOING, title))).toBeVisible();
@@ -82,7 +82,7 @@ test("drag-to-Done completes the card — the complete route, prompt-free by con
   // move — and no sweep prompt can intervene: a card is a live leaf, so
   // the server's open-children refusal has nothing to find. The prompt
   // mounting on this page is defensive code, proven absent here.
-  await pointerDrag(page, page.locator(card(title)), page.getByTestId(`kanban-column-${DONE}`));
+  await pointerDrag(page, page.locator(card(title)), page.getByTestId(`kanban-column-${DONE}`), "kanban-card-drag-overlay");
   await expect(page.locator(card(title))).toHaveAttribute("data-done", "true");
   await expect(page.locator(inColumn(DONE, title))).toBeVisible();
   await expect(page.getByTestId("sweep-prompt")).toHaveCount(0);

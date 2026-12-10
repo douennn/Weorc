@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { notifications } from "@mantine/notifications";
 import { renderWithRouter } from "@/test/render";
@@ -709,6 +709,16 @@ describe("SettingsPage", () => {
     const grip = screen.getByTestId("status-grip-s-hold");
     fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 20, clientY: 60 });
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 20, clientY: 45 });
+
+    // The drag overlay mirrors the row's testids beside the live row — two matches
+    // mid-drag, one again after the drop.
+    const overlay = screen.getByTestId("status-row-drag-overlay");
+    expect(screen.getAllByTestId("status-row-s-hold")).toHaveLength(2);
+    expect(within(overlay).getByTestId("status-row-s-hold")).toBeInTheDocument();
+    expect(within(overlay).getByTestId("status-grip-s-hold")).toBeInTheDocument();
+    expect(within(overlay).getByText("On hold")).toBeInTheDocument();
+    expect(within(overlay).getByText("Holds subtree")).toBeInTheDocument();
+
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 20, clientY: 10 });
     fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, clientX: 20, clientY: 10 });
 
@@ -720,5 +730,6 @@ describe("SettingsPage", () => {
       "s-doing",
       "s-done",
     ]);
+    expect(screen.queryByTestId("status-row-drag-overlay")).toBeNull();
   });
 });
