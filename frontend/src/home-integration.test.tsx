@@ -264,7 +264,7 @@ describe("home schedule", () => {
     ).toBeNull();
 
     // The schedule's captured props — invoke the receive exactly as FullCalendar would (the
-    // event carries the task id from eventData); the block sits fully inside the viewer's local day (midnight →02:00), so the badge reads that day and its share is a deterministic2h at any run hour.
+    // event carries the task id from eventData); the block sits fully inside the viewer's local day (midnight → 02:00), so the badge reads that day and its share is a deterministic 2h at any run hour.
     const props = (window as unknown as Record<string, Record<string, unknown>>).__fcProps!;
     const start = new Date();
     start.setHours(0, 0, 0, 0);

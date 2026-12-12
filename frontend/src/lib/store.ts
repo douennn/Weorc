@@ -5,7 +5,7 @@ import { showErrorToast } from "@/lib/notify";
 import type { Goal, MutationResponse, Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
 
 // Task-state ownership: mutable task state lives here, not in the router's loader data —
-// react-router has no documented way to imperatively replace loader data, so instant undo needs a store the writes can mutate directly. Deliberately NO loadError slice (a refused bootstrap throws into the root error boundary); temporal history wraps `tasks` and `intervals` (partialize),50 deep; loading and reconciling are never undoable.
+// react-router has no documented way to imperatively replace loader data, so instant undo needs a store the writes can mutate directly. Deliberately NO loadError slice (a refused bootstrap throws into the root error boundary); temporal history wraps `tasks` and `intervals` (partialize), 50 deep; loading and reconciling are never undoable.
 
 interface AppState {
   tasks: TaskRecord[] | null;

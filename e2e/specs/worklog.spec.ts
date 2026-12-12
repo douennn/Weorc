@@ -29,7 +29,7 @@ test("create in the modal, persist across reload, reach the schedule; delete sta
   const nextUpRow = page.locator(`[data-testid="next-up-row"][data-title="${title}"]`);
   await expect(nextUpRow).toBeVisible();
 
-  // --- Drag-create on the modal's day grid: press on a slot, travel past the8px
+  // --- Drag-create on the modal's day grid: press on a slot, travel past the 8px
   // selectMinDistance, release — an interval the server accepts (nothing to overlap; overlap is the grid's only refusal).
   await openLog(page, title);
   const grid = page.getByTestId("work-log-grid");

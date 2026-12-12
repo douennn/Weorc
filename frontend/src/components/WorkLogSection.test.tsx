@@ -10,7 +10,7 @@ import { stubBindings } from "@/test/bindingsStub";
 import type { WorkLogEntry } from "@/lib/types";
 
 // Work Log section contract: the task's lens over the store's interval slice (planned = logged,
-// no per-open fetch), drag-select creates (overlap is the grid's refusal), click selects (× deletes); the grid opens centred on now with −08:00→32:00 runways; writes land through the store's history-recording action (a refusal records nothing); FullCalendar mocked at the seam — these pin OUR wiring.
+// no per-open fetch), drag-select creates (overlap is the grid's refusal), click selects (× deletes); the grid opens centred on now with −08:00 → 32:00 runways; writes land through the store's history-recording action (a refusal records nothing); FullCalendar mocked at the seam — these pin OUR wiring.
 
 const TASK_ID = "t1";
 const PAST = "2026-10-15T14:00:00.000Z";

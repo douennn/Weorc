@@ -46,7 +46,7 @@ function heldTask(id: string): TaskRecord {
 }
 
 // The in-test statuses backend. Guards mirror the server: case-insensitive duplicate names
-// refuse with the field envelope, the last live status of a rules-critical type refuses archiving with the409 copy, restore refuses a live name collision.
+// refuse with the field envelope, the last live status of a rules-critical type refuses archiving with the 409 copy, restore refuses a live name collision.
 function statusBackend() {
   let live: Status[] = [BACKLOG, TODO, DOING, ON_HOLD, DONE];
   let archived: Status[] = [];
@@ -707,7 +707,7 @@ describe("SettingsPage", () => {
     });
 
     // The house pointer path (the tree/board e2e use real drags; here the sensors run against
-    // stubbed rects): press the grip, move past the8px activation, land on the first row, release.
+    // stubbed rects): press the grip, move past the 8px activation, land on the first row, release.
     const grip = screen.getByTestId("status-grip-s-hold");
     fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 20, clientY: 60 });
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 20, clientY: 45 });

@@ -141,7 +141,7 @@ export function WorkLogSection({ taskID }: WorkLogSectionProps) {
           // and the badge row was half the section's chrome.
           dayHeaders={false}
           allDaySlot={false}
-          // Runways at both ends of midnight (−08:00→32:00): entries at any hour are viewable
+          // Runways at both ends of midnight (−08:00 → 32:00): entries at any hour are viewable
           // and logged in place, and the centred anchor gets scroll range either side — scrollTime can't scroll past slotMax or before slotMin (the clamps would pin a late-night now to the bottom edge).
           slotMinTime="-08:00:00"
           slotMaxTime="32:00:00"

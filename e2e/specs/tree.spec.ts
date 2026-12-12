@@ -117,7 +117,7 @@ test("the trailing controls rail stays pinned to the scrollport's right edge whi
   await expect.poll(async () => rail.evaluate((el) => getComputedStyle(el).right)).toBe("0px");
   expect(await cell.evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
 
-  // The default column set overflows a1280px viewport — the wrapper (not the page) scrolls,
+  // The default column set overflows a 1280px viewport — the wrapper (not the page) scrolls,
   // so the rail's right edge stays flush with the wrapper's right edge …
   const pinned = async () => {
     const c = (await scroller.boundingBox())!;

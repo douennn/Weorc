@@ -87,7 +87,7 @@ export function ScheduleSection() {
   const totalLabel = total > 0 ? fmtDuration(total) : null;
 
   // Open 1h above now WITHOUT locking the day: the full day stays scrollable, and day view
-  // runs to32:00 so the anchor ALWAYS fits the scroll range — scrollTime can't scroll past slotMax (it shoved the line toward the bottom late at night); week keeps the plain axis.
+  // runs to 32:00 so the anchor ALWAYS fits the scroll range — scrollTime can't scroll past slotMax (it shoved the line toward the bottom late at night); week keeps the plain axis.
   const [anchor] = useState(() => {
     // Local wall clock: the grid's axis is the viewer's day now, so the
     // anchor reads their hours, not UTC's.
@@ -96,7 +96,7 @@ export function ScheduleSection() {
   });
 
   // External drag: FullCalendar's own Draggable binds to the Next-up section (its pointer
-  // sensor gates at5px, so row clicks stay native — HomeView owns the trailing-click guard); the rows' data attributes carry the event data, the drop provides the span.
+  // sensor gates at 5px, so row clicks stay native — HomeView owns the trailing-click guard); the rows' data attributes carry the event data, the drop provides the span.
   useEffect(() => {
     const source = document.querySelector<HTMLElement>("[data-schedule-source]");
     if (!source) return;
@@ -124,7 +124,7 @@ export function ScheduleSection() {
       return;
     }
     // The receive's end can arrive null even with a default duration set (the external
-    // drag-meta doesn't inherit it) — the block's length falls back to the same30-minute default eventData carries.
+    // drag-meta doesn't inherit it) — the block's length falls back to the same 30-minute default eventData carries.
     const end = info.event.end ?? new Date(start.getTime() + DEFAULT_BLOCK_MS);
     const ok = await guard(async () => {
       const created = await createWorkLog(taskID, start.toISOString(), end.toISOString());
@@ -156,7 +156,7 @@ export function ScheduleSection() {
               locale={localeTag()}
               locales={LOCALES}
               firstDay={weekStartDay()}
-              // Day view opens1h above now; week opens at the top of the axis (a shared axis
+              // Day view opens 1h above now; week opens at the top of the axis (a shared axis
               // across days — now-anchoring it would hide every morning).
               scrollTime={viewType === "timeGridDay" ? anchor : "00:00:00"}
               headerToolbar={{ left: "prev,today,next", center: "title", right: "timeGridDay,timeGridWeek" }}

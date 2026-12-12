@@ -873,8 +873,8 @@ describe("TreeTable — task modals", () => {
 
     // The form opens carrying the record: title, size, priority.
     expect(screen.getByTestId("edit-title")).toHaveValue("Walk the dog");
-    // …and the title holds focus: the row menu returns focus to its trigger10ms after it
-    // closes, which lands after the autofocus pass — the refocus seam re-takes it (the real10ms race is proven in the e2e title-modal test).
+    // …and the title holds focus: the row menu returns focus to its trigger 10ms after it
+    // closes, which lands after the autofocus pass — the refocus seam re-takes it (the real 10ms race is proven in the e2e title-modal test).
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("edit-title")));
 
     await userEvent.clear(screen.getByTestId("edit-title"));
@@ -1114,7 +1114,7 @@ describe("TreeTable — cell editors", () => {
     await screen.findByText("Walk the dog");
 
     // The cell IS a DatePickerInput: pick a day and it commits immediately (no Set button);
-    // it opens on the value's month — task b is due2999-10-10, so the calendar lands on October2999.
+    // it opens on the value's month — task b is due 2999-10-10, so the calendar lands on October 2999.
     await userEvent.click(screen.getByTestId("due-cell-b"));
     await userEvent.click(await screen.findByRole("button", { name: /20 October 2999/ }));
     await waitFor(() =>
@@ -1348,7 +1348,7 @@ describe("TreeTable — column resizing", () => {
     await screen.findByText("Kitchen reno");
 
     // What THIS pins is the gesture wiring (a drag reaches the store, a fresh mount reads it
-    // back); jsdom has no layout engine — the colgroup is sized from a getBoundingClientRect probe that always reads0 here, so an exact width would be a number this environment invented.
+    // back); jsdom has no layout engine — the colgroup is sized from a getBoundingClientRect probe that always reads 0 here, so an exact width would be a number this environment invented.
     drag(100, 150);
     const dragged = statusColWidth();
     expect(JSON.parse(localStorage.getItem("weorc.tree-table.v2")!).widths.status).toBe(dragged);
@@ -1451,7 +1451,7 @@ describe("TreeTable — column resizing", () => {
 
 describe("TreeTable — trailing controls rail", () => {
   // Grow-to-fit tables overflow horizontally; the trailing frame must stay pinned to the
-  // scroll viewport's right edge (never scroll away or drift mid-viewport). jsdom can't prove sticky LAYOUT, so these pin the wiring (the real-browser proof is tree.spec.ts's computed-style check); jsdom has no layout either: the ScrollContainer's inner box reads0, so the span test hands it a width and fires the observer the way a real viewport would.
+  // scroll viewport's right edge (never scroll away or drift mid-viewport). jsdom can't prove sticky LAYOUT, so these pin the wiring (the real-browser proof is tree.spec.ts's computed-style check); jsdom has no layout either: the ScrollContainer's inner box reads 0, so the span test hands it a width and fires the observer the way a real viewport would.
 
   // The capture has to be a LIST keyed by target: the scrollport's observer is not the only
   // one on the page (Mantine's autosizing Textarea builds its own), so a last-instance capture lands on whichever mounted last, and a blanket notify would feed entries to callbacks that read them.

@@ -79,7 +79,7 @@ test("real records drive the stats: capture lands, completion counts, both survi
   await expect(page.getByTestId("stat-open-now")).not.toHaveText("0");
 
   // --- A control changing the display: the 90-day preset crosses the six-week line, so the
-  // view switches to weekly buckets (the note is the visible tell); the window is URL state, so a reload restores it instead of the plain30-day default.
+  // view switches to weekly buckets (the note is the visible tell); the window is URL state, so a reload restores it instead of the plain 30-day default.
   await page.getByLabel("Date range").click();
   await page.getByRole("button", { name: "Last 90 days" }).click();
   await expect(page.getByText("Weekly buckets — the window is longer than six weeks.")).toBeVisible();

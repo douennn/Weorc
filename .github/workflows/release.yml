@@ -100,7 +100,7 @@ jobs:
         run: task gates
 
       # task release: linux build -> AppImage -> windows build -> zip -> signed manifest
-      # (relative artifact URLs for the endpoint provider); the signing key exists only inside this step on a0600 temp file removed on every exit path; GIT_COMMITTER_* feed nfpm's maintainer expansion — unset, the deb control's Maintainer renders empty.
+      # (relative artifact URLs for the endpoint provider); the signing key exists only inside this step on a 0600 temp file removed on every exit path; GIT_COMMITTER_* feed nfpm's maintainer expansion — unset, the deb control's Maintainer renders empty.
       - name: Build artifacts and signed manifest
         env:
           WEORC_UPDATER_KEY: ${{ secrets.WEORC_UPDATER_KEY }}
