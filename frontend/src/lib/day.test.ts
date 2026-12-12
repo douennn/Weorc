@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { browserLocale, comingCalendarLocal, dueMeta, duePresets, inTwoWeeksLocal, localDateLabel, localHM, localShortDate, nextMonthLocal, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "./day";
+import { comingCalendarLocal, dueMeta, duePresets, inTwoWeeksLocal, localDateLabel, localHM, localShortDate, nextMonthLocal, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "./day";
+import { loadLocale, locale, resetLocale, useLocaleStore } from "./locale";
 
 // The app's calendar day is the VIEWER'S local day — capture and review must agree on it.
 // These tests pin the local convention independently (expectations from the same local arithmetic, not the module's helpers); the cases only a NON-UTC machine can tell apart live in day.tz.test.ts — on a UTC box nothing here would notice a clock swap.
@@ -115,24 +116,40 @@ describe("dueMeta", () => {
   });
 
   it("formats the label on the UTC calendar", () => {
-    expect(dueMeta("2026-10-12", TODAY)?.label).toBe(new Date(Date.UTC(2026, 9, 12)).toLocaleDateString(browserLocale(), { month: "short", day: "numeric", timeZone: "UTC" }));
+    expect(dueMeta("2026-10-12", TODAY)?.label).toBe(new Date(Date.UTC(2026, 9, 12)).toLocaleDateString(locale(), { month: "short", day: "numeric", timeZone: "UTC" }));
   });
 });
 
-describe("browserLocale", () => {
-  it("date text follows the browser's language, not the OS locale env", () => {
-    // Intl's `undefined` default resolves from the OS locale env (LANG), which can disagree
-    // with the language chosen in the browser — the display side must read the browser's preference.
-    const nav = window.navigator as unknown as { language?: string };
-    const original = Object.getOwnPropertyDescriptor(nav, "language");
-    Object.defineProperty(nav, "language", { configurable: true, get: () => "en-GB" });
+describe("locale pref", () => {
+  it("date text follows the pref, not the ambient default", () => {
+    useLocaleStore.setState({ locale: "en-GB" });
     try {
       expect(localDateLabel("2026-12-25")).toBe("25/12/2026");
       expect(dueMeta("2026-12-25", "2026-01-01")?.label).toBe("25 Dec");
       expect(localShortDate(new Date(2026, 11, 25))).toBe("25 Dec");
     } finally {
-      if (original) Object.defineProperty(nav, "language", original);
-      else delete nav.language;
+      resetLocale();
+    }
+  });
+
+  it("a stored tag wins over the default", () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockReturnValue("de-DE");
+    try {
+      expect(loadLocale()).toBe("de-DE");
+    } finally {
+      getItem.mockRestore();
+    }
+  });
+
+  it("an unparsable stored tag renders from the default and is left untouched", () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockReturnValue("not a locale!");
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    try {
+      expect(loadLocale()).toBe(navigator.language || "en");
+      expect(setItem).not.toHaveBeenCalled();
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
     }
   });
 });

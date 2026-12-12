@@ -1,5 +1,6 @@
 import type { TaskRecord } from "@/lib/types";
 import { todayLocal } from "@/lib/day";
+import { collator } from "@/lib/locale";
 
 // The Next-up sort picker. The ladder (the server's NextUp order) stays the default — `null`
 // means "render as given" — and each picker key re-sorts the ready set CLIENT-side: the server owns the SET, the view owns display order (no binding or Go change carries a display preference); no overdue override outside Ladder mode, keys open canonical and flip only when re-picked, unset values sort LAST, ties keep ladder order.
@@ -54,7 +55,7 @@ export function sortNextUp(
     if (va === null) return 1;
     if (vb === null) return -1;
     const cmp =
-      typeof va === "string" && typeof vb === "string" ? va.localeCompare(vb) : (va as number) - (vb as number);
+      typeof va === "string" && typeof vb === "string" ? collator().compare(va, vb) : (va as number) - (vb as number);
     return cmp * sign;
   });
 }

@@ -3,6 +3,8 @@ import { MantineProvider } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
 import { RouterProvider, createMemoryRouter, type RouteObject } from "react-router";
 import { resetStore } from "@/lib/store";
+import { LocaleDatesProvider } from "@/components/LocaleDatesProvider";
+import { resetLocale } from "@/lib/locale";
 import { resetViewPrefs } from "@/lib/viewPrefs";
 import { theme } from "@/theme";
 
@@ -12,6 +14,7 @@ import { theme } from "@/theme";
 function createTestRouter(routes: RouteObject[], initialEntries: string[] = ["/"]) {
   resetStore();
   resetViewPrefs();
+  resetLocale();
   return createMemoryRouter(routes, { initialEntries });
 }
 
@@ -21,8 +24,10 @@ export function renderWithRouter(routes: RouteObject[], initialEntries: string[]
     // env="test" is Mantine's documented test switch: it disables transitions and the
     // floating-ui referenceHidden rule, which in jsdom (zero-size rects) marks every dropdown hidden from role queries.
     <MantineProvider theme={theme} env="test">
-      <Notifications position="bottom-center" />
-      <RouterProvider router={router} />
+      <LocaleDatesProvider>
+        <Notifications position="bottom-center" />
+        <RouterProvider router={router} />
+      </LocaleDatesProvider>
     </MantineProvider>,
   );
   return { ...view, router };

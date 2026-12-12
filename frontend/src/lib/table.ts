@@ -4,6 +4,7 @@
 import type { Size, Status, TaskRecord } from "@/lib/types";
 import type { TreeNode } from "@/lib/tree";
 import { shiftISO } from "@/lib/day";
+import { collator } from "@/lib/locale";
 
 export type ColumnId =
   | "title"
@@ -167,7 +168,7 @@ export function sizeLetterFor(pointsTotal: number, sizes: Size[]): string | null
 }
 
 const baseOrder = (a: TaskRecord, b: TaskRecord): number =>
-  a.position.localeCompare(b.position) || a.id.localeCompare(b.id);
+  collator().compare(a.position, b.position) || collator().compare(a.id, b.id);
 
 /** Sibling comparator for the active sort. Nulls (unset fields) sort last in BOTH directions;
  * ties fall back to tree position. */
@@ -220,7 +221,7 @@ export function compareTasks(
   if (va === null) return 1;
   if (vb === null) return -1;
   if (typeof va === "string" && typeof vb === "string") {
-    return va.localeCompare(vb) * sign || baseOrder(a, b);
+    return collator().compare(va, vb) * sign || baseOrder(a, b);
   }
   return ((va as number) - (vb as number)) * sign || baseOrder(a, b);
 }

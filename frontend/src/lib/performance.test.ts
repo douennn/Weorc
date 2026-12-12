@@ -34,6 +34,7 @@ import {
   unscheduledLoad,
   workloadSegments,
 } from "@/lib/performance";
+import { resetLocale, useLocaleStore } from "@/lib/locale";
 import type { Goal, Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
 
 // Wednesday 2026-11-11, 15:00 local — mid-week, mid-afternoon, so the
@@ -105,8 +106,15 @@ describe("window and granularity", () => {
   it("calendar-period ranges span the whole period — first day to last", () => {
     // NOW is Wednesday 2026-11-11: mid-week, mid-month, mid-year — every period has a body on
     // BOTH sides of today, so the period presets pad the future (the projection tail and the planned series need it).
-    expect(toPickerValue(thisWeek(NOW).start)).toBe("2026-11-09"); // Monday
-    expect(toPickerValue(thisWeek(NOW).end)).toBe("2026-11-15"); // Sunday
+    // Week bounds follow the pref's first day — pinned on an en-GB (Monday) pref here;
+    // the Sunday-start case is its own test below.
+    try {
+      useLocaleStore.setState({ locale: "en-GB" });
+      expect(toPickerValue(thisWeek(NOW).start)).toBe("2026-11-09"); // Monday
+      expect(toPickerValue(thisWeek(NOW).end)).toBe("2026-11-15"); // Sunday
+    } finally {
+      resetLocale();
+    }
     expect(toPickerValue(thisMonth(NOW).start)).toBe("2026-11-01");
     expect(toPickerValue(thisMonth(NOW).end)).toBe("2026-11-30");
     expect(toPickerValue(thisYear(NOW).start)).toBe("2026-01-01");
@@ -120,8 +128,13 @@ describe("window and granularity", () => {
     expect(toPickerValue(nextDays(30, NOW).end)).toBe("2026-12-10");
 
     // NOW is Wednesday 2026-11-11: this week Nov 9–15 → next week Nov 16–22.
-    expect(toPickerValue(nextWeek(NOW).start)).toBe("2026-11-16");
-    expect(toPickerValue(nextWeek(NOW).end)).toBe("2026-11-22");
+    try {
+      useLocaleStore.setState({ locale: "en-GB" });
+      expect(toPickerValue(nextWeek(NOW).start)).toBe("2026-11-16");
+      expect(toPickerValue(nextWeek(NOW).end)).toBe("2026-11-22");
+    } finally {
+      resetLocale();
+    }
 
     // The whole of December — the mirror of thisMonth.
     expect(toPickerValue(nextMonth(NOW).start)).toBe("2026-12-01");
@@ -130,6 +143,18 @@ describe("window and granularity", () => {
     const ye = toYearEnd(NOW);
     expect(toPickerValue(ye.start)).toBe("2026-11-11");
     expect(toPickerValue(ye.end)).toBe("2026-12-31");
+  });
+
+  it("week bounds follow the locale pref's first day", () => {
+    try {
+      useLocaleStore.setState({ locale: "en-US" });
+      expect(toPickerValue(thisWeek(NOW).start)).toBe("2026-11-08"); // Sunday
+      expect(toPickerValue(thisWeek(NOW).end)).toBe("2026-11-14"); // Saturday
+      expect(toPickerValue(nextWeek(NOW).start)).toBe("2026-11-15");
+      expect(toPickerValue(nextWeek(NOW).end)).toBe("2026-11-21");
+    } finally {
+      resetLocale();
+    }
   });
 
   it("a custom range is inclusive of its end day, and a reversed pick normalizes", () => {

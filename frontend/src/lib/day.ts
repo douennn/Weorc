@@ -1,11 +1,7 @@
 // The app's calendar day is the VIEWER'S local day — the unit every day comparison reads:
-// timestamps stay UTC and a stored date renders as stored (localDateLabel's UTC pin), so only "what day is it now" is local; clock faces render in the viewer's timezone, displayed text follows the browser's language.
+// timestamps stay UTC and a stored date renders as stored (localDateLabel's UTC pin), so only "what day is it now" is local; clock faces render in the viewer's timezone, displayed text follows the locale pref.
 
-/** The browser's own language preference. Intl's `undefined` default resolves from the OS
- *  locale env (LANG), which can disagree with the language chosen in the browser — date text follows the browser. */
-export function browserLocale(): string | undefined {
-  return navigator.language || undefined;
-}
+import { locale } from "@/lib/locale";
 
 function iso(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -122,7 +118,7 @@ export function localDateLabel(
   if (!iso) return null;
   const [y, m, d] = dateParts(iso);
   if (!y || !m || !d) return null;
-  return new Intl.DateTimeFormat(browserLocale(), { timeZone: "UTC", ...options }).format(new Date(Date.UTC(y, m - 1, d)));
+  return new Intl.DateTimeFormat(locale(), { timeZone: "UTC", ...options }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
 /** Date-only display for the wire formats — locale month/day order, no
@@ -134,13 +130,13 @@ export function plainDate(iso: string | undefined): string | null {
 /** An instant's calendar day in short local form ("25 Nov" / "Nov 25") — the viewer's order on
  *  the day they see. No UTC pin: a bucket edge at local midnight is their day, not the UTC one. */
 export function localShortDate(instant: Date): string {
-  return new Intl.DateTimeFormat(browserLocale(), { month: "short", day: "numeric" }).format(instant);
+  return new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric" }).format(instant);
 }
 
 /** An instant's short month name ("Dec"), in the browser's language — the month-granular axis
  *  label. Same no-pin rule as localShortDate. */
 export function localMonthLabel(instant: Date): string {
-  return new Intl.DateTimeFormat(browserLocale(), { month: "short" }).format(instant);
+  return new Intl.DateTimeFormat(locale(), { month: "short" }).format(instant);
 }
 
 export interface DueMeta {
@@ -154,7 +150,7 @@ export interface DueMeta {
 export function dueMeta(date: string | undefined, today: string): DueMeta | null {
   if (!date) return null;
   const [y, m, d] = dateParts(date);
-  const label = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1)).toLocaleDateString(browserLocale(), {
+  const label = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1)).toLocaleDateString(locale(), {
     month: "short",
     day: "numeric",
     timeZone: "UTC",

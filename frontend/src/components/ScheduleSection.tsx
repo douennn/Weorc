@@ -12,7 +12,8 @@ import "@fullcalendar/react/themes/monarch/theme.css";
 import "@fullcalendar/react/themes/monarch/palettes/blue.css";
 import styles from "./WorkLogSection.module.css";
 import { createWorkLog } from "@/lib/api";
-import { browserLocale, fmtDuration } from "@/lib/day";
+import { fmtDuration } from "@/lib/day";
+import { locale, weekStartDay } from "@/lib/locale";
 import { useIntervalWrites } from "@/lib/intervalWrites";
 import { useIntervalsOrNull, useTasks } from "@/lib/store";
 import { IntervalEventContent } from "@/components/IntervalEventContent";
@@ -150,10 +151,11 @@ export function ScheduleSection() {
               plugins={[timeGridPlugin, interactionPlugin, themeMonarch]}
               initialView="timeGridDay"
               timeZone="local"
-              // The grid's own chrome follows the browser's language — en-gb data is loaded;
+              // The grid's own chrome follows the locale pref — en-gb data is loaded;
               // other languages fall back to the built-in English.
-              locale={browserLocale()}
+              locale={locale()}
               locales={LOCALES}
+              firstDay={weekStartDay()}
               // Day view opens1h above now; week opens at the top of the axis (a shared axis
               // across days — now-anchoring it would hide every morning).
               scrollTime={viewType === "timeGridDay" ? anchor : "00:00:00"}

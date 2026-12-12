@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { notifications } from "@mantine/notifications";
@@ -7,6 +7,7 @@ import { stubBindings } from "@/test/bindingsStub";
 import { datasetStubs, TASK } from "@/test/dataset";
 import { routes } from "@/routes";
 import { resetUpdater, useUpdater } from "@/lib/updater";
+import { localeName, resetLocale, saveLocale, useLocaleStore } from "@/lib/locale";
 import type { Status, TaskRecord } from "@/lib/types";
 
 // The updater's event bus is mocked: these tests drive the row through the store's state,
@@ -330,6 +331,22 @@ describe("SettingsPage — update consent", () => {
 });
 
 describe("SettingsPage", () => {
+  it("splits task style left and application settings right", async () => {
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    const statuses = screen.getByTestId("statuses-section");
+    const locale = screen.getByTestId("locale-section");
+    const updates = screen.getByTestId("updates-section");
+
+    // Two columns: task style first (left); language and updates share the right one.
+    expect(statuses.parentElement).not.toBe(locale.parentElement);
+    expect(updates.parentElement).toBe(locale.parentElement);
+    expect(statuses.compareDocumentPosition(locale) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("renders the statuses rows and keeps the nav link un-rooted", async () => {
     stubBindings(settingsStubs());
 
@@ -716,5 +733,56 @@ describe("SettingsPage", () => {
       "s-done",
     ]);
     expect(screen.queryByTestId("status-row-drag-overlay")).toBeNull();
+  });
+});
+
+describe("SettingsPage — locale section", () => {
+  afterEach(() => {
+    localStorage.removeItem("weorc.locale");
+    resetLocale();
+  });
+
+  it("lists languages by name, with the current one selected", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    const input = await screen.findByTestId<HTMLInputElement>("locale-input");
+
+    // The pref's tag renders as its language name, never the code.
+    expect(input).toHaveValue(localeName(navigator.language || "en"));
+    expect(screen.getByText(/Default: .* \(OS language\)\./)).toBeInTheDocument();
+
+    await user.click(input);
+    expect(await screen.findByRole("option", { name: "British English" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "German (Germany)" })).toBeInTheDocument();
+  });
+
+  it("picking a language writes the tag through", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    const input = await screen.findByTestId<HTMLInputElement>("locale-input");
+
+    await user.click(input);
+    await user.click(await screen.findByRole("option", { name: "German (Germany)" }));
+
+    await waitFor(() => expect(document.documentElement.lang).toBe("de-DE"));
+    expect(useLocaleStore.getState().locale).toBe("de-DE");
+    await waitFor(() => expect(input).toHaveValue("German (Germany)"));
+  });
+
+  it("a stored tag outside the common list still shows by name", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+    saveLocale("ca-ES");
+
+    renderWithRouter(routes, ["/settings"]);
+    const input = await screen.findByTestId<HTMLInputElement>("locale-input");
+    expect(input).toHaveValue("Catalan (Spain)");
+
+    await user.click(input);
+    expect(await screen.findByRole("option", { name: "Catalan (Spain)" })).toBeInTheDocument();
   });
 });

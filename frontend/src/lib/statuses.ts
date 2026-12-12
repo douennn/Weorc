@@ -1,4 +1,5 @@
 import { archiveStatus, createStatus, reorderStatuses, restoreStatus, updateStatus } from "@/lib/api";
+import { collator } from "@/lib/locale";
 import { useAppStore } from "@/lib/store";
 import type { CreateStatusRequest, Status, StatusType, UpdateStatusRequest } from "@/lib/types";
 
@@ -39,5 +40,5 @@ export function typeLabel(type: StatusType): string {
 export function createDefaultStatus(statuses: Status[]): Status | undefined {
   return [...statuses]
     .filter((s) => s.type === "backlog")
-    .sort((a, b) => Number(a.blocking) - Number(b.blocking) || a.rank - b.rank || a.name.localeCompare(b.name))[0];
+    .sort((a, b) => Number(a.blocking) - Number(b.blocking) || a.rank - b.rank || collator().compare(a.name, b.name))[0];
 }

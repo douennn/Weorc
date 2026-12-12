@@ -7,6 +7,7 @@ import "@mantine/core/styles.css";
 import "@mantine/dates/styles.css";
 import "@mantine/notifications/styles.css";
 import "./app.css";
+import { LocaleDatesProvider } from "./components/LocaleDatesProvider";
 import { routes } from "./routes";
 import { theme } from "./theme";
 
@@ -17,8 +18,10 @@ const router = createHashRouter(routes);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <MantineProvider theme={theme}>
-      <Notifications position="bottom-center" />
-      <RouterProvider router={router} />
+      <LocaleDatesProvider>
+        <Notifications position="bottom-center" />
+        <RouterProvider router={router} />
+      </LocaleDatesProvider>
     </MantineProvider>
   </StrictMode>,
 );

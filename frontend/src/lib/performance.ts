@@ -4,6 +4,7 @@
 import dayjs, { type Dayjs } from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek";
 import { localMonthLabel, localShortDate } from "@/lib/day";
+import { weekStartDay } from "@/lib/locale";
 // The id→points and id→rank maps are the same lookup the tree's sorting
 // builds — one rule, one construction.
 import { sizeSortRank, statusSortRank } from "@/lib/table";
@@ -98,11 +99,11 @@ export function lastDays(days: number, now: Date = new Date()): DateRange {
 // The calendar-period preselected ranges span the WHOLE period — open at the first local day,
 // end at the last: the window is not history-to-now (the burn down's tail and the Time chart's planned series are future-facing, and the tail only arms past today); trailing-N still ends today.
 
-/** This week opens Monday — the week's first day, not dayjs's Sunday
- *  default — and runs through Sunday. */
+/** This week opens on the pref's first day — not dayjs's Sunday default —
+ *  and runs its seven days. */
 export function thisWeek(now: Date = new Date()): DateRange {
   const today = dayjs(now).startOf("day");
-  const start = today.subtract((today.day() + 6) % 7, "day");
+  const start = today.subtract((today.day() - weekStartDay() + 7) % 7, "day");
   return { start: start.toDate(), end: start.add(6, "day").toDate() };
 }
 
@@ -123,8 +124,8 @@ export function nextDays(days: number, now: Date = new Date()): DateRange {
   return { start: start.toDate(), end: start.add(days - 1, "day").toDate() };
 }
 
-/** Next week opens the Monday after the current week and runs through
- *  its Sunday — the mirror of thisWeek. */
+/** Next week opens the first day after the current week and runs its
+ *  seven days — the mirror of thisWeek. */
 export function nextWeek(now: Date = new Date()): DateRange {
   const next = dayjs(thisWeek(now).start).add(7, "day");
   return { start: next.toDate(), end: next.add(6, "day").toDate() };

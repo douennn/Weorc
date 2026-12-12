@@ -12,7 +12,8 @@ import "@fullcalendar/react/themes/monarch/theme.css";
 import "@fullcalendar/react/themes/monarch/palettes/blue.css";
 import styles from "./WorkLogSection.module.css";
 import { createWorkLog } from "@/lib/api";
-import { browserLocale, fmtDuration } from "@/lib/day";
+import { fmtDuration } from "@/lib/day";
+import { locale, weekStartDay } from "@/lib/locale";
 import { useIntervalWrites } from "@/lib/intervalWrites";
 import { useIntervalsOrNull } from "@/lib/store";
 import { IntervalEventContent } from "@/components/IntervalEventContent";
@@ -128,10 +129,11 @@ export function WorkLogSection({ taskID }: WorkLogSectionProps) {
           plugins={[timeGridPlugin, interactionPlugin, themeMonarch]}
           initialView="timeGridDay"
           timeZone="local"
-          // The grid's own chrome follows the browser's language — en-gb data is loaded;
+          // The grid's own chrome follows the locale pref — en-gb data is loaded;
           // other languages fall back to the built-in English.
-          locale={browserLocale()}
+          locale={locale()}
           locales={LOCALES}
+          firstDay={weekStartDay()}
           scrollTime={scrollTime}
           // FullCalendar's own current-time line — it advances on the
           // calendar's clock, no re-render needed.
