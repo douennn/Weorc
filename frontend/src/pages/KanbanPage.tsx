@@ -11,12 +11,8 @@ import { useGoals, useStatuses, useSizes, useTasks } from "@/lib/store";
 import { useRootParam } from "@/lib/rootParam";
 import { rootState } from "@/lib/views";
 
-// The status board — TreePage's composition over the same store and
-// rooting contract: `?root=<id>` IS the root (URL is the state), the RootBar
-// above the columns carries exit/stepping/stale, and the sweep prompt mounts
-// here because drag-to-Done routes through the sweep-aware complete. The
-// task-actions adapter is the gesture seam; the board resolves which drop
-// means what.
+// The status board — TreePage's composition over the same store and rooting contract:
+// `?root=<id>` IS the root (URL is the state), the RootBar above carries exit/stepping/stale, and the sweep prompt mounts here because drag-to-Done routes through the sweep-aware complete (the adapter is the gesture seam; the board resolves which drop means what).
 export default function KanbanPage() {
   const records = useTasks();
   const statuses = useStatuses();
@@ -45,24 +41,16 @@ export default function KanbanPage() {
         onRoot={onRoot}
         onDismissStale={() => onRoot(null)}
       />
-      {/* The tree's toolbar, board edition: search + the page-level
-          undo/redo pair (session history is chrome-wide — Ctrl+Z works on
-          every view). No completed lens (done always shows — deferred with
-          the filters model) and no columns menu (the card layout has no
-          configurable columns). */}
+      {/* The tree's toolbar, board edition: search + the page-level undo/redo pair (session
+          history is chrome-wide). No completed lens (done always shows — deferred with the filters model) and no columns menu (the card layout has no configurable columns). */}
       <Group gap="md" align="center" mb="xs">
         <SearchBox value={query} onChange={setQuery} />
         <div style={{ flex: 1 }} />
         <SortPicker sort={sort} onChange={setSort} testidPrefix="kanban-sort" label="kanban" />
         <UndoRedoButtons />
       </Group>
-      {/* The columns own horizontal scroll; this region scrolls a long
-          board vertically. Display-flex column so the board can stretch to
-          the view height (columns are full-height lanes, not content boxes)
-          while still growing past it — flex-basis auto keeps the content
-          taller than the view scrollable. The 8px top pad clears the column
-          drop indicator — its dashed outline draws 4px above the box (2px
-          outline + 2px offset) and must not slide under the RootBar's row. */}
+      {/* The columns own horizontal scroll; this region scrolls a long board vertically.
+          Display-flex column so the board stretches to the view height (full-height lanes) while still growing past it — flex-basis auto keeps taller content scrollable; the 8px top pad clears the column drop indicator (its dashed outline draws 4px above the box) so it must not slide under the RootBar's row. */}
       <div className="fill-column fill-scroll" style={{ paddingTop: 8 }}>
         <KanbanView
           records={records}

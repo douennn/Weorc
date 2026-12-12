@@ -11,10 +11,8 @@ interface WorkNotesProps {
   taskID: string;
 }
 
-// WorkNotes: the task's journal section. Notes
-// are their own slice — fetched per task, never in the store or undo. Each
-// entry shows its creation time, or its last-edit time when edited; entries
-// are editable in place and deletable outright.
+// WorkNotes: the task's journal section. Notes are their own slice — fetched per task, never
+// in the store or undo; each entry shows its creation time (or last-edit when edited), editable in place and deletable outright.
 export function WorkNotes({ taskID }: WorkNotesProps) {
   const [notes, setNotes] = useState<WorkNote[] | null>(null);
   const [loadedFor, setLoadedFor] = useState(taskID);
@@ -25,15 +23,13 @@ export function WorkNotes({ taskID }: WorkNotesProps) {
   // Op-scoped so each button spins only for its own write — one note
   // write at a time is the section's whole concurrency model.
   const [busy, setBusy] = useState<"post" | "edit" | "delete" | null>(null);
-  // The delete gate: notes are HARD-deleted, so unlike goals there is no
-  // restore to undo into — the house shape for an irreversible write is to
-  // state the consequence and ask (goal delete, status archive).
+  // The delete gate: notes are HARD-deleted, so unlike goals there is no restore to undo
+  // into — the house shape for an irreversible write is to state the consequence and ask.
   const [removing, setRemoving] = useState<WorkNote | null>(null);
   const tick = useSuccessTick();
 
-  // The api client decodes responses by cast, not validation, so both fetch
-  // paths normalize through here — a malformed body is a section-local load
-  // failure, never a route crash.
+  // The api client decodes responses by cast, not validation, so both fetch paths normalize
+  // through here — a malformed body is a section-local load failure, never a route crash.
   const applyList = useCallback((loaded: WorkNote[]) => {
     setNotes(Array.isArray(loaded) ? loaded : []);
     setError(null);
@@ -62,10 +58,8 @@ export function WorkNotes({ taskID }: WorkNotesProps) {
     setError(null);
   }
 
-  // The mount/task-switch fetch, applied behind the live flag so a response
-  // landing after a switch cannot overwrite the new task's notes. The .then
-  // chain (rather than a call into `load`) is react-hooks v7's requirement:
-  // setState may not be reachable from the effect body itself.
+  // The mount/task-switch fetch, applied behind the live flag so a response landing after a
+  // switch cannot overwrite the new task's notes; the .then chain (rather than a call into `load`) is react-hooks v7's requirement — setState may not be reachable from the effect body.
   useEffect(() => {
     let live = true;
     listWorkNotes(taskID)

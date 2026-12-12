@@ -33,23 +33,13 @@ interface GoalsViewProps {
   onCreate: () => void;
 }
 
-// Goals: colored tags, never containers. An aggregate hero answers "how
-// far is the whole goal world", then each card is the generated summary
-// alone — ring meter + percentage, badge (with an overdue chip when a
-// tagged task is past due), done/total/to-go count, the goal's notes
-// excerpt, ⋮ (edit/delete). No task rows live here: this page reviews
-// goals, it does not complete or untag work; the goal's own view carries
-// the review. The page owns the header and the create modal; this view
-// owns the cards and the edit modal behind ⋮. The whole card opens the
-// goal's review page (the stretched link); the kanban and tree badges
-// carry the uniform badge rule on their surfaces.
+// Goals: colored tags, never containers — no task rows live here (this page reviews goals,
+// it does not complete or untag work; the goal's own view carries the review); the whole card opens the review page via the stretched link.
 export function GoalsView({ records, goals, goalActions, onCreate }: GoalsViewProps) {
   const [editing, setEditing] = useState<Goal | null>(null);
   const [deleting, setDeleting] = useState<Goal | null>(null);
-  // Derived once per records/goals change rather than once per goal per
-  // render: goalStats folds over every record, so the list was doing
-  // goals × records work on every render of this page. The overdue count
-  // reads the same calendar-day seam the ladder does.
+  // Derived once per records/goals change rather than per goal per render: goalStats folds
+  // over every record (goals × records work otherwise); the overdue count reads the ladder's calendar-day seam.
   const today = todayLocal();
   const cards = useMemo(
     () =>
@@ -63,10 +53,8 @@ export function GoalsView({ records, goals, goalActions, onCreate }: GoalsViewPr
       }),
     [records, goals, today],
   );
-  // The hero's task line counts TASKS: a task carrying two goals is one task.
-  // The cards below sum per goal — that is their point (the Performance
-  // page's goal rows carry the multi-tag disclaimer) — but a headline labelled
-  // "Tasks done" must count tasks, or every double-tagged task inflates it.
+  // The hero's task line counts TASKS: a task carrying two goals is one task. The cards below
+  // sum per goal — that is their point — but a headline labelled "Tasks done" must count tasks or double-tagging inflates it.
   const heroTasks = useMemo(() => {
     let total = 0;
     let done = 0;
@@ -114,9 +102,8 @@ export function GoalsView({ records, goals, goalActions, onCreate }: GoalsViewPr
           <div className={classes.grid}>
             {cards.map(({ goal, stats, pct, overdue }) => (
               <Paper key={goal.id} p="md" withBorder className={classes.card} data-testid="goal-card" data-goal={goal.name}>
-                {/* Stretched link: clicking anywhere that isn't a control
-                    opens the goal's review page; keyboard users get it as
-                    the card's first stop. */}
+                {/* Stretched link: clicking anywhere that isn't a control opens the goal's
+                    review page; keyboard users get it as the card's first stop. */}
                 <Link
                   to={goalHref(goal.id)}
                   className={classes.cardLink}
@@ -235,9 +222,8 @@ export function GoalsView({ records, goals, goalActions, onCreate }: GoalsViewPr
   );
 }
 
-// GoalModal: create/edit a tag — Mantine useForm, on-blur validation, inline
-// errors. Shared between the page's create flow and
-// this view's edit flow.
+// GoalModal: create/edit a tag — Mantine useForm, on-blur validation, inline errors; shared
+// between the page's create flow and this view's edit flow.
 export function GoalModal({
   goal,
   onClose,

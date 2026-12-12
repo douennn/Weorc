@@ -8,9 +8,8 @@ import (
 	"github.com/douennn/weorc/internal/repository"
 )
 
-// GoalService is the tag-like goal surface: goals are tags, not
-// containers, so the writes are rename/recolor/untag plus the
-// delete-undo (unarchive).
+// GoalService is the tag-like goal surface: goals are tags, not containers, so the writes
+// are rename/recolor/untag plus the delete-undo (unarchive).
 type GoalService struct {
 	repo   *repository.Repository
 	logger *slog.Logger
@@ -50,10 +49,8 @@ func (s *GoalService) DeleteGoal(ctx context.Context, id string) (DeleteResult, 
 	return writeDelete(s.logger, "delete goal failed", "no such goal", s.repo.DeleteGoal(ctx, id))
 }
 
-// UnarchiveGoal restores a deleted goal — the delete-undo surface: the
-// archive flips back, the member snapshot re-tags the tasks that are
-// still live, and a reused name refuses with the same validation create
-// answers.
+// UnarchiveGoal restores a deleted goal — the delete-undo surface: the member snapshot
+// re-tags the tasks still live, and a reused name refuses with the same validation create answers.
 func (s *GoalService) UnarchiveGoal(ctx context.Context, id string) (GoalResult, error) {
 	goal, err := s.repo.UnarchiveGoal(ctx, id)
 	return writeGoal(s.logger, "unarchive goal failed", goal, err)

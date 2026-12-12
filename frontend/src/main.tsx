@@ -10,11 +10,8 @@ import "./app.css";
 import { routes } from "./routes";
 import { theme } from "./theme";
 
-// The router is created once, outside the React tree (react-router v8 rule).
-// Hash mode is wails' recommended routing (v3 routing guide): the stock
-// asset server serves "/" and real assets only — no history fallback — so
-// every navigation and reload requests "/" and the fragment carries the
-// route.
+// The router is created once, outside the React tree (react-router v8 rule). Hash mode is
+// wails' recommended routing: the stock asset server serves "/" and real assets only — no history fallback — so every navigation and reload requests "/" and the fragment carries the route.
 const router = createHashRouter(routes);
 
 createRoot(document.getElementById("root")!).render(

@@ -13,9 +13,8 @@ interface HomeViewActions {
 }
 
 interface HomeViewProps {
-  /** The ladder, server-ordered — rendered as given unless the sort
-   * picker says otherwise (the next-up read owns the SET; the picker owns
-   * display order, the tree table's division of labour). */
+  /** The ladder, server-ordered — rendered as given unless the sort picker says otherwise (the
+   * next-up read owns the SET, the picker owns display order). */
   nextUp: TaskRecord[];
   sizes: Size[];
   /** Status catalog — the picker's Status key orders by rank through it. */
@@ -23,39 +22,28 @@ interface HomeViewProps {
   /** The combined planned = logged slice — the logged-today badge reads it. */
   intervals: WorkLogEntry[];
   actions: HomeViewActions;
-  /** True while the account holds no tasks at all — the first-run welcome
-   * replaces the ordinary "Nothing ready" copy (which would misread as a
-   * broken app on a brand-new install). */
+  /** True while the account holds no tasks at all — the first-run welcome replaces the
+   * ordinary "Nothing ready" copy, which would misread as a broken app on a new install. */
   firstRun?: boolean;
   /** The Time-Blocking Schedule section, slotted between Next-up and
    * Unsorted (the drag target sits right below its source). */
   schedule?: ReactNode;
 }
 
-// Home — the day's page: Next-up answers "what now" beside the
-// Time-Blocking Schedule that answers "when". Row badges follow the
-// shipped display contracts: dates through
-// dueMeta (overdue rides the flag), size points bucket to a letter —
-// numbers never surface — and the logged-today
-// badge names the task's own hours in the viewer's local day.
+// Home — the day's page: Next-up answers "what now" beside the Time-Blocking Schedule that
+// answers "when". Row badges follow the shipped contracts: overdue rides the flag through dueMeta, size points bucket to a letter (numbers never surface), logged-today names the task's own local-day hours.
 export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun, schedule }: HomeViewProps) {
   const today = todayLocal();
-  // The sort picker's state: null = the ladder (server order, the default),
-  // transient per session — the view owns display order. The per-key flip
-  // rule lives in SortPicker.
+  // The sort picker's state: null = the ladder (server order, the default), transient per
+  // session — the view owns display order; the per-key flip rule lives in SortPicker.
   const [sort, setSort] = useState<NextUpSort | null>(null);
   const statusRank = statusSortRank(statuses);
-  // Ladder mode = the server's order with the sink rule applied — a parent
-  // never renders above its own ready child (the view owns display order;
-  // nextUpSort.ts carries the rule). An active picker key re-sorts flat:
-  // the escape.
+  // Ladder mode = the server's order with the sink rule applied — a parent never renders above
+  // its own ready child (nextUpSort.ts carries the rule); an active picker key re-sorts flat: the escape.
   const ordered = sort ? sortNextUp(nextUp, sort, statusRank) : parentSinks(nextUp);
 
-  // The logged-today badge: the task's hours inside the viewer's local
-  // day, clipped at both ends (a block crossing midnight contributes only
-  // today's share). Planned counts — a block later today counts too,
-  // because planned = logged (the Inbox rule's reading of an interval).
-  // Null = no time today, no badge.
+  // The logged-today badge: the task's hours inside the viewer's local day, clipped at both
+  // ends (a midnight-crossing block contributes only today's share); planned counts (planned = logged); null = no badge.
   const dayStartMs = new Date(`${today}T00:00:00`).getTime();
   const dayEndMs = new Date(`${tomorrowLocal()}T00:00:00`).getTime();
   const loggedToday = (taskID: string): string | null => {
@@ -69,26 +57,16 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
     return ms > 0 ? `${fmtDuration(ms)} today` : null;
   };
 
-  // Gesture guard for the schedule's external drag: FullCalendar rides
-  // pointer events, and a drag that ends (or aborts) over a row can still
-  // deliver a click to the title/checkbox. Pointer travel past 8px — the
-  // tree's activation distance — arms a short window in which row clicks
-  // are swallowed.
+  // Gesture guard for the schedule's external drag: FullCalendar rides pointer events, and a
+  // drag that ends (or aborts) over a row can still deliver a click to the title/checkbox; pointer travel past 8px arms a short window in which row clicks are swallowed.
   const guard = useRef({ x: 0, y: 0, traveling: false, until: 0 });
 
   return (
-    // Flex column filling the page: the two-column row takes the remaining
-    // height, and each column scrolls its own content (the grid scrolls
-    // inside FullCalendar).
+    // Flex column filling the page: the two-column row takes the remaining height, and each
+    // column scrolls its own content (the grid scrolls inside FullCalendar).
     <Stack gap="md" data-testid="home-view" style={{ flex: 1, minHeight: 0 }}>
-      {/* Two columns: the ladder beside its drop target — the drag is a
-          short horizontal reach, and the grid gets the room it wants. Equal
-          flex (1 1 0) — a straight 50/50 split; the columns' min-widths
-          still wrap them to one column on narrow screens. Both
-          stretch to the page height — the ladder column's height is a
-          definite % of it, because the Group's wrap makes its flex line
-          track CONTENT: without the pin the column grows with the ladder
-          and the page scrolls (the list scrolls inside instead). */}
+      {/* Two columns: the ladder beside its drop target — equal flex (1 1 0), min-widths wrap
+          to one column on narrow screens, and BOTH stretch to the page height: the ladder column's height must be a definite % because the Group's wrap makes its flex line track CONTENT (without the pin the page scrolls). */}
       <Group align="stretch" gap="md" wrap="wrap" style={{ flex: 1, minHeight: 0 }}>
         <div
           style={{
@@ -100,10 +78,8 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
             flexDirection: "column",
           }}
         >
-          {/* The section doubles as the schedule's drag source: FullCalendar's
-              Draggable binds here (itemSelector picks the rows), and the guard
-              keeps a drag's trailing click off the row controls. It also pins
-              the heading: the ladder below it owns the scroll. */}
+          {/* The section doubles as the schedule's drag source: FullCalendar's Draggable binds
+              here, and the guard keeps a drag's trailing click off the row controls; it also pins the heading — the ladder below owns the scroll. */}
           <section
             data-schedule-source
             style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
@@ -134,15 +110,12 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
               <Text fw={600} size="sm" data-testid="next-up-heading">
                 Next-up
               </Text>
-              {/* The picker — SortPicker owns the button/menu and the
-                  per-key flip rule; the ladder is the default (ArrowsSort
-                  icon), an active key wears its direction arrow. */}
+              {/* The picker — SortPicker owns the button/menu and the per-key flip rule; the
+                  ladder is the default (ArrowsSort icon), an active key wears its direction arrow. */}
               <SortPicker sort={sort} onChange={setSort} />
             </Group>
-            {/* The ladder's own scroller: the column is pinned to the
-                page's height, so the list grows INSIDE it — the heading
-                stays and the page never scrolls for a long ladder (the
-                tree's doctrine: rows scroll inside, the window does not). */}
+            {/* The ladder's own scroller: the column is pinned to the page's height, so the list
+                grows INSIDE it — the heading stays and the page never scrolls (rows scroll inside, the window does not). */}
             <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
             {nextUp.length === 0 ? (
               firstRun ? (
@@ -158,11 +131,8 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
                   const meta = dueMeta(task.due_date, today);
                   const logged = loggedToday(task.id);
                   return (
-                    // Card treatment mirrors the board's cards (Paper,
-                    // bordered) — the card IS the row, so the schedule's
-                    // drag source and every testid ride it. The card stays
-                    // bright whatever the schedule says — dimming read as
-                    // "completed".
+                    // Card treatment mirrors the board's cards — the card IS the row, so the
+                    // schedule's drag source and every testid ride it; it stays bright whatever the schedule says — dimming read as "completed".
                     <Paper
                       key={task.id}
                       p="xs"
@@ -181,9 +151,8 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
                           data-testid="next-up-title"
                           className="title-btn"
                           style={{
-                            // The underline is the affordance — the tree
-                            // row's convention — a real button
-                            // (focus ring, Enter/Space) behind it.
+                            // The underline is the affordance — the tree row's convention — and
+                            // it is a real button behind it (focus ring, Enter/Space).
                             textDecoration: "underline",
                             flex: 1,
                             minWidth: 0,
@@ -226,9 +195,8 @@ export function HomeView({ nextUp, sizes, statuses, intervals, actions, firstRun
         </div>
         {schedule && (
           <div style={{ flex: "1 1 0", minWidth: 380, display: "flex", flexDirection: "column" }}>
-            {/* The bridge: a flex item with a definite height (a plain
-                block section would collapse to content and starve the
-                grid of its height). */}
+            {/* The bridge: a flex item with a definite height — a plain block section would
+                collapse to content and starve the grid of its height. */}
             <section data-testid="schedule-section" className="fill-column">
               {schedule}
             </section>

@@ -17,9 +17,8 @@ import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 const { showErrorToastMock } = vi.hoisted(() => ({ showErrorToastMock: vi.fn() }));
 vi.mock("@/lib/notify", () => ({ showErrorToast: showErrorToastMock }));
 
-// jsdom in this repo has real localStorage — viewPrefs written by one test
-// (e.g. the inbox filter's inboxOnly) would leak into the next. Clear it
-// between tests; the one test that needs persistence stubs its own.
+// jsdom in this repo has real localStorage — viewPrefs written by one test would leak into
+// the next: clear it between tests (the one test that needs persistence stubs its own).
 beforeEach(() => {
   localStorage.clear();
 });
@@ -83,11 +82,8 @@ function titles(): string[] {
   return screen.getAllByTestId("task-title").map((el) => el.textContent ?? "");
 }
 
-// Stateful stub: writes mutate the same list the reads serve, so the
-// store's background reconcile converges instead of reverting the row.
-// "a" joins as "c"'s previous sibling (position sorts it first) so the
-// indent gesture has a target. `refuseFirst` answers the first write with
-// the uniform refusal.
+// Stateful stub: writes mutate the same list the reads serve, so the store's background
+// reconcile converges instead of reverting the row; "a" joins as "c"'s previous sibling (position sorts it first) so the indent gesture has a target; `refuseFirst` answers the first write with the uniform refusal.
 function stubWorld(opts: { refuseFirst?: { code: string; message: string } } = {}) {
   const records: TaskRecord[] = [
     RECORDS[0]!,
@@ -120,9 +116,8 @@ function stubWorld(opts: { refuseFirst?: { code: string; message: string } } = {
       return { task: mutation({ ...gone!, archived: true }) };
     }
     const merged: TaskRecord = { ...records[index]!, ...body };
-    // The wire speaks goal NAMES; the record shape carries goal objects
-    // (the server's computed read shape) — resolve on the way in, or
-    // every reader of task.goals (chips, buffer reseeds) sees strings.
+    // The wire speaks goal NAMES; the record shape carries goal objects (the server's
+    // computed read shape) — resolve on the way in, or every reader of task.goals sees strings.
     if (Array.isArray(body.goals)) {
       const byName = new Map(GOALS.map((g) => [g.name, g]));
       merged.goals = (body.goals as string[])
@@ -163,10 +158,8 @@ function stubWorld(opts: { refuseFirst?: { code: string; message: string } } = {
 
   stubBindings({
     ...treeStubs(),
-    // Copy on read: the store must never hold the backend's live array —
-    // a later write replaces an element in place, which would mutate store
-    // state with no setState and no history entry (the undo snapshot
-    // silently rewrites itself).
+    // Copy on read: the store must never hold the backend's live array — a later write
+    // replaces an element in place, which would mutate store state with no setState and no history entry (the undo snapshot silently rewrites itself).
     ListTasks: () => [...records],
     CreateTask: (body: Record<string, unknown>) => beginWrite("CreateTask", body) ?? createTask(body),
     DuplicateTask: (id: string, body: Record<string, unknown>) =>
@@ -451,9 +444,8 @@ describe("TreeTable — sorting & columns", () => {
   });
 });
 
-// Stateful world for the write-flow suites: the write stub mutates the same
-// list the GET serves, so the store's background reconcile converges instead
-// of reverting the row.
+// Stateful world for the write-flow suites: the write stub mutates the same list the GET
+// serves, so the store's background reconcile converges instead of reverting the row.
 describe("TreeTable — title & row menu", () => {
   it("clicking the title opens the edit modal with the task carried — no write until Save", async () => {
     const world = stubWorld();
@@ -478,9 +470,8 @@ describe("TreeTable — title & row menu", () => {
     await screen.findByText("Kitchen reno");
 
     const row = screen.getAllByTestId("task-row")[0]!;
-    // Mirror the browser: the row must be focusable for its keydown to
-    // land with target === currentTarget — fireEvent without focus used
-    // to mask the missing tabindex.
+    // Mirror the browser: the row must be focusable for its keydown to land with
+    // target === currentTarget — fireEvent without focus used to mask the missing tabindex.
     row.focus();
     expect(row).toHaveFocus();
     fireEvent.keyDown(row, { key: "Enter" });
@@ -552,9 +543,8 @@ describe("TreeTable — title & row menu", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
 
-    // Per row: close any open menu first (a trigger click while a menu is
-    // open is its outside-close, not an open), then open and read the items
-    // at the moment they exist (Mantine menus exit-animate).
+    // Per row: close any open menu first (a trigger click while a menu is open is its
+    // outside-close, not an open), then read the items at the moment they exist (exit-animate).
     const items = () => screen.queryAllByRole("menuitem");
     const menuFor = async (rowId: string) => {
       if (items().length > 0) {
@@ -583,9 +573,8 @@ describe("TreeTable — title & row menu", () => {
     expect(named(menu, "Indent")).not.toBeDisabled();
     expect(named(menu, "Outdent")).not.toBeDisabled();
 
-    // "d" — the SECOND root: Indent resolves (nests under the previous
-    // root "p" — the pure core is per-sibling, not per-depth); a root
-    // still has nothing to outdent to.
+    // "d" — the SECOND root: Indent resolves (nests under the previous root "p" — the pure
+    // core is per-sibling, not per-depth); a root still has nothing to outdent to.
     menu = await menuFor("d");
     expect(named(menu, "Indent")).not.toBeDisabled();
     expect(named(menu, "Outdent")).toBeDisabled();
@@ -733,9 +722,8 @@ describe("TreeTable — title & row menu", () => {
 });
 
 describe("TreeTable — undo/redo buttons", () => {
-  // The page-level pair, in
-  // the toolbar — the visible affordance beside the chrome-wide hotkeys.
-  // The disabled states are the reactive stack flags (canUndo/canRedo).
+  // The page-level pair, in the toolbar — the visible affordance beside the chrome-wide
+  // hotkeys; the disabled states are the reactive stack flags (canUndo/canRedo).
 
   it("start disabled; a write enables undo; undoing flips to redo", async () => {
     const world = stubWorld();
@@ -885,21 +873,16 @@ describe("TreeTable — task modals", () => {
 
     // The form opens carrying the record: title, size, priority.
     expect(screen.getByTestId("edit-title")).toHaveValue("Walk the dog");
-    // …and the title holds focus: the row menu returns focus to its trigger
-    // 10ms after it closes, which lands after the autofocus pass — the
-    // refocus seam re-takes it (the real 10ms race is proven in the e2e
-    // title-modal test).
+    // …and the title holds focus: the row menu returns focus to its trigger10ms after it
+    // closes, which lands after the autofocus pass — the refocus seam re-takes it (the real10ms race is proven in the e2e title-modal test).
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("edit-title")));
 
     await userEvent.clear(screen.getByTestId("edit-title"));
     await userEvent.type(screen.getByTestId("edit-title"), "Walk the dog v2");
     await userEvent.click(screen.getByTestId("edit-save"));
 
-    // The PATCH carries the deep-edit contract: the title change plus the
-    // record's carried values — size_id unchanged (the null→"" clear and
-    // the empty-priority→clear_priority translation are pinned at the
-    // adapter seam in task-actions.test), goals as the JSON name array
-    // (untagged → []).
+    // The PATCH carries the deep-edit contract: the title change plus the record's carried
+    // values — size_id unchanged (the null→"" clear and empty-priority→clear_priority are pinned at the adapter seam in task-actions.test), goals as the JSON name array (untagged → []).
     await waitFor(() => expect(world.wire.some((w) => w.method === "PatchTask" && w.id === "b")).toBe(true));
     const patch = world.wire.find((w) => w.method === "PatchTask" && w.id === "b")!;
     expect(patch.body).toMatchObject({
@@ -945,9 +928,8 @@ describe("TreeTable — task modals", () => {
     await userEvent.click(screen.getByLabelText("Priority of Walk the dog"));
     await userEvent.click(await screen.findByTestId("priority-option-2"));
     await waitFor(() => expect(world.wire.some((w) => w.method === "PatchTask" && w.id === "b" && w.body.priority === 2)).toBe(true));
-    // Wait for the cell to show the write (store applied, row re-rendered)
-    // and the menu to unmount before the row-menu click (the stale-menu
-    // hazard the cell suite pins).
+    // Wait for the cell to show the write (store applied, row re-rendered) and the menu to
+    // unmount before the row-menu click (the stale-menu hazard the cell suite pins).
     await waitFor(() => expect(screen.getByLabelText("Priority of Walk the dog")).toHaveTextContent("p2"));
     await waitFor(() => expect(screen.queryAllByTestId("priority-option-2")).toHaveLength(0));
 
@@ -982,9 +964,8 @@ describe("TreeTable — task modals", () => {
     await userEvent.click(await screen.findByTestId("menu-edit-b"));
     await screen.findByTestId("edit-task-form");
 
-    // Clean form: the jump navigates at once. Same-route navigation does
-    // NOT remount TreePage (editTarget is hook state), so the modal's own
-    // onClose is what closes it — both land in one click.
+    // Clean form: the jump navigates at once. Same-route navigation does NOT remount
+    // TreePage (editTarget is hook state), so the modal's own onClose is what closes it.
     await userEvent.click(screen.getByTestId("edit-root-tree"));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/tree"));
@@ -999,9 +980,8 @@ describe("TreeTable — task modals", () => {
     const { router } = renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Pick tile samples");
 
-    // "c" (Pick tile samples) is a leaf under "p" — the root is never a
-    // card, so a leaf root would render an empty board; the parent is the
-    // board's re-root idiom.
+    // "c" (Pick tile samples) is a leaf under "p" — the root is never a card, so a leaf root
+    // would render an empty board; the parent is the board's re-root idiom.
     await userEvent.click(screen.getByTestId("row-menu-c"));
     await userEvent.click(await screen.findByTestId("menu-edit-c"));
     await screen.findByTestId("edit-task-form");
@@ -1047,14 +1027,11 @@ describe("TreeTable — task modals", () => {
 });
 
 describe("TreeTable — cell editors", () => {
-  // The five editors' triggers ARE the resting display: the
-  // display assertions live in the display-cells suite; these pin the
-  // gestures — each one field through the real write path.
+  // The five editors' triggers ARE the resting display: display assertions live in the
+  // display-cells suite; these pin the gestures — each one field through the real write path.
 
-  // Mantine menus exit-animate: a closing dropdown stays in the DOM briefly,
-  // so a re-opened menu's items coexist with the stale ones. Waiting for the
-  // option family to unmount keeps findByTestId honest (a stale item's
-  // closure would route the write to the WRONG row — caught live).
+  // Mantine menus exit-animate: a closing dropdown stays in the DOM briefly, so a re-opened
+  // menu's items coexist with the stale ones; waiting for the option family to unmount keeps findByTestId honest (a stale item's closure would route the write to the WRONG row).
   const menuClosed = async (testid: string) => {
     await waitFor(() => expect(screen.queryAllByTestId(testid)).toHaveLength(0));
   };
@@ -1136,9 +1113,8 @@ describe("TreeTable — cell editors", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Walk the dog");
 
-    // The cell IS a DatePickerInput: pick a day and it commits immediately
-    // (no Set button). It opens on the value's month — task b is due
-    // 2999-10-10, so the calendar lands on October 2999.
+    // The cell IS a DatePickerInput: pick a day and it commits immediately (no Set button);
+    // it opens on the value's month — task b is due2999-10-10, so the calendar lands on October2999.
     await userEvent.click(screen.getByTestId("due-cell-b"));
     await userEvent.click(await screen.findByRole("button", { name: /20 October 2999/ }));
     await waitFor(() =>
@@ -1152,10 +1128,8 @@ describe("TreeTable — cell editors", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Walk the dog");
 
-    // Clear lives INSIDE the dropdown as a preset row above the calendar.
-    // One open per test:
-    // Mantine's popover does not reopen reliably under jsdom. The wire
-    // sends "" for the nullable column.
+    // Clear lives INSIDE the dropdown as a preset row above the calendar; one open per test —
+    // Mantine's popover does not reopen reliably under jsdom; the wire sends "" for the nullable column.
     await userEvent.click(screen.getByTestId("due-cell-b"));
     await userEvent.click(await screen.findByRole("button", { name: "Clear" }));
     await waitFor(() =>
@@ -1184,9 +1158,8 @@ describe("TreeTable — cell editors", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Walk the dog");
 
-    // "b" is untagged: Apply with nothing picked sends the empty array —
-    // FormData cannot carry an empty multi-value, so the JSON field is the
-    // wire's honest "[] clears every tag" (the same seam saveEdit uses).
+    // "b" is untagged: Apply with nothing picked sends the empty array — FormData cannot
+    // carry an empty multi-value, so the JSON field is the wire's honest "[] clears every tag".
     await userEvent.click(screen.getByLabelText("Goals of Walk the dog"));
     expect(await screen.findByTestId("goals-picker-b")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("goals-apply-b"));
@@ -1194,10 +1167,8 @@ describe("TreeTable — cell editors", () => {
       expect(world.wire.some((w) => w.method === "PatchTask" && w.id === "b" && JSON.stringify(w.body.goals) === "[]")).toBe(true),
     );
 
-    // "c" is tagged garden: its picker's initial selection IS the record's
-    // tags, so Apply translates the id back to the wire's name-language —
-    // the picker-selects-ids / wire-speaks-names seam, without opening the
-    // dropdown (Mantine's popover+combobox does not mount in jsdom).
+    // "c" is tagged garden: its picker's initial selection IS the record's tags, so Apply
+    // translates the id back to the wire's name-language (picker-selects-ids / wire-speaks-names), without opening the dropdown (Mantine's popover+combobox does not mount in jsdom).
     await userEvent.click(screen.getByLabelText("Goals of Pick tile samples"));
     await userEvent.click(await screen.findByTestId("goals-apply-c"));
     await waitFor(() =>
@@ -1207,12 +1178,8 @@ describe("TreeTable — cell editors", () => {
     );
   });
 
-  // The goals buffer lives between opens (picks before Apply); every OPEN
-  // must reseed it from the task — an abandoned draft never resurfaces, and
-  // writes from elsewhere (undo) show on the next open. Selections are
-  // read off the trigger's pills (the option lists live in the portal);
-  // options come from the main MultiSelect list, not the filter dropdown's
-  // Combobox-option surface.
+  // The goals buffer lives between opens: every OPEN reseeds it from the task (an abandoned
+  // draft never resurfaces; writes from elsewhere — undo — show on the next open); selections are read off the trigger's pills (the option lists live in the portal); options come from the main MultiSelect list, not the filter dropdown's Combobox surface.
   const pillText = () =>
     [...document.querySelectorAll("[class*='MultiSelect-pill']")]
       .map((el) => el.textContent ?? "")
@@ -1337,9 +1304,8 @@ describe("TreeTable — display cells", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Walk the dog");
 
-    // Blocked (a state the task is in) on the held ancestor's descendant;
-    // Blockers (a tag about what sits beneath) on the ancestor itself; a
-    // clean row carries neither.
+    // Blocked (a state the task is in) on the held ancestor's descendant; Blockers (a tag
+    // about what sits beneath) on the ancestor itself; a clean row carries neither.
     expect(screen.getByTestId("blocked-chip-c")).toBeInTheDocument();
     expect(screen.getByTestId("blockers-tag-p")).toBeInTheDocument();
     expect(screen.queryByTestId("blocked-chip-b")).not.toBeInTheDocument();
@@ -1349,11 +1315,8 @@ describe("TreeTable — display cells", () => {
 });
 
 describe("TreeTable — column resizing", () => {
-  // Pixel math lives in lib/table's planColumnWidths (unit-tested there);
-  // these pin the gesture wiring: handle → colgroup → persisted prefs →
-  // remount, and the two invariants that survive any environment — a drag
-  // moves ONLY its own column, and the colgroup sums to the table width
-  // (zero slack, so the browser can't redistribute over neighbours).
+  // Pixel math lives in lib/table's planColumnWidths (unit-tested there); these pin the
+  // gesture wiring (handle → colgroup → persisted prefs → remount) and the two environment-independent invariants: a drag moves ONLY its own column, and the colgroup sums to the table width (zero slack).
   const stubStorage = () => {
     const map = new Map<string, string>();
     vi.stubGlobal("localStorage", {
@@ -1384,20 +1347,14 @@ describe("TreeTable — column resizing", () => {
     const view = renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
 
-    // Pixel math lives in lib/table's planColumnWidths (unit-tested there)
-    // and the rendered result is proven in a real browser by the e2e drag.
-    // What THIS pins is the gesture wiring: a drag reaches the store, and a
-    // fresh mount reads it back. jsdom has no layout engine — the colgroup
-    // is sized from a getBoundingClientRect probe that always reads 0 here —
-    // so an exact width would be a number this environment invented.
+    // What THIS pins is the gesture wiring (a drag reaches the store, a fresh mount reads it
+    // back); jsdom has no layout engine — the colgroup is sized from a getBoundingClientRect probe that always reads0 here, so an exact width would be a number this environment invented.
     drag(100, 150);
     const dragged = statusColWidth();
     expect(JSON.parse(localStorage.getItem("weorc.tree-table.v2")!).widths.status).toBe(dragged);
 
-    // Unmount FIRST: a second render() lands in its own still-empty
-    // container while screen queries keep hitting the stale first tree —
-    // that would make the
-    // assertion vacuous.
+    // Unmount FIRST: a second render() lands in its own still-empty container while screen
+    // queries keep hitting the stale first tree — that would make the assertion vacuous.
     view.unmount();
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
@@ -1405,10 +1362,8 @@ describe("TreeTable — column resizing", () => {
   });
 
   it("multiple committed widths survive a real remount unchanged", async () => {
-    // The sequence that breaks an order-dependent width
-    // model: title +20, then status −20 — then a REAL
-    // remount (session refs gone). Grow-to-fit pins are absolute, so
-    // every column must come back byte-identical.
+    // The sequence that breaks an order-dependent width model: title +20, then status −20 —
+    // then a REAL remount (session refs gone); grow-to-fit pins are absolute, so every column must come back byte-identical.
     stubStorage();
     stubBindings(treeStubs());
 
@@ -1457,10 +1412,8 @@ describe("TreeTable — column resizing", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
 
-    // Leading frame, one <col> per field column, trailing menu frame. The
-    // browser hands any surplus between the table width and the colgroup
-    // sum to every column — that is the neighbour bug — so an uncounted
-    // <col> would be slack the browser could redistribute.
+    // Leading frame, one <col> per field column, trailing menu frame. The browser hands any
+    // surplus between the table width and the colgroup sum to every column — the neighbour bug — so an uncounted <col> would be slack it could redistribute.
     expect(document.querySelectorAll("col")).toHaveLength(10);
     // One grip per field column except the last — its edge is the rail's.
     expect(screen.getAllByTestId(/^resize-/)).toHaveLength(7);
@@ -1487,10 +1440,8 @@ describe("TreeTable — column resizing", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
 
-    // Default active set: title, status, priority, size, due, progress,
-    // span, goals. The frames never carry a grip, and neither does the last
-    // field column — its right edge IS the rail's edge, where a drag line
-    // reads as a handle for the pinned lane.
+    // Default active set: title, status, priority, size, due, progress, span, goals. The frames
+    // never carry a grip, and neither does the last field column — its right edge IS the rail's edge, where a drag line reads as a handle for the pinned lane.
     expect(screen.getAllByTestId(/^resize-/)).toHaveLength(7);
     expect(screen.queryByTestId("resize-goals")).not.toBeInTheDocument();
     expect(screen.queryByTestId("resize-span")).toBeInTheDocument();
@@ -1499,20 +1450,11 @@ describe("TreeTable — column resizing", () => {
 });
 
 describe("TreeTable — trailing controls rail", () => {
-  // Grow-to-fit tables overflow horizontally; the trailing frame (⋮ menu +
-  // root button) must stay pinned to the scroll viewport's right edge —
-  // it can never scroll away or
-  // drift mid-viewport. jsdom can't prove sticky LAYOUT (no scrollport),
-  // so these pin the wiring; the real-browser proof is the e2e computed
-  // style check in tree.spec.ts.
-  //
-  // jsdom has no layout either: the ScrollContainer's inner box reads 0,
-  // so the span test hands it a width and fires the observer the way a
-  // real viewport would.
-  // The capture has to be a LIST keyed by target: the scrollport's observer
-  // is not the only one on the page (Mantine's autosizing Textarea builds
-  // its own), so a last-instance capture lands on whichever mounted last —
-  // and a blanket notify would feed entries to callbacks that read them.
+  // Grow-to-fit tables overflow horizontally; the trailing frame must stay pinned to the
+  // scroll viewport's right edge (never scroll away or drift mid-viewport). jsdom can't prove sticky LAYOUT, so these pin the wiring (the real-browser proof is tree.spec.ts's computed-style check); jsdom has no layout either: the ScrollContainer's inner box reads0, so the span test hands it a width and fires the observer the way a real viewport would.
+
+  // The capture has to be a LIST keyed by target: the scrollport's observer is not the only
+  // one on the page (Mantine's autosizing Textarea builds its own), so a last-instance capture lands on whichever mounted last, and a blanket notify would feed entries to callbacks that read them.
   let scrollportObservers: Array<{ cb: () => void; targets: unknown[] }> = [];
   const stubScrollport = (width: number) => {
     scrollportObservers = [];
@@ -1570,19 +1512,16 @@ describe("TreeTable — trailing controls rail", () => {
 
     await widened();
 
-    // A sticky cell never leaves its own row, so the row itself has to span
-    // the visible width — and the span lands on the flex columns, keeping
-    // the colgroup summing EXACTLY to the table width (a leftover gap is
-    // what the browser would spread over the fixed columns).
+    // A sticky cell never leaves its own row, so the row itself has to span the visible
+    // width — and the span lands on the flex columns, keeping the colgroup summing EXACTLY to the table width (a leftover gap is what the browser would spread over the fixed columns).
     const cols = colWidths();
     expect(cols.reduce((a, b) => a + b, 0)).toBe(1600);
     expect(cols[cols.length - 1]).toBe(TRAILING_FRAME);
   });
 
   it("with every column pinned the rail absorbs the span instead of stranding mid-view", async () => {
-    // Both flex columns resized to fixed widths — no absorber left, so the
-    // rail's own column takes the span rather than leaving a gap for the
-    // browser to redistribute over the declared widths.
+    // Both flex columns resized to fixed widths — no absorber left, so the rail's own column
+    // takes the span rather than leaving a gap for the browser to redistribute over the declared widths.
     localStorage.setItem(
       "weorc.tree-table.v2",
       JSON.stringify({ filters: {}, columns: {}, widths: { title: 400, goals: 300 } }),
@@ -1603,19 +1542,15 @@ describe("TreeTable — trailing controls rail", () => {
 });
 
 describe("TreeTable — leading controls column", () => {
-  // Auto-fit: the grip+chevron column is as small as its content —
-  // floor = the header's collapse/expand pair (96), +18px per visible depth
-  // level; collapses shrink it back. jsdom's rects are zero, so the probe
-  // measures nothing and the leading width is the pure arithmetic.
+  // Auto-fit: the grip+chevron column is as small as its content — floor = the header's
+  // collapse/expand pair (96), +18px per visible depth level (collapses shrink it back); jsdom's rects are zero, so the probe measures nothing and the leading width is pure arithmetic.
   const leadingWidth = () =>
     parseInt((document.querySelectorAll("col")[0] as HTMLElement).style.width || "0", 10);
 
   it("grows with the deepest visible indent and shrinks when the tree collapses", async () => {
     const user = userEvent.setup();
-    // A deep enough chain that indenting clears the header floor: 59 +
-    // 4*18 = 131 > 96. At one level of nesting the indent is still under
-    // the floor, so the column would be 96 either way and there would be
-    // nothing to observe.
+    // A deep enough chain that indenting clears the header floor:59 +4*18 =131 >96. At one
+    // level of nesting the indent is still under the floor, so the column would be96 either way — nothing to observe.
     stubBindings(
       treeStubs([
         record({ id: "p", title: "Kitchen reno", position: "0000000010" }),
@@ -1640,9 +1575,8 @@ describe("TreeTable — leading controls column", () => {
 });
 
 describe("TreeTable — rooted views", () => {
-  // The root IS the URL (shareable, back-button-safe, refresh-safe), so
-  // every assertion below reads the address bar as well as the screen — a
-  // root that renders without landing in the URL would lose all three.
+  // The root IS the URL (shareable, back-button-safe, refresh-safe), so every assertion below
+  // reads the address bar as well as the screen — a root that renders without landing in the URL would lose all three.
 
   it("the root button roots the view at its row's task, and the URL follows", async () => {
     const user = userEvent.setup();
@@ -1705,9 +1639,8 @@ describe("TreeTable — rooted views", () => {
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
 
-    // "b" (Walk the dog) is childless, so it gets no button — absent rather
-    // than disabled, since a disabled one would be a dead affordance. The
-    // row menu beside it is unaffected.
+    // "b" (Walk the dog) is childless, so it gets no button — absent rather than disabled,
+    // since a disabled one would be a dead affordance; the row menu beside it is unaffected.
     expect(screen.queryByTestId("row-root-b")).toBeNull();
     expect(await screen.findByTestId("row-menu-b")).toBeInTheDocument();
   });
@@ -1723,10 +1656,8 @@ describe("TreeTable — rooted views", () => {
   });
 
   it("crumbs are text only — the hold labels stay on the row", async () => {
-    // The rooted task HAS held work beneath it (blockers), so its row wears
-    // the outline badge while its crumb must not: a trail that badges some
-    // crumbs and not others reads as inconsistent, and the hold vocabulary
-    // belongs to rows and cards.
+    // The rooted task HAS held work beneath it (blockers), so its row wears the outline badge
+    // while its crumb must not: a trail that badges some crumbs and not others reads as inconsistent, and the hold vocabulary belongs to rows and cards.
     stubBindings(
       treeStubs([
         record({ id: "p", title: "Kitchen reno", position: "0000000010", blockers: true, done_count: 0, total_count: 1 }),
@@ -1747,9 +1678,8 @@ describe("TreeTable — rooted views", () => {
 });
 
 describe("TreeTable — insertion band wiring", () => {
-  // jsdom's zero-rect world: every row measures at the origin, so a pointer
-  // at (0,0) sits in the tail zone and arms the band — enough to pin what
-  // TreeTable WIRES into the band (its own arming math is insert-band's).
+  // jsdom's zero-rect world: every row measures at the origin, so a pointer at (0,0) sits in
+  // the tail zone and arms the band — enough to pin what TreeTable WIRES into the band (its own arming math is insert-band's).
   const armAtOrigin = () => fireEvent.mouseMove(window, { clientX: 0, clientY: 0 });
 
   it("hides the band under a sibling sort; keeps it with Show-completed off and after collapse-all", async () => {
@@ -1795,10 +1725,8 @@ describe("TreeTable — insertion band wiring", () => {
 
     const created = await screen.findByText(title);
     const tr = created.closest('[data-testid="task-row"]') as HTMLElement;
-    // The save went through the real write path — a refusal would have
-    // tosted instead of landing the row. The class name is CSS-module
-    // hashed, so match the local name rather than a literal; query the live
-    // DOM in case the row re-renders under the timer's window.
+    // The save went through the real write path — a refusal would have tosted instead of
+    // landing the row; the class name is CSS-module hashed, so match the local name rather than a literal, and query the live DOM in case the row re-renders under the timer's window.
     expect(showErrorToastMock).not.toHaveBeenCalled();
     expect(tr).toBeInTheDocument();
     await waitFor(() =>

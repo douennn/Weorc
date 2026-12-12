@@ -1,17 +1,5 @@
--- Weorc schema (single consolidated migration).
--- A committed migration file is never edited — goose tracks versions, not
--- content, so an edited file leaves existing databases silently on the old
--- shape. Every schema change ships as a NEW versioned migration file.
--- TEXT ids are ULID-compatible strings (time-sortable, hosted-ready).
--- created_at/updated_at are ISO-8601 UTC TEXT; archived_at NULL = live.
---
--- Statuses carry one semantic axis: type ∈ open|done|cancelled plus a
--- blocking flag; rules read type and blocking, never names or ranks. On hold
--- is the seeded on-hold status: open + blocking, ranked third (Done fourth).
--- No override mechanism — a held task's status IS the hold.
--- Sizes map to unitless Fibonacci-style points (S=2, M=3, L=5, XL=8); the
--- number exists for arithmetic (Σ roll-up, ladder tiebreak) and never surfaces
--- in the UI — parents bucket the sum back to the nearest letter.
+-- Weorc schema (single consolidated migration): never edit a committed migration —
+-- goose tracks versions, not content; every change ships NEW. Statuses: rules read type/blocking, never names/ranks.
 
 -- +goose Up
 CREATE TABLE statuses (
@@ -76,9 +64,8 @@ CREATE TABLE task_goals (
     PRIMARY KEY (task_id, goal_id)
 );
 
--- Work Notes: the task journal — timestamped, user-written entries attached to
--- any task. Inert text: they never affect statuses, the ladder, or any
--- computed fact, and ride neither the mutation envelope nor undo.
+-- Work Notes: the task journal. Inert text: never affects statuses, the ladder, or any
+-- computed fact, and rides neither the mutation envelope nor undo.
 CREATE TABLE task_notes (
     id         TEXT PRIMARY KEY,
     task_id    TEXT NOT NULL REFERENCES tasks (id),
@@ -89,12 +76,8 @@ CREATE TABLE task_notes (
 
 CREATE INDEX idx_task_notes_task ON task_notes (task_id, created_at DESC);
 
--- Work Log: after-the-fact intervals of when work happened on a task — start +
--- end as absolute UTC instants. No timer ever, no running state. Pure time:
--- the Work Notes journal owns prose. Entries never feed the date span, never
--- ride the mutation envelope or undo. The interval shape is deliberately
--- generic — the future timeblocking/scheduler half reuses it as its
--- planned-block producer.
+-- Work Log: after-the-fact absolute UTC intervals. No timer, no running state; entries
+-- never feed the span, envelope, or undo. The generic shape serves the future scheduler half.
 CREATE TABLE task_log (
     id         TEXT PRIMARY KEY,
     task_id    TEXT NOT NULL REFERENCES tasks (id),
@@ -107,9 +90,8 @@ CREATE TABLE task_log (
 
 CREATE INDEX idx_task_log_task ON task_log (task_id, start_at DESC);
 
--- Static defaults: a fresh install cannot function without them (locked
--- decision). 4 statuses — Todo, Doing, Done, and the on-hold + blocking On
--- hold — and 4 sizes with the point mapping.
+-- Static defaults: a fresh install cannot function without the seeded statuses and
+-- sizes (4 statuses, 4 sizes with the point mapping).
 
 INSERT INTO statuses (id, name, rank, type, blocking) VALUES
     ('01JT1000000000000000000000', 'Todo',    1, 'open', 0),

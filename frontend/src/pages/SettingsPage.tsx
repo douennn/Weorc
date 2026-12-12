@@ -15,12 +15,8 @@ import {
 import { SystemService } from "../../bindings/github.com/douennn/weorc/internal/services";
 import { useEffect, useState } from "react";
 
-// The settings surface. Statuses are its first section — sizes and daily
-// capacity ride the same seam later (out of scope for now), so the route
-// ships with this one. Not a rooted view: nothing here reads ?root=.
-// The updates row is the version line and the one control over the
-// shipped updater's flow: check (host re-checks), install when a release
-// was found, restart when it is staged.
+// The settings surface. Statuses are its first section — sizes and daily capacity ride the
+// same seam later. Not a rooted view: nothing here reads ?root=. The updates row is the version line plus the one control over the shipped updater's flow: check, install when a release was found, restart when it is staged.
 export default function SettingsPage() {
   const [version, setVersion] = useState<string | null>(null);
   const [auto, setAuto] = useState<boolean | null>(null);
@@ -69,9 +65,8 @@ export default function SettingsPage() {
           <Text size="sm" c="dimmed" data-testid="app-version">
             {version ? `Weorc ${version}` : "Weorc"}
           </Text>
-          {/* Consent lives with the row it governs: unchecked (the
-              default, and what any failed read degrades to) means the
-              host prompts before downloading; checked means silent. */}
+          {/* Consent lives with the row it governs: unchecked (the default, and what any failed
+              read degrades to) means the host prompts before downloading; checked means silent. */}
           <Checkbox
             mt="xs"
             size="sm"
@@ -99,9 +94,8 @@ export default function SettingsPage() {
           >
             {action.label}
           </Button>
-          {/* DEV only: replay the host's events to view the flow before
-              releases exist. import.meta.env.DEV is a build-time constant —
-              production strips this whole subtree. */}
+          {/* DEV only: replay the host's events to view the flow before releases exist;
+              import.meta.env.DEV is a build-time constant — production strips this whole subtree. */}
           {import.meta.env.DEV && (
             <Menu withinPortal position="bottom-end" shadow="md" width={210}>
               <Menu.Target>

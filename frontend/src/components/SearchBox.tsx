@@ -2,10 +2,8 @@ import { useEffect, useRef } from "react";
 import { TextInput } from "@mantine/core";
 import { IconSearch } from "@tabler/icons-react";
 
-// The views' search box (tree + kanban). Title-only
-// substring per the locked design; Ctrl+F focuses it
-// while the view is mounted. The filtering itself is view math
-// (lib/table.matchesQuery / flattenVisible) — this component is the input.
+// The views' search box (tree + kanban): title-only substring, Ctrl+F focuses it while the
+// view is mounted; the filtering itself is view math (lib/table.matchesQuery / flattenVisible) — this component is the input.
 export function SearchBox({ value, onChange }: { value: string; onChange: (q: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
 

@@ -6,11 +6,8 @@ import { stubBindings } from "@/test/bindingsStub";
 import { datasetStubs, goalsPageStubs } from "@/test/dataset";
 import { routes } from "@/routes";
 
-// Dataset loading: the shared loader on the
-// shell layout runs the shared bootstrap once (six bindings reads); each view page
-// renders its slice (the goals page its cards, not the raw scaffold);
-// failures throw out of the loader into the root error boundary (no
-// loadError slice).
+// Dataset loading: the shared loader on the shell layout runs the shared bootstrap once (six
+// bindings reads); each view page renders its slice (the goals page its cards, not the raw scaffold); failures throw out of the loader into the root error boundary (no loadError slice).
 
 
 describe("dataset loader", () => {

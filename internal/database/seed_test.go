@@ -6,11 +6,8 @@ import (
 	"testing"
 )
 
-// The seed contract: `seed` rebuilds demo data on any dev DB — including
-// one carrying hand-made rows the seed's fixed ids don't match. ResetSeed
-// must wipe all app data, not just rows bearing the seed ids; only
-// then does ApplySeed reliably succeed. Schema and the migration-seeded
-// static defaults (statuses, sizes) are never touched.
+// The seed contract: ResetSeed must wipe all app data, not just rows bearing the
+// seed ids, so ApplySeed reliably succeeds; schema and migration defaults survive.
 
 func seedTestDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -44,7 +41,6 @@ func TestSeedRebuildsASetupBootstrappedDB(t *testing.T) {
 	t.Run("reset wipes hand-made rows so the seed applies", func(t *testing.T) {
 		db := seedTestDB(t)
 
-		// Rows the seed did not create: a hand-made task, goal, and tag.
 		seedExec(t, db, `INSERT INTO tasks (id, title, status_id, position)
 			VALUES ('01M43THYYAPST55YFS4739XVQ0', 'Task 1', '01JT2000000000000000000000', '0000000010')`)
 		seedExec(t, db, `INSERT INTO goals (id, name) VALUES ('01M4G00000000000000000000', 'Hand-made')`)

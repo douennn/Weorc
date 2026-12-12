@@ -1,13 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { browserLocale, comingCalendarLocal, dueMeta, duePresets, inTwoWeeksLocal, localDateLabel, localHM, localShortDate, nextMonthLocal, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "./day";
 
-// The app's calendar day is the VIEWER'S local day — capture and review must
-// agree on it. Clock-face helpers render the viewer's timezone; these tests
-// pin the local convention independently: expectations are computed from the
-// same local arithmetic, not from the module's own helpers. The cases only a
-// NON-UTC machine can tell apart live in day.tz.test.ts — on a UTC box (this
-// one, CI) local and UTC read the same day, so nothing here would notice a
-// clock swap.
+// The app's calendar day is the VIEWER'S local day — capture and review must agree on it.
+// These tests pin the local convention independently (expectations from the same local arithmetic, not the module's helpers); the cases only a NON-UTC machine can tell apart live in day.tz.test.ts — on a UTC box nothing here would notice a clock swap.
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localISO = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -51,9 +46,8 @@ describe("todayLocal / tomorrowLocal / nextWeekLocal / inTwoWeeksLocal / nextMon
 
 describe("duePresets", () => {
   it("mirrors the capture grammar's phrases, in order, on local-day values", () => {
-    // Same local-arithmetic convention as the helpers above: the labels are
-    // parse.ts's own words (today / tomorrow / next week), so a tap and a
-    // typed capture must land on these exact days.
+    // Same local-arithmetic convention as the helpers above: the labels are parse.ts's own
+    // words (today / tomorrow / next week), so a tap and a typed capture must land on these exact days.
     const [y, m, d] = todayLocal().split("-").map(Number);
     expect(duePresets()).toEqual([
       { value: localISO(new Date(y!, m! - 1, d!)), label: "Today" },
@@ -107,8 +101,6 @@ describe("comingCalendarLocal", () => {
   });
 });
 
-// The wire-date display trio moved here with the calendar-day subject
-// (table.ts kept only table math). Assertions unchanged.
 describe("dueMeta", () => {
   const TODAY = "2026-10-06";
 
@@ -129,9 +121,8 @@ describe("dueMeta", () => {
 
 describe("browserLocale", () => {
   it("date text follows the browser's language, not the OS locale env", () => {
-    // Intl's `undefined` default resolves from the OS locale env (LANG),
-    // which can disagree with the language chosen in the browser — the
-    // display side must read the browser's preference.
+    // Intl's `undefined` default resolves from the OS locale env (LANG), which can disagree
+    // with the language chosen in the browser — the display side must read the browser's preference.
     const nav = window.navigator as unknown as { language?: string };
     const original = Object.getOwnPropertyDescriptor(nav, "language");
     Object.defineProperty(nav, "language", { configurable: true, get: () => "en-GB" });

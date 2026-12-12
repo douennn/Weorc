@@ -5,9 +5,8 @@ import { MantineProvider } from "@mantine/core";
 import { AddChildModal, type AddChildModalProps } from "@/components/AddChildModal";
 import { TASK } from "@/test/dataset";
 
-// AddChildModal's own surface: naming, disabled-while-empty, trimmed submit, retry
-// keeps the value, cancel closes. The create flow through the real action
-// route lives in tree-table.test.tsx's task-modals describe.
+// AddChildModal's own surface: naming, disabled-while-empty, trimmed submit, retry keeps the
+// value, cancel closes; the create flow through the real action route lives in tree-table.test.tsx's task-modals describe.
 
 function renderModal(
   onSave = vi.fn().mockResolvedValue(true),

@@ -4,12 +4,8 @@ import * as path from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
-// E2E boots its own server: Playwright's webServer runs `go run -tags server .`
-// on :8091 against a fresh temp database per run (removed by an exit handler)
-// — the server tag is the headless build (e2e and remote development), no
-// Docker anywhere, and a run never touches the dev DB or collides with a dev
-// instance on :8080. Serial: the specs share one server DB.
-// Readiness is GET /health.
+// E2E boots its own server: Playwright's webServer runs `go run -tags server .` on :8091 against
+// a fresh temp database per run (removed by an exit handler), so a run never touches the dev DB or collides with a dev instance on :8080 (the server tag is the headless build); serial — the specs share one server DB; readiness is GET /health.
 const PORT = 8091;
 
 const dbDir = fs.mkdtempSync(path.join(os.tmpdir(), "weorc-e2e-"));

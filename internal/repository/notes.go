@@ -11,17 +11,13 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// Work Notes: timestamped entries attached to any task (the task journal).
-// Entries are editable (updated_at rides the
-// record) and deletable outright. Notes never ride the mutation envelope or
-// touch undo — they mutate no task row, so every handler answers with the
-// note itself.
+// Work Notes: timestamped entries attached to any task, editable and deletable. They
+// never ride the mutation envelope or undo — handlers answer with the note itself.
 
 // noteBodyLimit caps an entry — paragraphs of room, not document storage
 // (~10k).
 const noteBodyLimit = 10000
 
-// requireNoteBody validates the trimmed body (non-empty; length-capped).
 func requireNoteBody(body string) (string, error) {
 	trimmed := strings.TrimSpace(body)
 	if trimmed == "" {

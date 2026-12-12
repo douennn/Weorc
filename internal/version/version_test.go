@@ -6,11 +6,8 @@ import (
 	"testing"
 )
 
-// The three version carriers — this generated constant, build/config.yml
-// (the source of truth), and frontend/package.json — must agree: a bump
-// that skips `task common:version:sync` would ship an installer, a
-// runtime and npm each claiming a different version, with no CI to catch
-// it.
+// The three version carriers — this generated constant, build/config.yml and
+// frontend/package.json — must agree: a bump that skips task common:version:sync ships three different versions, no CI to catch it.
 func TestVersionCopiesAgree(t *testing.T) {
 	config, err := os.ReadFile("../../build/config.yml")
 	if err != nil {

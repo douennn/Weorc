@@ -5,9 +5,8 @@ import { describe, expect, it } from "vitest";
 import { StatusDot, TaskStatusDot } from "@/components/StatusDot";
 import type { Status } from "@/lib/types";
 
-// The dot's contract: StatusDot paints the color it is handed; TaskStatusDot
-// is the task rule the row cell, the deep-edit selector, and the drag
-// overlay all share — the status's own colour, held overriding to orange.
+// The dot's contract: StatusDot paints the color it is handed; TaskStatusDot is the task rule
+// the row cell, deep-edit selector and drag overlay all share — own colour, held overriding to orange.
 
 const status = (over: Partial<Status> = {}): Status => ({
   id: "s",

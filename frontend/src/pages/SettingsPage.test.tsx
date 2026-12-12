@@ -9,10 +9,8 @@ import { routes } from "@/routes";
 import { resetUpdater, useUpdater } from "@/lib/updater";
 import type { Status, TaskRecord } from "@/lib/types";
 
-// The updater's event bus is mocked: these tests drive the row through the
-// store's state, while lib/updater's own suite pins the event wiring. The
-// mock's On registrations double as the bus the dev simulator dispatches
-// through — the real runtime wires window._wails to exactly these.
+// The updater's event bus is mocked: these tests drive the row through the store's state,
+// while lib/updater's own suite pins the event wiring; the mock's On registrations double as the bus the dev simulator dispatches through — the real runtime wires window._wails to exactly these.
 const { emit, handlers } = vi.hoisted(() => ({
   emit: vi.fn(),
   handlers: new Map<string, (e: unknown) => void>(),
@@ -32,10 +30,8 @@ vi.mock("@wailsio/runtime", () => ({
   },
 }));
 
-// The settings page composes the statuses section over a stateful
-// in-test backend: reads answer the current lists, writes mutate them
-// (with the server's guards), and every flow runs through the real api
-// client and the real store refresh.
+// The settings page composes the statuses section over a stateful in-test backend: reads
+// answer the current lists, writes mutate them (with the server's guards), and every flow runs through the real api client and the real store refresh.
 
 
 const BACKLOG: Status = { id: "s-backlog", name: "Backlog", type: "backlog", rank: 1, blocking: false };
@@ -48,10 +44,8 @@ function heldTask(id: string): TaskRecord {
   return { ...TASK, id, status_id: ON_HOLD.id, status_name: ON_HOLD.name };
 }
 
-// The in-test statuses backend. Guards mirror the server: case-insensitive
-// duplicate names refuse with the field envelope, the last live status of
-// a rules-critical type refuses archiving with the 409 copy, restore
-// refuses a live name collision.
+// The in-test statuses backend. Guards mirror the server: case-insensitive duplicate names
+// refuse with the field envelope, the last live status of a rules-critical type refuses archiving with the409 copy, restore refuses a live name collision.
 function statusBackend() {
   let live: Status[] = [BACKLOG, TODO, DOING, ON_HOLD, DONE];
   let archived: Status[] = [];
@@ -94,9 +88,8 @@ function statusBackend() {
       const target = live.find((s) => s.id === id);
       if (!target) return { refusal: { code: "not_found", message: "no such status" } };
       const count = live.filter((s) => s.type === target.type).length;
-      // The server guards the capture target (backlog) and the completion
-      // target (done); open and cancelled resolve nothing, so they archive
-      // down to zero.
+      // The server guards the capture target (backlog) and the completion target (done); open
+      // and cancelled resolve nothing, so they archive down to zero.
       const guarded = target.type === "backlog" || target.type === "done";
       if (guarded && count <= 1) {
         const copy: Record<string, string> = {
@@ -139,9 +132,8 @@ function settingsStubs(tasks: TaskRecord[] = []) {
   };
 }
 
-// hostEventBus points the dev simulator's dispatch at the mocked runtime's
-// handler map — the same wiring the real window._wails gets — and returns
-// the restore.
+// hostEventBus points the dev simulator's dispatch at the mocked runtime's handler map —
+// the same wiring the real window._wails gets — and returns the restore.
 function hostEventBus(): () => void {
   const w = window as unknown as { _wails?: unknown };
   w._wails = {
@@ -212,9 +204,8 @@ describe("SettingsPage — updates row", () => {
       // in production — the simulator exists exactly where it was asked for.
       await user.click(screen.getByTestId("simulate-update"));
       await user.click(await screen.findByTestId("simulate-available"));
-      // The consent prompt resolves through a settings read before it can
-      // render; the chain lands outside the click's act window, so drain
-      // it inside act or the notification's store write never flushes.
+      // The consent prompt resolves through a settings read before it can render; the chain
+      // lands outside the click's act window, so drain it inside act or the notification's store write never flushes.
       await act(async () => {});
 
       // Ask-first is the default: the event renders the prompt before the
@@ -569,9 +560,8 @@ describe("SettingsPage", () => {
     renderWithRouter(routes, ["/settings"]);
     await screen.findByTestId("page-settings");
 
-    // Done is the seeded row's only done-status — completion resolves it,
-    // so the archive refuses with the server's copy: a toast carries it,
-    // and the dialog stays open (it only closes on a landed write).
+    // Done is the seeded row's only done-status — completion resolves it, so the archive
+    // refuses with the server's copy: a toast carries it, and the dialog stays open (it only closes on a landed write).
     await user.click(screen.getByTestId("status-edit-s-done"));
     await user.click(screen.getByTestId("status-archive"));
     await user.click(await screen.findByTestId("archive-confirm"));
@@ -618,9 +608,8 @@ describe("SettingsPage", () => {
     await screen.findByTestId("page-settings");
 
     const grip = screen.getByTestId("status-grip-s-doing");
-    // The exception to the presentation-role rule: this grip answers the
-    // arrow keys, so it keeps button semantics and its tab stop — the one
-    // handle a keyboard user can actually operate.
+    // The exception to the presentation-role rule: this grip answers the arrow keys, so it
+    // keeps button semantics and its tab stop — the one handle a keyboard user can actually operate.
     expect(grip).toHaveAttribute("role", "button");
     expect(grip).toHaveAttribute("tabindex", "0");
     grip.focus();
@@ -646,9 +635,8 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     const { CatalogService } = stubBindings(settingsStubs());
 
-    // Hold the first reorder open: the store only holds the new order after
-    // the server answers and the status world refreshes, so a press inside
-    // that window computes from a stale list.
+    // Hold the first reorder open: the store only holds the new order after the server answers
+    // and the status world refreshes, so a press inside that window computes from a stale list.
     let release!: (value: unknown) => void;
     CatalogService.ReorderStatuses.mockImplementation(
       () =>
@@ -665,9 +653,8 @@ describe("SettingsPage", () => {
     await user.keyboard("{ArrowDown}");
     await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
 
-    // The grip is disabled while the write runs, so the second press never
-    // reaches the handler — a stale list would post the same order twice
-    // and the announcement would claim two moves.
+    // The grip is disabled while the write runs, so the second press never reaches the
+    // handler — a stale list would post the same order twice and the announcement would claim two moves.
     await user.keyboard("{ArrowDown}");
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1);
 
@@ -685,9 +672,8 @@ describe("SettingsPage", () => {
     renderWithRouter(routes, ["/settings"]);
     await screen.findByTestId("page-settings");
 
-    // jsdom has no layout: stub the rows' rects (insert-band's pattern) so
-    // dnd-kit's collision detection sees a real column to hit — all-zero
-    // rects would collide with nothing and the drop would be a no-op.
+    // jsdom has no layout: stub the rows' rects (insert-band's pattern) so dnd-kit's collision
+    // detection sees a real column to hit — all-zero rects would collide with nothing and the drop would be a no-op.
     screen.getAllByTestId(/^status-row-/).forEach((row, i) => {
       row.getBoundingClientRect = () =>
         ({
@@ -703,9 +689,8 @@ describe("SettingsPage", () => {
         }) as DOMRect;
     });
 
-    // The house pointer path (the tree/board e2e use real drags; here the
-    // sensors run against stubbed rects): press the grip, move past the 8px
-    // activation, land on the first row, release.
+    // The house pointer path (the tree/board e2e use real drags; here the sensors run against
+    // stubbed rects): press the grip, move past the8px activation, land on the first row, release.
     const grip = screen.getByTestId("status-grip-s-hold");
     fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 20, clientY: 60 });
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 20, clientY: 45 });

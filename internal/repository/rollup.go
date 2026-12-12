@@ -7,31 +7,11 @@ import (
 	"fmt"
 )
 
-// The promotion roll-up — the one shipped built-in of the automation
-// doctrine. A parent's status follows its children along the backlog <->
-// open edge, and nothing else ever writes a parent:
-//
-//   - promote: a parked (backlog-typed) parent holding a non-blocking open
-//     child takes the promoting child's status — a holding child never
-//     promotes (a hold is the waiting task's own state: labels ripple,
-//     statuses don't);
-//   - re-park: an open parent whose live children are ALL backlogged
-//     returns to the capture default (the lowest-rank non-blocking backlog
-//     — a re-parked parent is never born held);
-//   - never: a held parent (hold leads), a done or cancelled parent (the
-//     user's terminal call), a childless level, and completion itself — the
-//     roll-up moves statuses only along backlog <-> open and never stamps
-//     completed_at.
-//
-// The pass re-evaluates a level and then walks the whole chain upward in
-// the caller's transaction, so a promotion cascades to the root as one
-// write. It runs from events — every child status change and every
-// structural change (create, move, archive, restore, dissolve, duplicate,
-// catalog type flips, archive reassigns) — never on read.
+// The promotion roll-up: parents follow children only along backlog <-> open (promote on
+// a non-blocking open child, re-park when ALL are backlogged); never held/terminal/childless/completion; runs on events, never on read.
 
-// rollUpAbove re-derives every ancestor of nodeID after a change below it.
-// nodeID itself may be archived (the archive path starts here); only live
-// parents are walked.
+// rollUpAbove re-derives every ancestor of nodeID after a change below it; nodeID may
+// itself be archived (the archive path starts here) — only live parents are walked.
 func (r *Repository) rollUpAbove(ctx context.Context, e dbtx, nodeID string) error {
 	parentID, ok, err := liveParentOf(ctx, e, nodeID)
 	if err != nil || !ok {
@@ -40,9 +20,8 @@ func (r *Repository) rollUpAbove(ctx context.Context, e dbtx, nodeID string) err
 	return r.rollUpChain(ctx, e, parentID, nodeID)
 }
 
-// rollUpChain evaluates levelID — changedChild names the child whose change
-// started the pass, so its status is the promotion target when it reads
-// open — and keeps walking upward however the level resolved.
+// rollUpChain evaluates levelID — changedChild names the child whose change started the
+// pass (its status is the promotion target when it reads open) — walking up however it resolved.
 func (r *Repository) rollUpChain(ctx context.Context, e dbtx, levelID, changedChild string) error {
 	id := levelID
 	child := changedChild
@@ -67,10 +46,8 @@ func (r *Repository) rollUpChain(ctx context.Context, e dbtx, levelID, changedCh
 	}
 }
 
-// rollUpTasksOn re-derives every live task carrying the status as a level
-// of its own and walks upward from each — a catalog type flip or un-hold
-// changes what the rule reads at those tasks (a re-typed parent may need
-// to leave backlog again) and at their ancestors.
+// rollUpTasksOn re-derives every live task carrying the status and walks upward from each:
+// a catalog type flip or un-hold changes what the rule reads there and at their ancestors.
 func (r *Repository) rollUpTasksOn(ctx context.Context, e dbtx, statusID string) error {
 	ids, err := taskIDsOn(ctx, e, statusID)
 	if err != nil {
@@ -90,7 +67,6 @@ func (r *Repository) rollUpTaskIDs(ctx context.Context, e dbtx, taskIDs []string
 	return nil
 }
 
-// taskIDsOn lists the live tasks carrying a status.
 func taskIDsOn(ctx context.Context, e dbtx, statusID string) ([]string, error) {
 	rows, err := e.QueryContext(ctx,
 		"SELECT id FROM tasks WHERE status_id = ? AND archived_at IS NULL", statusID)
@@ -133,18 +109,15 @@ func (r *Repository) rollUpTarget(ctx context.Context, e dbtx, levelID, changedC
 		return "", nil // childless level — the rule never fires
 	}
 	if state.typ == statusTypeBacklog {
-		// Promote: the parked parent follows a non-blocking open child — the
-		// child whose change fired the pass when it qualifies, else the first
-		// in tree order (a structural change has no single promoter). No
-		// qualifying child (including a held-only set) leaves it parked.
+		// Promote: the parked parent follows a non-blocking open child — the changed
+		// child when it qualifies, else first in tree order (no qualifying child parks).
 		if kids.preferred != "" {
 			return kids.preferred, nil
 		}
 		return kids.promoteTo, nil
 	}
-	// Re-park: every live child backlogged returns an open parent to the
-	// capture default. A mixed set (terminal children among the parked)
-	// leaves it open — only EVERY child backlogged parks the parent.
+	// Re-park: only EVERY live child backlogged parks the parent — a mixed set
+	// (terminal children among the parked) leaves it open.
 	if kids.allBacklog {
 		return resolveDefaultStatus(ctx, e, "")
 	}
@@ -177,9 +150,8 @@ WHERE t.id = ? AND t.archived_at IS NULL`, levelID).Scan(&state.typ, &blocking)
 	return state, nil
 }
 
-// childSet is what the rule reads of a level's live children: the count,
-// whether every one is backlogged, and the promotion candidates (non-
-// blocking open only — see rollUpTarget).
+// childSet is what the rule reads of a level's live children: count, all-backlogged, and
+// the promotion candidates (non-blocking open only — see rollUpTarget).
 type childSet struct {
 	count      int
 	allBacklog bool
@@ -210,10 +182,8 @@ ORDER BY t.position, t.id`, levelID)
 		if childType != statusTypeBacklog {
 			kids.allBacklog = false
 		}
-		// Only a non-blocking open child counts as work in progress — a
-		// held child is waiting, not being worked, and a hold must not
-		// mirror up the chain (the leaf would read Blocked by its own
-		// parent's copy).
+		// Only a non-blocking open child counts as work in progress — a held child is
+		// waiting, not worked, and a hold must not mirror up the chain.
 		if childType == statusTypeOpen && childBlocking == 0 {
 			if childID == changedChild {
 				kids.preferred = childStatus

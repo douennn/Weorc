@@ -9,10 +9,8 @@ import { localDateLabel } from "@/lib/day";
 import { BOARD_STATUSES, GOAL, SIZE, STATUS, TASK } from "@/test/dataset";
 import type { EditTaskValues, Status, TaskRecord } from "@/lib/types";
 
-// EditTaskModal's own surface: value binding, unchanged-submit contract, the save
-// flow, inline validation, the status selector, and the live-record rebind
-// (the undo-under-modal seam). The deep-edit flow through the real action
-// route lives in tree-table.test.tsx's task-modals describe.
+// EditTaskModal's own surface: value binding, unchanged-submit contract, save flow, inline
+// validation, status selector, and the live-record rebind; the deep-edit flow through the real action route lives in tree-table.test.tsx's task-modals describe.
 
 function tagged(): TaskRecord {
   return { ...TASK, priority: 2, size_id: SIZE.id, goals: [GOAL] };
@@ -120,18 +118,16 @@ describe("EditTaskModal", () => {
   });
 
   it("a picked due date reaches onSave as a YYYY-MM-DD string", async () => {
-    // The picker opens at the current month, so the day under test only
-    // exists on screen while "today" sits in that month — freeze the clock
-    // or the assertion rots with the calendar.
+    // The picker opens at the current month, so the day under test only exists on screen while
+    // "today" sits in that month — freeze the clock or the assertion rots with the calendar.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 9, 1));
     try {
       const user = userEvent.setup();
       const { onSave } = renderModal(tagged());
 
-      // The date field is a Mantine DatePickerInput, bound by a manual
-      // onChange (not form.getInputProps) — this pins that the picked Date
-      // is written back to form state and rides the submit contract.
+      // The date field is a Mantine DatePickerInput, bound by a manual onChange (not
+      // form.getInputProps) — this pins that the picked Date is written back to form state and rides the submit contract.
       await user.click(screen.getByTestId("edit-due"));
       await user.click(await screen.findByRole("button", { name: /22 October 2026/ }));
       await user.click(screen.getByTestId("edit-save"));
@@ -227,11 +223,8 @@ describe("EditTaskModal", () => {
     // …a pick flips it (done → green)…
     expect(dot().getAttribute("style")).toContain("rgb(64, 192, 87)");
 
-    // …and the NEXT pick flips it again. The second pick must be a THIRD
-    // status, not a return to the original: picking back to Todo flips the
-    // field's dirty flag again, re-renders the modal, and masks the stale
-    // dot this pins (the uncontrolled form writes a still-dirty pick
-    // without re-rendering anything on its own).
+    // …and the NEXT pick flips it again. The second pick must be a THIRD status, not a return
+    // to the original: picking back to Todo flips the field's dirty flag again, re-renders the modal, and masks the stale dot this pins.
     await user.click(screen.getByTestId("edit-status"));
     await user.click(await screen.findByTestId("edit-status-option-s-doing"));
     expect(dot().getAttribute("style")).toContain("rgb(34, 139, 230)");
@@ -404,10 +397,8 @@ describe("EditTaskModal", () => {
     const user = userEvent.setup();
     const { onJump, rerender } = renderModal(tagged());
 
-    // The undo-rebind seam: setValues resets the form to the LIVE record
-    // under the open modal. Mantine's isDirty would false-positive here (its
-    // snapshot is only taken at initialize/resetDirty — the rebind never
-    // resets it), so the dirty check compares against the live task instead.
+    // The undo-rebind seam: setValues resets the form to the LIVE record under the open modal;
+    // Mantine's isDirty would false-positive (its snapshot is only taken at initialize/resetDirty — the rebind never resets it), so the dirty check compares against the live task instead.
     const moved: TaskRecord = {
       ...tagged(),
       title: "Renamed by undo",
@@ -457,9 +448,8 @@ describe("EditTaskModal", () => {
       const user = userEvent.setup();
       renderModal(tagged(), undefined, undefined, [STATUS], vi.fn(), PARENT);
 
-      // Let the modal's late-refocus pass land first: it re-focuses the
-      // title 30ms after mount, and a click beating that timer gets its
-      // Select blurred shut (onBlur closes the dropdown).
+      // Let the modal's late-refocus pass land first: it re-focuses the title 30ms after mount,
+      // and a click beating that timer gets its Select blurred shut (onBlur closes the dropdown).
       await waitFor(() => expect(screen.getByTestId("edit-title")).toHaveFocus());
 
       expect(screen.getByTestId("edit-priority-suggestion")).toBeInTheDocument();

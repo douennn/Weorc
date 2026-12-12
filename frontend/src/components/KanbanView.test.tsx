@@ -7,9 +7,8 @@ import { KanbanView } from "./KanbanView";
 import { stubBindings } from "@/test/bindingsStub";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 
-// The board's header drives the status catalog through the real statuses
-// module over the bindings stub — the stub's call history is the
-// assertion seam.
+// The board's header drives the status catalog through the real statuses module over the
+// bindings stub — the stub's call history is the assertion seam.
 
 function record(overrides: Partial<TaskRecord> & { id: string; title: string }): TaskRecord {
   return {
@@ -174,10 +173,8 @@ describe("KanbanView", () => {
   it("a card is not a focus stop — presentation role, out of the tab order", () => {
     renderBoard();
 
-    // The keyboard route is the card's cell editors (a done pick of the
-    // status picker IS completion), so the card itself must claim neither
-    // button semantics nor a tab stop — otherwise every card on the board
-    // is one dead stop before the content.
+    // The keyboard route is the card's cell editors (a done pick of the status picker IS
+    // completion), so the card itself must claim neither button semantics nor a tab stop — otherwise every card is one dead stop before the content.
     const card = screen.getAllByTestId("kanban-card")[0]!;
     expect(card).toHaveAttribute("role", "presentation");
     expect(card).toHaveAttribute("tabindex", "-1");
@@ -193,11 +190,8 @@ describe("KanbanView", () => {
     expect(screen.getByTestId("kanban-empty-done")).toHaveTextContent("No matches");
   });
 
-  // Re-rooting is the root button's alone — the card carries no path
-  // chips. Completion has no click affordance on the board either:
-  // drag-to-Done IS completion (resolveKanbanDrop's pure routing is
-  // unit-covered in views.test; the sweep refusal path is adapter-covered
-  // in task-actions.test).
+  // Re-rooting is the root button's alone — the card carries no path chips. Completion has no
+  // click affordance either: drag-to-Done IS completion (pure routing unit-covered in views.test, the sweep refusal adapter-covered in task-actions.test).
 
   it("the column + creates a task in that column's status under the root", async () => {
     const user = userEvent.setup();
@@ -291,9 +285,8 @@ describe("KanbanView — the ladder default", () => {
 });
 
 describe("board-side status editing", () => {
-  // The catalog wire a status write rides: the real statusActions runs
-  // over the bindings stub, and refreshStatusWorld's three re-sync reads
-  // answer from the same stub — each test asserts on the stub's history.
+  // The catalog wire a status write rides: the real statusActions runs over the bindings stub,
+  // and refreshStatusWorld's three re-sync reads answer from the same stub — each test asserts on the stub's history.
   function statusWriteStubs(extra: Record<string, unknown> = {}) {
     return {
       ListStatuses: { statuses, archived: [] },
@@ -343,9 +336,9 @@ describe("board-side status editing", () => {
 
     await user.click(screen.getByTestId("kanban-status-menu-todo"));
     await user.click(await screen.findByTestId("kanban-color-todo"));
-    // The panel opens on the color the column paints, so the picker
-    // lands on it: value and preview both carry the derived paint while
-    // the draft is empty (Default's promise).
+    // The panel opens on the color the column paints, so the picker lands on it: value and
+    // preview both carry the derived paint while the draft is empty (Default's promise).
+
     // Mantine's own preview swatch in the field's left section — the
     // overlay span carrying the inline paint:
     const swatchColor = (inputTestId: string) => {
@@ -425,10 +418,8 @@ describe("board-side status editing", () => {
     expect(grip).toHaveAttribute("tabindex", "-1");
   });
 
-  // jsdom has no layout: stub the lanes' rects so dnd-kit's collision
-  // detection sees columns to hit (the settings drag's pattern).
-  // data-column marks the lane roots only — the header/count testids
-  // share the kanban-column- prefix and would shift the indices.
+  // jsdom has no layout: stub the lanes' rects so dnd-kit's collision detection sees columns
+  // to hit; data-column marks the lane roots only — the header/count testids share the prefix and would shift the indices.
   function stubLaneRects() {
     document.querySelectorAll("[data-column]").forEach((col, i) => {
       (col as HTMLElement).getBoundingClientRect = () =>
@@ -473,9 +464,8 @@ describe("board-side status editing", () => {
 
     const grip = screen.getByTestId("kanban-col-grip-todo");
     fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 10, clientY: 10 });
-    // Past the gate over its own lane, then across to the Doing lane: the
-    // carried column slides into the hovered slot — the gap is live
-    // before the drop. (Scoped to the board: the drag overlay mirrors data-column.)
+    // Past the gate over its own lane, then across: the carried column slides into the hovered
+    // slot and the gap is live before the drop (scoped to the board — the overlay mirrors data-column).
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
     expect(renderedOrder()).toEqual(["Todo", "Doing", "Done"]);
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 260, clientY: 10 });
@@ -485,9 +475,8 @@ describe("board-side status editing", () => {
     expect(within(screen.getByTestId("kanban-board")).getByTestId("kanban-column-gap-todo")).toBeInTheDocument();
 
     fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 260, clientY: 10 });
-    // The drop commits exactly the previewed order — one rank write. (No
-    // post-drop DOM assertion: the stubbed ListStatuses never re-ranks, so
-    // the store — and with it the lanes — can't reflect the write here.)
+    // The drop commits exactly the previewed order — one rank write; no post-drop DOM assertion:
+    // the stubbed ListStatuses never re-ranks, so the store — and with it the lanes — can't reflect the write here.
     await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith(["doing", "todo", "done"]));
     expect(screen.queryByTestId("kanban-column-drag-overlay")).toBeNull();
   });
@@ -518,9 +507,8 @@ describe("board-side status editing", () => {
     // cursor — the carried column's name in its status color.
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 40, clientY: 10 });
     const overlay = screen.getByTestId("kanban-column-drag-overlay");
-    // True representation: the drag overlay IS the lane's own markup — grip,
-    // header, add affordance, menu, and the card itself — at the measured
-    // footprint. Scoped queries: the overlay mirrors the lane's testids.
+    // True representation: the drag overlay IS the lane's own markup (grip, header, add
+    // affordance, menu, and the card) at the measured footprint; scoped queries work because the overlay mirrors the lane's testids.
     expect(overlay).toHaveStyle({ width: "220px", height: "400px" });
     // Correction (the wrapper anchors on the grip) + the shared trail offset.
     expect(overlay).toHaveStyle({ transform: "translate(-20px, -32px)" });

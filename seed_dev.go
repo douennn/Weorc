@@ -11,22 +11,15 @@ import (
 	"github.com/douennn/weorc/internal/database"
 )
 
-// init registers the seed argument for dev builds only.
 func init() {
 	seedHook = runSeed
 }
 
-// runSeed applies (or resets) the unversioned dev/demo seed data against the
-// configured database — a DEV command (main.go's dispatch guards the
-// argument). Neither direction touches the schema. `seed`
-// rebuilds — ResetSeed first, then ApplySeed — so it works on any dev DB,
-// including one carrying hand-made rows the fixed ids don't match.
+// runSeed rebuilds (ResetSeed then ApplySeed) so it works on any dev DB, including
+// hand-made rows the fixed ids don't match; neither direction touches the schema.
 func runSeed(ctx context.Context, reset bool) error {
-	// Seeding only ever writes where it was pointed. The documented flows
-	// (task dev:seed, dev:seed-reset) set DB_PATH to the dev database;
-	// without it this would target the per-user default — the one database
-	// holding real data — so refuse before NewDatabase creates or migrates
-	// anything.
+	// Without DB_PATH this would target the per-user default — the one database
+	// holding real data — so refuse before NewDatabase creates or migrates anything.
 	if os.Getenv("DB_PATH") == "" {
 		return fmt.Errorf("seeding refuses the default database at %s — set DB_PATH to the database you mean", database.DefaultPath())
 	}

@@ -3,17 +3,8 @@ import { showErrorToast, showUndoToast } from "@/lib/notify";
 import { useAppStore } from "@/lib/store";
 import type { CreateGoalRequest, UpdateGoalRequest } from "@/lib/types";
 
-// The goal module's intent handlers — direct api writes (the responses are
-// a bare Goal / {deleted}, never a mutation envelope), then one suppressed
-// refetch of the goal world: a rename or delete changes the goal objects
-// carried on every task record, but a goal write is not a task gesture —
-// nothing here is undoable. Untag is deliberately absent: it is a task
-// write and rides useTaskActions.setGoals at the page seam, so it records
-// undo for free. Failure policy: non-field failures toast here; a refusal
-// naming a field propagates — the form that owns the write routes it
-// inline (or the caller toasts it, when no form is there). Handlers a
-// modal's flow depends on still return booleans (the modal closes only
-// when the write landed).
+// The goal module's intent handlers — direct api writes (a bare Goal / {deleted}, never a
+// mutation envelope), then one suppressed refetch of the goal world: a rename or delete changes the goal objects on every task record, but a goal write is not a task gesture (nothing undoable); untag is absent — a task write riding setGoals records undo for free; non-field failures toast, field refusals propagate to the form.
 
 async function writeGoalWorld(write: () => Promise<unknown>): Promise<boolean> {
   try {
@@ -32,9 +23,8 @@ async function writeGoalWorld(write: () => Promise<unknown>): Promise<boolean> {
 export const goalActions = {
   create: (req: CreateGoalRequest) => writeGoalWorld(() => createGoal(req)),
   update: (id: string, req: UpdateGoalRequest) => writeGoalWorld(() => updateGoal(id, req)),
-  // Delete is confirmed at the surface; the module owns the post-write
-  // toast policy: a landed delete offers its undo — the toast window IS
-  // the restore surface (no archived-goal browser exists past it).
+  // Delete is confirmed at the surface; the module owns the post-write toast policy: a landed
+  // delete offers its undo — the toast window IS the restore surface (no archived-goal browser exists past it).
   remove: async (id: string, name: string): Promise<boolean> => {
     let ok: boolean;
     try {

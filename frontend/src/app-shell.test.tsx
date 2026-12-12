@@ -7,9 +7,8 @@ import { datasetStubs } from "@/test/dataset";
 import { routes } from "@/routes";
 import { useConnection } from "@/lib/connection";
 
-// The shell's Ctrl+Z handler is pinned through a mocked undo seam: the
-// hotkey's contract is which target owns the key, not the stack itself
-// (lib/undo has its own suite).
+// The shell's Ctrl+Z handler is pinned through a mocked undo seam: the hotkey's contract is
+// which target owns the key, not the stack itself (lib/undo has its own suite).
 const { undoMock, redoMock } = vi.hoisted(() => ({ undoMock: vi.fn(), redoMock: vi.fn() }));
 vi.mock("@/lib/undo", () => ({
   undo: undoMock,
@@ -17,11 +16,8 @@ vi.mock("@/lib/undo", () => ({
   useUndo: () => ({ undo: undoMock, redo: redoMock, canUndo: false, canRedo: false }),
 }));
 
-// App shell: sidebar navigation, driven through the real route table.
-// Only the bindings module is stubbed.
-//
-// Navigation is the left sidebar — the nav-* testids are stable, so the
-// shell's container is what this file pins, not the flows.
+// App shell: sidebar navigation, driven through the real route table. Only the bindings module
+// is stubbed; the nav-* testids are stable, so the shell's container is what this file pins, not the flows.
 
 function stubSignedIn() {
   stubBindings({ ...datasetStubs });
@@ -47,16 +43,14 @@ describe("chrome", () => {
 
     const navbar = await screen.findByTestId("app-navbar");
     const settings = screen.getByTestId("nav-settings");
-    // Settings is the navbar's last section; the views ride Mantine's grow
-    // Section above it — that flex-grow is what pins settings to the bottom
-    // (the owner block's removal left it hugging the view list).
+    // Settings is the navbar's last section; the views ride Mantine's grow Section above it —
+    // that flex-grow is what pins settings to the bottom.
     expect(settings.parentElement).toBe(navbar.lastElementChild);
     expect(navbar.querySelector("[data-grow]")).toContainElement(screen.getByTestId("nav-tree"));
   });
 
-  // The header IS the inline capture bar —
-  // always mounted, sticky at the top of every screen. Not a button, not a
-  // modal — the "capture beats ceremony" lock.
+  // The header IS the inline capture bar — always mounted, sticky at the top of every screen.
+  // Not a button, not a modal — the "capture beats ceremony" lock.
   it("has the inline capture bar at the top of every screen", async () => {
     stubSignedIn();
 
@@ -268,9 +262,8 @@ describe("sidebar collapse", () => {
 });
 
 describe("undo hotkey", () => {
-  // The chrome-level Ctrl+Z owns the TASK stack only — a text field keeps
-  // native text undo (the composer textarea and the edit modal's inputs
-  // live under the always-mounted window listener).
+  // The chrome-level Ctrl+Z owns the TASK stack only — a text field keeps native text undo
+  // (the composer textarea and the edit modal's inputs live under the always-mounted window listener).
   function ctrlZ(target: EventTarget, shift = false): KeyboardEvent {
     const ev = new KeyboardEvent("keydown", {
       key: "z",

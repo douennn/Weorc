@@ -2,9 +2,8 @@ package utilities
 
 import "time"
 
-// TimeFormat is the canonical timestamp format the schema stores: ISO-8601
-// UTC with milliseconds. Owned here; test fakes build on it so a format drift
-// breaks one const, not two copies.
+// TimeFormat is the canonical schema timestamp format (ISO-8601 UTC, milliseconds), owned
+// here so test fakes build on it: a format drift breaks one const, not two copies.
 const TimeFormat = "2006-01-02T15:04:05.000Z"
 
 func NowISO() string { return time.Now().UTC().Format(TimeFormat) }

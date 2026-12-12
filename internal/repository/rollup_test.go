@@ -7,9 +7,8 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// The promotion roll-up — the one shipped built-in of the automation
-// doctrine (the contract in rollup.go). Each subtest pins one clause:
-// promote, re-park, the never-list, the cascade, and the event hooks.
+// Pins one clause of the rollup.go contract per subtest: promote, re-park, the never-list,
+// the cascade, and the event hooks.
 func TestPromotionRollUp(t *testing.T) {
 	ctx := context.Background()
 
@@ -392,9 +391,8 @@ func TestPromotionRollUp(t *testing.T) {
 			t.Fatalf("create child B: %v", err)
 		}
 
-		// Retyping the status to backlog retypes its carriers: the parent
-		// sitting on it parks in place (no write — its status IS backlog
-		// now), and the open parent beside it re-parks to the default.
+		// Retyping the status to backlog retypes its carriers: the parent sitting on it
+		// parks in place (no write — its status IS backlog now); the open parent re-parks to the default.
 		if _, err := repo.UpdateStatus(ctx, flipping.ID, models.UpdateStatusRequest{Type: strPtr(statusTypeBacklog)}); err != nil {
 			t.Fatalf("retype: %v", err)
 		}

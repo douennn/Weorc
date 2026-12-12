@@ -13,10 +13,8 @@ interface MovePaletteModalProps {
   onClose: () => void;
 }
 
-// Move palette: substring search over tasks;
-// the picked node is the parent. Options come from the pure core —
-// deriveMoveOptions leads with top level, labels with breadcrumb paths, and
-// excludes the dragged subtree (the cycle guard's UI twin).
+// Move palette: substring search over tasks, the picked node is the parent. Options come from
+// the pure core — deriveMoveOptions leads with top level, labels with breadcrumb paths, excludes the dragged subtree (the cycle guard's UI twin).
 export function MovePaletteModal({ target, records, onConfirm, onClose }: MovePaletteModalProps) {
   const [search, setSearch] = useState("");
   const options = deriveMoveOptions(target, records);

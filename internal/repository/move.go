@@ -9,9 +9,8 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// MoveTask re-parents (or reorders within the parent) a task and returns the
-// task plus the recomputed records of both the old and the new neighborhood —
-// every record whose roll-ups changed goes back through the cache patch.
+// MoveTask re-parents (or reorders within) a task and returns both the old and new
+// neighborhoods — every record whose roll-ups changed goes back through the cache patch.
 func (r *Repository) MoveTask(ctx context.Context, taskID string, req models.MoveRequest) (models.MutationResponse, error) {
 	var oldParent sql.NullString
 	err := r.db.QueryRowContext(ctx,
@@ -106,9 +105,8 @@ func (r *Repository) validateMoveTarget(ctx context.Context, taskID, newParent s
 	return nil
 }
 
-// appendPosition computes the position key for a newly created task at the
-// bottom of its parent — the same seam move uses for bottom placement, so
-// create and move share one "append at bottom" code path.
+// appendPosition computes the bottom-of-parent key — the same seam move uses for
+// bottom placement, so create and move share one "append at bottom" path.
 func (r *Repository) appendPosition(ctx context.Context, parentID string) (string, error) {
 	var newParent *string
 	if parentID != "" {

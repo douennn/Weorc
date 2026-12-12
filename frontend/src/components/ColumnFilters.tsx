@@ -1,11 +1,5 @@
-// ColumnFilters.tsx — per-column filter dropdowns in the table header
-// (read-side only
-// — the predicate is lib/table.taskPasses, AND across, OR within). The
-// funnel IS the Combobox target: one click opens the option list directly
-// (no second click into an input); multi-select filters keep it open while
-// picking, the due window closes on a pick. The icon lights up while its
-// dimension is set. The Inbox filter (the derived untriaged fact) rides
-// the title column header.
+// ColumnFilters.tsx — per-column filter dropdowns in the table header, read-side only (the
+// predicate is lib/table.taskPasses, AND across, OR within); the funnel IS the Combobox target — one click opens the list — and the Inbox filter rides the title column header.
 import { useState } from "react";
 import { Checkbox, Combobox, Group, useCombobox } from "@mantine/core";
 import { IconFilter } from "@tabler/icons-react";
@@ -26,9 +20,8 @@ interface FilterControlProps {
   onChange: (next: FilterSet) => void;
 }
 
-/** Toggle a value in an OR-within-dimension filter list: an unpicked value
- *  joins, an already-picked one leaves. Every multi-select dimension reads
- *  the same pick/unpick, so it is spelled once here. */
+/** Toggle a value in an OR-within-dimension filter list: an unpicked value joins, an
+ * already-picked one leaves. Every multi-select dimension reads the same pick/unpick. */
 function toggleInArray<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
 }

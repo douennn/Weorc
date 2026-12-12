@@ -9,14 +9,8 @@ import (
 	"github.com/douennn/weorc/internal/database"
 )
 
-// BenchmarkListTasks is the read-amplification trigger:
-// ns/op for the full-tree display CTE at the two reference shapes — 500 and
-// 2000 live rows. The shape is generated here so it carries depth and subtree
-// cross-products rather than a flat list; the field spread walks every scan
-// branch the read shape has. The gate runs it for the numbers — no threshold
-// fires it. A future fix (NextUp record reuse, then the scoped envelope
-// recompute) compares its before/after
-// against these baselines.
+// BenchmarkListTasks is the read-amplification trigger at two reference shapes (500, 2000
+// rows): depth/cross-product shape, every scan branch; the gate runs it for numbers, no threshold fires it.
 func BenchmarkListTasks(b *testing.B) {
 	for _, size := range []int{500, 2000} {
 		b.Run(fmt.Sprintf("rows=%d", size), func(b *testing.B) {
@@ -33,22 +27,16 @@ func BenchmarkListTasks(b *testing.B) {
 	}
 }
 
-// TestDisplayLiveCTEIsMaterialized pins the keyword that keeps the read
-// linear. It carries a measured 38×: without it SQLite re-evaluates the live
-// CTE once per row of the recursive subtree walk (2000 rows = 1180 ms; with
-// the keyword 31 ms — BenchmarkListTasks). A timing gate would be the other
-// way to catch a regression and would be flaky on any slower machine, so the
-// cause is pinned instead: a "simplification" that drops the keyword goes
-// red here rather than reintroducing the O(n²) read silently.
+// Pins the keyword that keeps the read linear: measured 38× (1180 ms → 31 ms). A timing
+// gate would be flaky, so the cause is pinned — dropping MATERIALIZED goes red here.
 func TestDisplayLiveCTEIsMaterialized(t *testing.T) {
 	if !strings.Contains(tasksDisplaySQL, "live AS MATERIALIZED (") {
 		t.Fatal("tasksDisplaySQL must declare its live CTE MATERIALIZED — dropping it re-evaluates the CTE per walk row (O(n²), see BenchmarkListTasks)")
 	}
 }
 
-// newBenchRepo is setupTestTasks' shape for *testing.B: a fresh migrated
-// in-memory database behind the repository seam. Test fixtures take the raw
-// handle — the benchmark drives the same read production serves.
+// newBenchRepo is setupTestTasks' shape for *testing.B — a fresh migrated in-memory db;
+// the benchmark drives the same read production serves.
 func newBenchRepo(b *testing.B) *Repository {
 	b.Helper()
 	db, err := database.NewDatabase(context.Background(), newTestLogger(), ":memory:")
@@ -59,15 +47,8 @@ func newBenchRepo(b *testing.B) *Repository {
 	return New(db, newTestLogger())
 }
 
-// seedBenchTree inserts n live tasks in one transaction. Shape: a root every
-// 25th row; within a window most rows chain off the previous row and every
-// third anchors to the current root — depth up to 3, root subtrees of ~25
-// members, so the display CTE's subtree and ancestor cross-products both do
-// work. Field spread: the four seeded statuses (including the blocking hold,
-// so held/blocked/blockers ride records), sizes, priorities, dates,
-// descriptions, and goal tags — every nullable scan branch included. Seed
-// rows go in by SQL, not through CreateTask: each CreateTask re-reads the
-// whole tree for its envelope, which would make setup quadratic.
+// seedBenchTree inserts n live tasks in one transaction: a depth/cross-product shape with
+// every nullable scan branch, rows by raw SQL because CreateTask re-reads the tree (quadratic setup).
 func seedBenchTree(b *testing.B, r *Repository, n int) {
 	b.Helper()
 	ctx := context.Background()

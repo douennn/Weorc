@@ -1,12 +1,5 @@
-/* The grid's flex line sizes to content (tall fields / FullCalendar's
-   natural height) and stretch never shrinks — the cols overflow the
-   modal and the day gets clipped. Grid-root has a definite height (flex:
-   1 of the form), so the inner resolving height: 100% against it gives
-   the line a real ceiling; the cols (min-height: 0) then compress, and
-   the field column scrolls itself.
-
-   Below md the cols stack into separate wrap lines: the page scrolls
-   instead, and neither clamp applies. */
+/* The grid's flex line sizes to content and stretch never shrinks — the cols would overflow
+   the modal and clip the day; the grid-root's definite height gives height:100% a real ceiling (cols compress, the field column scrolls itself). Below md the cols stack and neither clamp applies. */
 .inner {
   min-height: 0;
   height: 100%;

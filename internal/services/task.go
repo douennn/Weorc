@@ -15,9 +15,8 @@ type TaskService struct {
 	logger *slog.Logger
 }
 
-// TaskMutationResult is a task write's answer: the mutation response
-// (task + recomputed ancestors + swept), or the refusal when the write
-// was expected-but-rejected. Shared by the five task writes — one shape.
+// TaskMutationResult is a task write's answer: the mutation response or the refusal when
+// the write was expected-but-rejected. Shared by the five task writes — one shape.
 type TaskMutationResult struct {
 	Task    models.MutationResponse `json:"task"`
 	Refusal *Refusal                `json:"refusal,omitempty"`
@@ -44,9 +43,8 @@ func (s *TaskService) ListTasks(ctx context.Context) ([]models.TaskRecord, error
 	return records, nil
 }
 
-// NextUp serves the ladder: actionable tasks in
-// overdue → priority desc → due asc → size-points asc order, the
-// undated/unprioritised tail in tree-position order.
+// NextUp serves the ladder: actionable tasks in overdue → priority desc → due asc →
+// size-points asc order, the undated/unprioritised tail in tree-position order.
 func (s *TaskService) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
 	tasks, err := s.repo.NextUp(ctx)
 	if err != nil {
@@ -114,9 +112,8 @@ func (s *TaskService) DeleteNote(ctx context.Context, taskID, noteID string) (De
 	return writeDelete(s.logger, "delete work note failed", "no such note", s.repo.DeleteNote(ctx, taskID, noteID))
 }
 
-// ListLogEntriesInRange serves the intervals overlapping a window across
-// every live task — the schedule grid's read. from/to are ISO-8601 UTC
-// instants on the half-open [from, to); either may be omitted (unbounded).
+// ListLogEntriesInRange serves the schedule grid's read: half-open [from, to) over every
+// live task; either bound may be omitted (unbounded).
 func (s *TaskService) ListLogEntriesInRange(ctx context.Context, from, to string) ([]models.WorkLogEntry, error) {
 	entries, err := s.repo.ListLogEntriesInRange(ctx, from, to)
 	if err != nil {

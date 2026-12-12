@@ -9,9 +9,8 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// NewOpenChildrenConflict is the sweep-or-cancel prompt trigger: completing
-// a parent with open children has exactly two paths (sweep or cancel —
-// compute-up can never silently flip a done back to Doing).
+// NewOpenChildrenConflict is the sweep-or-cancel prompt trigger: a parent with open
+// children has exactly two paths — compute-up can never flip a done back to Doing.
 func NewOpenChildrenConflict() *models.ConflictError {
 	return models.NewConflict("open_children", "subtree still has open work")
 }
@@ -28,14 +27,8 @@ func (r *Repository) CompletedStatus(ctx context.Context) (string, error) {
 	return id, nil
 }
 
-// CompleteTask marks the task (and optionally its descendants) done; the
-// uniform envelope carries the swept records in `swept`.
-//
-// The completion is idempotent and status-directed: the caller names the done
-// status it picked (the cell or column the user aimed at), the task always
-// lands on that status, and the completion instant is stamped only when the
-// task actually CROSSES into done — an already-done task keeps the instant it
-// earned — the same crossing rule the PATCH's completion stamp follows.
+// CompleteTask marks the task (and optionally its descendants) done; the envelope carries
+// `swept`. Idempotent, status-directed: the picked status wins; the instant stamps only on a real crossing into done.
 //
 //nolint:gocognit // sweep-or-cancel is one linear pipeline; early-extraction would split the completion contract.
 func (r *Repository) CompleteTask(ctx context.Context, taskID string, req models.CompleteRequest) (models.MutationResponse, error) {
@@ -49,9 +42,8 @@ func (r *Repository) CompleteTask(ctx context.Context, taskID string, req models
 		return models.MutationResponse{}, models.ErrNotFound
 	}
 
-	// The target: the picked status when one is named — validated live and
-	// done, because completing onto open work would be a different act —
-	// else the create-default done status.
+	// The target: the picked status when named — validated live and done (completing
+	// onto open work would be a different act) — else the create-default done status.
 	target := req.StatusID
 	if target == "" {
 		target, err = r.CompletedStatus(ctx)
@@ -68,9 +60,8 @@ func (r *Repository) CompleteTask(ctx context.Context, taskID string, req models
 		}
 	}
 
-	// Non-terminal work detection: any live descendant that is not terminal
-	// (done or cancelled — a cancelled child is closed work the sweep never
-	// touches; a backlog child counts — parked work closes with the parent).
+	// Non-terminal detection: a cancelled child is closed work the sweep never touches;
+	// a backlog child counts — parked work closes with the parent.
 	var openCount int
 	err = r.db.QueryRowContext(ctx, walkSubtreeCTE+`
 SELECT COUNT(*)
@@ -88,10 +79,8 @@ WHERE sub.id != ? AND s.type NOT IN ('done', 'cancelled')`, taskID, taskID).Scan
 	now := r.now()
 	var swept []string
 	if req.Sweep && openCount > 0 {
-		// Sweep targets = NON-TERMINAL descendants (open and backlog):
-		// terminal rows are neither written nor reported — `swept` names
-		// exactly the rows this sweep completed (done keeps its instant,
-		// cancelled never stamps).
+		// Sweep targets = non-terminal descendants only: `swept` names exactly the rows
+		// this sweep completed (terminal rows neither written nor reported).
 		rows, err := r.db.QueryContext(ctx, walkSubtreeCTE+`
 SELECT sub.id FROM sub
 JOIN tasks t ON t.id = sub.id
@@ -136,9 +125,8 @@ WHERE sub.id != ? AND s.type NOT IN ('done', 'cancelled')`, taskID, taskID)
 			return models.MutationResponse{}, fmt.Errorf("complete %s: %w", taskID, err)
 		}
 	}
-	// The uniform event hook above the completion: the rule skips terminal
-	// levels, so this never writes a parent — it re-derives ancestors of a
-	// child whose type just changed.
+	// The rule skips terminal levels, so this never writes a parent — it re-derives
+	// ancestors of a child whose type just changed.
 	if err := r.rollUpAbove(ctx, tx, taskID); err != nil {
 		_ = tx.Rollback()
 		return models.MutationResponse{}, err

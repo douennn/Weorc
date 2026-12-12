@@ -1,11 +1,7 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-// The non-UTC lane. The suite normally runs on a UTC
-// machine, where the viewer's local day and the UTC day read the same string
-// and no assertion can tell the two rules apart — so this file runs in a
-// fixed non-UTC zone instead. TZ is set before anything imports day.ts:
-// vi.hoisted executes before the module graph is evaluated, which is when
-// Node fixes Date's local rules.
+// The non-UTC lane. The suite normally runs on a UTC machine, where the viewer's local day and
+// the UTC day read the same string and no assertion can tell the rules apart — so this file runs in a fixed non-UTC zone; TZ is set before anything imports day.ts (vi.hoisted runs before the module graph, when Node fixes Date's local rules).
 
 vi.hoisted(() => {
   process.env.TZ = "Europe/Berlin";

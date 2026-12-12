@@ -26,13 +26,8 @@ chain(id) AS (
     WHERE t.parent_id IS NOT NULL
 )`
 
-	// walkSubtreeCTE is the recursive LIVE-subtree walk, seeded with one id
-	// (params: seed id, seed id — the trailing
-	// param lets a caller exclude the seed from its own projection, as the
-	// sweep collector does). Live-only by construction: an archived node
-	// stops the walk. Callers append the projection. The archive-inclusive
-	// variant (archive/restore needs every descendant, live or not) is a
-	// different invariant and stays inline at its call site.
+	// walkSubtreeCTE: the trailing seed param lets a caller exclude the seed from its own
+	// projection (the sweep collector); live-only — an archived node stops the walk; archive-inclusive variant inline at call sites.
 	walkSubtreeCTE = `
 WITH RECURSIVE
 sub(id) AS (
@@ -42,15 +37,12 @@ sub(id) AS (
 )`
 )
 
-// Tree reads carry server-computed display values (the roll-up home)
-// alongside the mutations. The domain record and request types live in the
-// models package.
+// Tree reads carry the server-computed display values (the roll-up home).
 
 const tasksDisplaySQL = `
 WITH RECURSIVE
--- MATERIALIZED: the recursive walk below joins this CTE once per work row;
--- without the keyword SQLite re-evaluates it per row (measured O(n²): 2000
--- rows = 1180 ms without it, 31 ms with — see BenchmarkListTasks).
+-- MATERIALIZED: without the keyword SQLite re-evaluates the CTE per walk row
+-- (measured O(n²): 2000 rows = 1180 ms without, 31 ms with — BenchmarkListTasks).
 live AS MATERIALIZED (
     SELECT t.id, t.parent_id, t.title, t.description, t.status_id,
            t.priority, t.size_id, t.due_date, t.position,
@@ -81,24 +73,18 @@ logstart AS MATERIALIZED (
 agg AS (
     SELECT s.root_id,
            COUNT(*) AS member_count,
-           -- Compute-up: a non-terminal descendant means the subtree is
-           -- active (the root contributes nothing — collective truth reads
-           -- the descendants).
+           -- Compute-up: a non-terminal descendant means the subtree is active
+           -- (the root contributes nothing — collective truth reads the descendants).
            MIN(CASE WHEN m.id = s.root_id THEN 1 WHEN m.own_terminal THEN 1 ELSE 0 END) AS min_desc_terminal,
-           -- Σ size points over the descendants (unitless — the letters map to
-           -- Fibonacci-style points; the sum feeds the ladder tiebreak and the
-           -- display buckets it back to a letter).
+           -- Σ size points over the descendants (root excluded, unitless Fibonacci);
+           -- the sum feeds the ladder tiebreak and the display buckets it back to a letter.
            SUM(CASE WHEN m.id = s.root_id THEN 0 ELSE COALESCE(sz.points, 0) END) AS points_total,
            -- Progress by count: done descendants and total descendants (the
            -- root itself excluded — it is the container, not its own progress).
            SUM(CASE WHEN m.id != s.root_id AND m.own_done THEN 1 ELSE 0 END) AS done_count,
            SUM(CASE WHEN m.id != s.root_id THEN 1 ELSE 0 END) AS total_count,
-           -- Date span: the descendants' first logged interval and latest
-           -- due (MIN/MAX skip NULLs; ISO text compares lexicographically).
-           -- The root's own dates stay out — the span is the subtree's
-           -- footprint, never written back to any row. The start side
-           -- arrives as an INSTANT here; the read rolls it to the viewer's
-           -- local day.
+           -- Date span: descendants' first logged interval and latest due (MIN/MAX skip NULLs);
+           -- the root's own dates stay out (subtree footprint, never written back); the start rolls to the viewer's local day.
            MIN(CASE WHEN m.id = s.root_id THEN NULL ELSE ls.first_start END) AS span_start_at,
            MAX(CASE WHEN m.id = s.root_id THEN NULL ELSE m.due_date END) AS span_end
     FROM subtree s
@@ -129,10 +115,8 @@ SELECT
     ag.span_start_at,
     ag.span_end,
     CASE WHEN ag.member_count > 1 AND ag.min_desc_terminal = 1 THEN 1 ELSE 0 END,
-    -- Effective display status: a hold leads (its type IS the task's
-    -- state), else compute-up: an all-resolved subtree (done OR cancelled)
-    -- ⇒ the done status's name, else the task's own status — there is no
-    -- in-progress name to resolve since the todo/doing split collapsed.
+    -- Effective display status: a hold leads (its type IS the state), else compute-up
+    -- resolves an all-resolved subtree to the done status's name, else the own status (no in-progress name exists).
     CASE
         WHEN st.blocking = 1 THEN st.name
         WHEN ag.member_count > 1 AND ag.min_desc_terminal = 1 THEN
@@ -141,19 +125,13 @@ SELECT
              ORDER BY done_s.rank LIMIT 1)
         ELSE st.name
     END AS status_display,
-    -- Display-done = a hold never reads done; else compute-up over the
-    -- subtree (terminal), else the own type (types never decide by name,
-    -- and an own-done status under active work stays display-active);
-    -- completed_at rides the row.
+    -- Display-done: a hold never reads done; else compute-up over the subtree, else the
+    -- own type (types never decide by name; an own-done status under active work stays active).
     CASE WHEN st.blocking = 1 THEN 0
          WHEN ag.member_count > 1 THEN ag.min_desc_terminal
          ELSE CASE WHEN st.type IN ('done', 'cancelled') THEN 1 ELSE 0 END END AS is_display_done,
-    -- Derived Inbox: untriaged = live root, not
-    -- display-done, and nothing set — no due, priority, size, goals, logged
-    -- time, or children. Each property is a triage act; capture stamps
-    -- nothing. Any interval counts — a future block included (planned =
-    -- logged) — and the rule re-derives both ways: delete the last one and
-    -- the task reads untriaged again.
+    -- Derived Inbox: untriaged = live root, not display-done, nothing set (each property
+    -- is a triage act; capture stamps nothing; any interval counts — planned = logged; re-derives both ways).
     CASE WHEN t.parent_id IS NULL
               AND t.due_date IS NULL
               AND NOT EXISTS (SELECT 1 FROM task_log lg WHERE lg.task_id = t.id)
@@ -166,10 +144,8 @@ SELECT
     t.completed_at,
     st.type,
     CASE WHEN st.type = 'done' THEN 1 ELSE 0 END,
-    -- Held = own status blocking (the ladder reads it); the labels below
-    -- are the any-depth facts: blocked = an ancestor on a blocking
-    -- status; blockers = a held descendant. All three read the blocking
-    -- flag — the mechanism is one own-status hold.
+    -- Held = own status blocking (the ladder reads it); blocked = an ancestor on a blocking
+    -- status; blockers = a held descendant — all three read the one blocking flag.
     st.blocking,
     CASE WHEN EXISTS (
         SELECT 1 FROM ancestors an
@@ -246,27 +222,20 @@ JOIN tasks p ON p.id = c.ancestor_id
 ORDER BY c.node_id, c.depth DESC
 `
 
-// insertTaskSQL is shared by CreateTask and DuplicateTask — byte-identical
-// at both call sites, so a column change updates both writes at once
-// instead of drifting one of them. Shared statements are the exception
-// to inline SQL.
+// insertTaskSQL is shared by CreateTask and DuplicateTask — byte-identical at both call
+// sites, so a column change updates both writes at once instead of drifting one.
 const insertTaskSQL = `
 INSERT INTO tasks (id, parent_id, title, description, status_id, completed_at, priority,
                    size_id, due_date, position, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-// completeStampSQL runs a completion on a CROSSING into done: onto the
-// picked status with a fresh instant. completeKeepSQL is the other half of
-// the same crossing rule: an already-done task moves onto
-// the status the user picked but keeps the instant it earned — the sweep
-// variant guards its descendants the same way, so a finished child keeps
-// both its status and its instant (a sweep completes open work; it does not
-// re-do finished work).
+// completeStampSQL completes on a crossing into done; completeKeepSQL is the other half:
+// an already-done task keeps the instant it earned — the sweep variant guards descendants the same way.
 const completeStampSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`
 const completeKeepSQL = `UPDATE tasks SET status_id = ?, updated_at = ? WHERE id = ?`
-// completeSweepSQL writes only NON-TERMINAL work (open and backlog): a row
-// already terminal is skipped — done keeps the instant it earned,
-// cancelled never stamps — even if it reached the sweep's target list.
+
+// completeSweepSQL writes only NON-TERMINAL work: done keeps the instant it earned,
+// cancelled never stamps — even if the row reached the sweep's target list.
 const completeSweepSQL = `UPDATE tasks SET status_id = ?, completed_at = ?, updated_at = ?
 WHERE id = ? AND NOT EXISTS (
     SELECT 1 FROM statuses s WHERE s.id = tasks.status_id AND s.type IN ('done', 'cancelled'))`
@@ -369,10 +338,8 @@ func (r *Repository) queryDisplay(ctx context.Context, sqlText string, args []an
 	return records, nil
 }
 
-// spanDay rolls the work log's earliest interval (a canonical UTC instant)
-// to the viewer's local calendar day — the span's start half is a date, and
-// only the day is local; instants stay UTC on the wire. An unparseable
-// instant is absent rather than guessed.
+// spanDay rolls the earliest interval's UTC instant to the viewer's local calendar day —
+// only the day is local (instants stay UTC on the wire); an unparseable instant is absent, not guessed.
 func spanDay(instant sql.NullString) *string {
 	if !instant.Valid {
 		return nil
@@ -412,10 +379,8 @@ func (r *Repository) attachBreadcrumbs(ctx context.Context, records []models.Tas
 	return nil
 }
 
-// responseOptions carries the write's neighborhood facts: the old and new
-// parent of a move (each chain recomputes), the ids a sweep completed, and
-// the ids a duplicate created (each lands in `created` as well as the
-// envelope's task).
+// responseOptions carries the write's neighborhood facts: old/new parent of a move, swept
+// ids, created ids (each lands in `created` as well as the envelope's task).
 type responseOptions struct {
 	oldParent *string
 	newParent *string
@@ -423,12 +388,8 @@ type responseOptions struct {
 	created   []string
 }
 
-// response builds the uniform mutation envelope. The affected set is the
-// chain of the task plus the chains of any neighborhood roots (one recursive
-// query per root — never per record) and the swept ids, selected from one
-// full recomputed read (recompute-on-read). An archived task is the
-// marker case: id/title/archived/updated_at from the raw row, display values
-// absent.
+// response builds the uniform envelope: one recursive query per neighborhood root, never
+// per record, selected from one full recomputed read; an archived task is the marker case (display values absent).
 func (r *Repository) response(ctx context.Context, taskID string, opts responseOptions) (models.MutationResponse, error) {
 	roots := []string{taskID}
 	if opts.oldParent != nil && *opts.oldParent != "" {
@@ -509,12 +470,8 @@ func (r *Repository) chainIDs(ctx context.Context, rootID string) ([]string, err
 	return ids, rows.Err()
 }
 
-// resolveCreateStatus resolves the task's status on create: the request's
-// explicit choice, else the create-default (backlog-type, non-blocking
-// preferred — type decides, never the name). One query serves both facts:
-// the live own-able check and the done flag that stamps completed_at on
-// insert — a task born done is completed like any other (the per-column
-// "+" on Done lands here).
+// resolveCreateStatus picks the status on create (explicit choice, else the create-default);
+// one query serves both facts — the live check and the done flag that stamps completed_at on insert (born done is completed like any other).
 func (r *Repository) resolveCreateStatus(ctx context.Context, req models.CreateTaskRequest) (string, int, error) {
 	statusID := req.StatusID
 	if statusID == "" {
@@ -559,11 +516,8 @@ func (r *Repository) CreateTask(ctx context.Context, req models.CreateTaskReques
 	}
 
 	uid := ulid.Make()
-	// Placement: an insertion point inherits its sibling's parent and takes
-	// the midpoint key in front of it; otherwise create appends at the
-	// bottom of the target parent — the same seam move uses (explicit keys
-	// otherwise only ever arrive through move/undo replay), so create can
-	// never collide with a moved sibling's key.
+	// Placement: an insertion point inherits its sibling's parent and takes the midpoint
+	// key in front of it; otherwise create appends at the bottom (move's seam) — no collision with moved keys.
 	parentID, positionKey, err := r.createPlacement(ctx, req)
 	if err != nil {
 		return models.MutationResponse{}, err
@@ -613,12 +567,8 @@ func (r *Repository) CreateTask(ctx context.Context, req models.CreateTaskReques
 	return r.response(ctx, uid.String(), responseOptions{})
 }
 
-// DuplicateTask copies the task — cascade widens the copy to its live
-// subtree — with new ULIDs in one tx. Fields ride verbatim (the status as
-// it stands; completed_at re-stamped by the born-done rule), goal tags
-// copy along, and no journal or log history follows. The copy root lands
-// as the original's next sibling; descendants mirror their originals'
-// keys under the copied parents. Archived rows are never cloned.
+// DuplicateTask copies the task (cascade widens to the live subtree) with new ULIDs in one
+// tx: fields verbatim, no journal/log history; the root lands as the next sibling, descendants mirror keys; archived rows never cloned.
 func (r *Repository) DuplicateTask(ctx context.Context, taskID string, req models.DuplicateTaskRequest) (models.MutationResponse, error) {
 	ok, err := r.taskExists(ctx, taskID)
 	if err != nil {
@@ -634,9 +584,8 @@ func (r *Repository) DuplicateTask(ctx context.Context, taskID string, req model
 		return models.MutationResponse{}, err
 	}
 
-	// The status rides verbatim; its done flag re-stamps completed_at the
-	// born-done way (and re-validates the reference — a live row never
-	// points at an archived status, but the copy refuses rather trusts).
+	// The status rides verbatim; its done flag re-stamps completed_at the born-done way,
+	// and the copy re-validates the reference (a live row never points at an archived status — the copy refuses rather trusts).
 	doneByStatus, err := r.duplicateDoneFlags(ctx, sources)
 	if err != nil {
 		return models.MutationResponse{}, err
@@ -721,9 +670,8 @@ type sourceRow struct {
 	position    string
 }
 
-// duplicateSources collects the rows to copy, parents-first: the root,
-// then (cascade only) its live descendants by depth, so each insert's
-// parent is already mapped.
+// duplicateSources collects the rows to copy, parents-first (root, then live descendants by
+// depth), so each insert's parent is already mapped.
 func (r *Repository) duplicateSources(ctx context.Context, taskID string, cascade bool) ([]sourceRow, error) {
 	const rootOnly = `SELECT id, parent_id, title, description, status_id, priority, size_id,
 		due_date, position
@@ -782,10 +730,8 @@ func (r *Repository) duplicateDoneFlags(ctx context.Context, sources []sourceRow
 	return flags, nil
 }
 
-// duplicatePosition keys the copy as the original's next sibling: the
-// midpoint between the original and the sibling above it, appended after
-// the original when it is last — create's insertion math, facing the
-// other way. The gap-exhaustion refusal matches create's.
+// duplicatePosition keys the copy as the original's next sibling (midpoint above it,
+// appended when last — create's insertion math facing the other way); the gap-exhaustion refusal matches create's.
 func (r *Repository) duplicatePosition(ctx context.Context, taskID, origPos string, group *string) (string, error) {
 	siblings, err := r.orderedSiblings(ctx, group, "")
 	if err != nil {
@@ -811,12 +757,8 @@ func (r *Repository) duplicatePosition(ctx context.Context, taskID, origPos stri
 	return bottomPosition(origPos)
 }
 
-// createPlacement resolves where a new task goes: an insertion point
-// (before_id) inherits that sibling's parent and takes the midpoint key in
-// front of it — the parent is implied, so create and the band's placement
-// rule can never disagree. Otherwise the task appends at the bottom of
-// req.ParentID, the seam move uses. The returned parent is the effective
-// one (empty = top level).
+// createPlacement resolves where a new task goes: before_id inherits that sibling's parent
+// (implied, so create and the band's placement rule can never disagree); the returned parent is the effective one (empty = top level).
 func (r *Repository) createPlacement(ctx context.Context, req models.CreateTaskRequest) (string, string, error) {
 	if req.BeforeID != "" && req.ParentID != "" {
 		return "", "", &models.BadRequestError{Code: models.CodeValidation, Message: "before_id and parent_id are mutually exclusive", Field: fieldBeforeID}
@@ -901,10 +843,8 @@ func attachGoalIDs(ctx context.Context, e dbtx, taskID string, ids []string) err
 	return nil
 }
 
-// tagGoals attaches existing goals by name through the caller's executor
-// (the composite write's tx); sigils never auto-create, so an unknown goal
-// name is a validation error (the frontend only recognizes
-// existing goals — conservative recognition).
+// tagGoals attaches existing goals by name through the caller's executor; sigils never
+// auto-create — an unknown name is a validation error (the frontend only recognizes existing goals).
 func (r *Repository) tagGoals(ctx context.Context, e dbtx, taskID string, goalNames []string) error {
 	ids, err := r.resolveGoalIDs(ctx, e, goalNames)
 	if err != nil {
@@ -926,19 +866,16 @@ func (r *Repository) goalIDByName(ctx context.Context, e dbtx, name string) (str
 	return goalID, nil
 }
 
-// UpdateTask applies a partial update and returns the recomputed records.
-// PATCH body semantics: the archive flag rides alone (the frontend pins the
-// separation — archive/restore are their own calls), and a body must carry
-// at least one recognized field; both refusals leave the row untouched.
+// UpdateTask applies a partial update: the archive flag rides alone (archive/restore are
+// their own calls) and a body must carry at least one recognized field; both refusals leave the row untouched.
 //
 //nolint:gocognit // the PATCH-field cascade: one flat if-per-field block is the test-pinned shape — splitting it would scatter the write contract.
 func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.UpdateTaskRequest) (models.MutationResponse, error) {
 	if req.Dissolve != nil && *req.Dissolve && (req.Archive == nil || !*req.Archive) {
 		return models.MutationResponse{}, &models.BadRequestError{Code: models.CodeValidation, Message: "dissolve requires archived: true", Field: fieldDissolve}
 	}
-	// Presence reads the struct's shape (hasPresentFields). Archive and
-	// dissolve ride together under their own rules above, so neither counts
-	// as a second field here.
+	// Presence reads the struct's shape (hasPresentFields). Archive and dissolve ride
+	// together under their own rules above, so neither counts as a second field here.
 	if req.Archive != nil {
 		if hasPresentFields(req, "archived", "dissolve") {
 			return models.MutationResponse{}, &models.BadRequestError{Code: models.CodeValidation, Message: "archive cannot be combined with other fields", Field: "archived"}
@@ -973,9 +910,8 @@ func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.U
 		return r.response(ctx, taskID, responseOptions{})
 	}
 
-	// The live row's own status serves two jobs: the existence check, and the
-	// completed_at crossing rule below (an unchanged status must not move a
-	// completion time the snapshot already holds).
+	// The live row's own status serves two jobs: the existence check, and the completed_at
+	// crossing rule below (an unchanged status must not move a completion time the snapshot holds).
 	currentDone, exists, err := r.currentTaskDone(ctx, taskID)
 	if err != nil {
 		return models.MutationResponse{}, err
@@ -1011,15 +947,8 @@ func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.U
 		args = append(args, *req.StatusID)
 	}
 
-	// completed_at follows the crossing into or out of done: written
-	// only when this PATCH actually moves the task between them — an
-	// unchanged done status never moves a completion time the undo replay's
-	// full-field PATCH carries, and moving between two done statuses keeps
-	// the original instant. An explicit completed_at overrides the rule: the
-	// replay restores the snapshot's exact time with it, and a value is
-	// refused where the resulting status is not done (a completion time on
-	// open or cancelled work is contradictory, so it is a validation error,
-	// not a silent drop).
+	// completed_at follows the crossing into or out of done — written only when this PATCH
+	// moves the task between them (done→done keeps the original); an explicit value overrides and is refused unless the result is done.
 	if req.StatusID != nil || req.CompletedAt != nil {
 		resultDone := currentDone
 		if req.StatusID != nil {
@@ -1063,9 +992,8 @@ func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.U
 
 	args = append(args, taskID)
 	query := fmt.Sprintf("UPDATE tasks SET %s WHERE id = ?", strings.Join(sets, ", "))
-	// One tx: the row update and the wholesale goal replace are one logical
-	// write — a refused name anywhere rolls back everything, then the
-	// envelope reads post-commit state.
+	// One tx: the row update and the wholesale goal replace are one logical write — a
+	// refused name anywhere rolls back everything, then the envelope reads post-commit state.
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return models.MutationResponse{}, fmt.Errorf("begin update: %w", err)
@@ -1102,9 +1030,8 @@ func (r *Repository) UpdateTask(ctx context.Context, taskID string, req models.U
 	return r.response(ctx, taskID, responseOptions{})
 }
 
-// requireDateString enforces the YYYY-MM-DD invariant on the date-keyed
-// field the ladder orders by; "" means absent and passes (create NULLs it,
-// update clears to NULL — the size_id convention).
+// requireDateString enforces YYYY-MM-DD on the date-keyed field the ladder orders by;
+// "" means absent and passes (create NULLs it, update clears to NULL).
 func requireDateString(value, field string) error {
 	if value == "" {
 		return nil
@@ -1115,10 +1042,8 @@ func requireDateString(value, field string) error {
 	return nil
 }
 
-// currentTaskDone reads whether the LIVE task's own status is the done type.
-// false (no row) is the not-found answer the PATCH's existence check needs,
-// so one query serves both jobs. The flag is what the completed_at crossing
-// rule compares a status write against.
+// currentTaskDone reads whether the live task's own status is the done type; false (no row)
+// is the not-found answer the PATCH's existence check needs — one query serves both jobs.
 func (r *Repository) currentTaskDone(ctx context.Context, taskID string) (bool, bool, error) {
 	var done int
 	err := r.db.QueryRowContext(ctx, `
@@ -1134,14 +1059,8 @@ WHERE t.id = ? AND t.archived_at IS NULL`, taskID).Scan(&done)
 	return done == 1, true, nil
 }
 
-// completedAtValue resolves what the completed_at column receives for one
-// PATCH, so the rule reads in one place instead of nested at the call site.
-// An explicit value wins: validated against the canonical format, refused
-// (not dropped) where the resulting status is not done, "" clearing the
-// column. Otherwise the crossing rule stamps on a move into done, clears on
-// a move out, and writes nothing while the status does not change — an
-// unchanged done status therefore never moves a completion time the undo
-// replay's full-field PATCH carries. write=false leaves the column alone.
+// completedAtValue resolves the column for one PATCH: an explicit value wins (validated,
+// refused where the result is not done, "" clears); otherwise stamp in, clear out, write nothing while unchanged.
 func (r *Repository) completedAtValue(explicit *string, currentDone, resultDone bool) (value any, write bool, err error) {
 	if explicit != nil {
 		v, err := completionInstant(*explicit, fieldCompletedAt)
@@ -1162,10 +1081,8 @@ func (r *Repository) completedAtValue(explicit *string, currentDone, resultDone 
 	return nil, true, nil
 }
 
-// completionInstant validates an explicit completed_at against the schema's
-// canonical instant (the format every timestamp stores); "" is the clear
-// signal the wire uses everywhere else (size_id, the dates). Anything else
-// is refused rather than written — the position keys' rule, one field over.
+// completionInstant validates an explicit completed_at against the schema's canonical
+// instant; "" is the clear signal the wire uses everywhere else (size_id, the dates) — anything else is refused, not written.
 func completionInstant(value, field string) (string, error) {
 	if value == "" {
 		return "", nil
@@ -1176,10 +1093,8 @@ func completionInstant(value, field string) (string, error) {
 	return value, nil
 }
 
-// replaceGoals re-tags a task wholesale through the caller's executor (the
-// composite write's tx): validate every name first (a refused replacement
-// leaves the existing tags intact — and now the whole PATCH rolls back),
-// then clear and attach — conservative recognition, same contract as capture.
+// replaceGoals re-tags a task wholesale through the caller's executor: validate every name
+// first (a refused replacement leaves the existing tags intact — the whole PATCH rolls back), then clear and attach.
 func (r *Repository) replaceGoals(ctx context.Context, e dbtx, taskID string, names []string) error {
 	ids, err := r.resolveGoalIDs(ctx, e, names)
 	if err != nil {
@@ -1191,10 +1106,8 @@ func (r *Repository) replaceGoals(ctx context.Context, e dbtx, taskID string, na
 	return attachGoalIDs(ctx, e, taskID, ids)
 }
 
-// requireLiveStatus validates a task status reference: the id must name a
-// live status (the FK only proves existence, not liveness). Every status is
-// own-able — there is no override mechanism. Returns 1 when the target is
-// the done type (the completed_at stamp reads it).
+// requireLiveStatus validates a task status reference — the FK only proves existence, not
+// liveness; returns 1 when the target is the done type (the completed_at stamp reads it).
 func (r *Repository) requireLiveStatus(ctx context.Context, statusID string) (int, error) {
 	var found string
 	err := r.db.QueryRowContext(ctx, "SELECT type FROM statuses WHERE id = ? AND archived_at IS NULL", statusID).Scan(&found)
@@ -1210,17 +1123,8 @@ func (r *Repository) requireLiveStatus(ctx context.Context, statusID string) (in
 	return 0, nil
 }
 
-// restoreSubtree clears the archive timestamp on the task and every
-// descendant archived by the SAME operation — archived_at equality is the
-// group marker (one tx stamps one timestamp). Rows archived earlier stay
-// archived: undoing a cascade never resurrects a child that was already
-// gone. A live root matches nothing (NULL never equals) — restoring a live
-// task is a no-op. Ids survive the round trip and a mid-loop failure rolls
-// back the whole restore. A task whose parent is still archived is
-// refused: reviving it would emit a live record the client tree-builder
-// cannot place (parent absent from the live read), and reviving the parent
-// chain is not part of this act — the caller restores the ancestor, which
-// carries its own group.
+// restoreSubtree clears the archive timestamp on the task and its same-operation group
+// (archived_at equality is the marker — earlier-archived rows stay archived); a task under an archived parent is refused: the client tree-builder cannot place it.
 func (r *Repository) restoreSubtree(ctx context.Context, taskID string) error {
 	var parentID, rootArchived, parentArchived sql.NullString
 	err := r.db.QueryRowContext(ctx,
@@ -1289,11 +1193,8 @@ SELECT id FROM sub`, taskID)
 	return ids, rows.Err()
 }
 
-// archiveSubtree soft-archives the task and every live descendant in one
-// tx — nothing is hard-removed; everything stays queryable forever, and a
-// mid-loop failure rolls back the whole archive. Rows already archived are
-// skipped (their timestamp is a different operation's group marker —
-// grouped restore reads it), so a cascade never re-stamps them.
+// archiveSubtree soft-archives the task and every live descendant in one tx — nothing is
+// hard-removed, a mid-loop failure rolls back; already-archived rows keep their timestamp (a cascade never re-stamps them).
 func (r *Repository) archiveSubtree(ctx context.Context, taskID string) error {
 	ids, err := r.subtree(ctx, taskID)
 	if err != nil {
@@ -1321,13 +1222,8 @@ func (r *Repository) archiveSubtree(ctx context.Context, taskID string) error {
 	return nil
 }
 
-// dissolve archives the node while its LIVE children lift to the
-// grandparent, spliced into the node's place among its siblings with their
-// order preserved (keys between the previous sibling and the node's own
-// vacated key). Already-archived descendants stay under the node — they
-// are invisible to every read, and grouped restore keeps them archived
-// when the node comes back. One tx: the lifts and the archive land
-// together or not at all.
+// dissolve archives the node while its LIVE children lift to the grandparent, spliced into
+// the node's place with order preserved; archived descendants stay under the node; one tx — lifts and archive land together or not at all.
 func (r *Repository) dissolve(ctx context.Context, taskID string) error {
 	var parentID sql.NullString
 	var nodePos string
@@ -1394,9 +1290,8 @@ func (r *Repository) dissolve(ctx context.Context, taskID string) error {
 	return nil
 }
 
-// prevSiblingPosition is a gap's floor: the position of the sibling
-// directly above refID in its group — "" when refID leads the group (the
-// midpoint seam reads "" as the floor).
+// prevSiblingPosition is a gap's floor: the sibling directly above refID ("" when refID
+// leads the group — the midpoint seam reads "" as the floor).
 func (r *Repository) prevSiblingPosition(ctx context.Context, group *string, refID string) (string, error) {
 	siblings, err := r.orderedSiblings(ctx, group, "")
 	if err != nil {
@@ -1438,10 +1333,8 @@ func (r *Repository) liftableChildren(ctx context.Context, taskID string) ([]str
 	return children, nil
 }
 
-// rawArchivedRecord reads the archived (or live) task's plain row as the
-// envelope's marker case: id/title/archived/updated_at, display values
-// absent (the task is not in the live CTE). updated_at is carried so the
-// client's undo write-back round-trips it.
+// rawArchivedRecord reads the plain row as the envelope's marker case: id/title/archived/
+// updated_at, display values absent (not in the live CTE); updated_at round-trips the client's undo write-back.
 func (r *Repository) rawArchivedRecord(ctx context.Context, taskID string) (models.TaskRecord, error) {
 	var (
 		rec       models.TaskRecord

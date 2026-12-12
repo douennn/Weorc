@@ -1,13 +1,5 @@
-// Local-first data layer for the SPA: every function calls the generated
-// Wails bindings — the services registered from bound.go. A refusal rides
-// inside the result and is thrown here as ApiError carrying the Go
-// Refusal's own fields, so every caller reads a write failure the same
-// way; an infrastructure failure rejects with the Go error's message,
-// which is what a transport failure has always surfaced as.
-//
-// Result shapes match what the bindings return: writes land their payload
-// bare — a MutationResponse, Status, Goal, WorkNote, WorkLogEntry — while
-// the {deleted} / {archived} / {statuses} answers stay as they were.
+// Local-first data layer for the SPA: every function calls the generated Wails bindings. A
+// refusal rides inside the result and is thrown here as ApiError carrying the Go Refusal's own fields; an infrastructure failure rejects with the Go error's message; result shapes match what the bindings return (writes land their payload bare).
 import {
   TaskService,
   CatalogService,
@@ -44,27 +36,19 @@ export class ApiError extends Error {
   }
 }
 
-// wire asserts a value crossing the bindings seam: the generated models and
-// this app's types describe the same wire shapes. Casts appear only where
-// the compiler proves the shapes differ (a Go pointer field adds | null to
-// its JSON type; a string union widens to string), so every other crossing
-// stays compiler-checked.
+// wire asserts a value crossing the bindings seam: the generated models and this app's types
+// describe the same wire shapes; casts appear only where the compiler proves the shapes differ, so every other crossing stays compiler-checked.
 function wire<T>(value: unknown): T {
   return value as T;
 }
 
-// unwrap awaits a write's result and throws its refusal as the ApiError the
-// rest of the app reads — the code, message and field the Go struct carries,
-// no translation layer between them. Every write funnels through here, so a
-// wrapper cannot forget the check; an infrastructure failure rejects with the
-// Go error's message untouched.
+// unwrap awaits a write's result and throws its refusal as the ApiError the rest of the app
+// reads — the code, message and field the Go struct carries, no translation layer; every write funnels through here so a wrapper cannot forget the check; infra rejects with the Go error's message untouched.
 async function unwrap<T extends { refusal?: Refusal | null }>(result: Promise<T>): Promise<T> {
   const res = await result;
   if (res.refusal) throw new ApiError(res.refusal.code, res.refusal.message, res.refusal.field);
   return res;
 }
-
-// ------------------------------------------------------------------ reads
 
 export async function listTasks(): Promise<{ tasks: TaskRecord[] }> {
   return { tasks: wire(await TaskService.ListTasks()) };
@@ -93,8 +77,6 @@ export async function listLogRange(
   return { entries: await TaskService.ListLogEntriesInRange(from, to) };
 }
 
-// ----------------------------------------------------------------- writes
-
 export async function createTask(req: CreateTaskRequest): Promise<MutationResponse> {
   const res = await unwrap(TaskService.CreateTask(wire(req)));
   return wire(res.task);
@@ -120,8 +102,6 @@ export async function completeTask(id: string, sweep: boolean, statusID?: string
   return wire(res.task);
 }
 
-// ---- notes
-
 export async function listWorkNotes(taskId: string): Promise<{ notes: WorkNote[] }> {
   return { notes: await TaskService.ListNotes(taskId) };
 }
@@ -144,8 +124,6 @@ export async function deleteWorkNote(taskId: string, noteId: string): Promise<{ 
   const res = await unwrap(TaskService.DeleteNote(taskId, noteId));
   return { deleted: res.deleted };
 }
-
-// ---- log entries
 
 export async function createWorkLog(
   taskId: string,
@@ -174,8 +152,6 @@ export async function deleteWorkLog(
   return { deleted: res.deleted };
 }
 
-// ---- statuses
-
 export async function createStatus(req: CreateStatusRequest): Promise<Status> {
   const res = await unwrap(CatalogService.CreateStatus(wire(req)));
   return wire(res.status);
@@ -201,8 +177,6 @@ export async function reorderStatuses(order: string[]): Promise<{ statuses: Stat
   return { statuses: wire(res.statuses) };
 }
 
-// ---- goals
-
 export async function createGoal(req: CreateGoalRequest): Promise<Goal> {
   const res = await unwrap(GoalService.CreateGoal(wire(req)));
   return res.goal;
@@ -223,11 +197,8 @@ export async function unarchiveGoal(id: string): Promise<Goal> {
   return res.goal;
 }
 
-// ------------------------------------------------------------- app facts
-
-// appVersion: the running build's semver — the Settings row's version
-// line. System-level rather than domain data, but the bindings seam is
-// the only path from Go to the SPA.
+// appVersion: the running build's semver — the Settings row's version line. System-level
+// rather than domain data, but the bindings seam is the only path from Go to the SPA.
 export async function appVersion(): Promise<string> {
   return SystemService.Version();
 }

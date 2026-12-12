@@ -28,10 +28,8 @@ func expectBottomPosition(t *testing.T, last, want string) {
 	}
 }
 
-// TestParsePositionRefusesMalformed pins the position-key guard:
-// big.Rat alone accepts "1/3" and "-5" — the format is a 10-digit
-// zero-padded integer part plus an optional fraction, and move keys are
-// client-supplied.
+// Pins the position-key guard: big.Rat alone accepts "1/3" and "-5", and move keys are
+// client-supplied — the format is the pin.
 func TestParsePositionRefusesMalformed(t *testing.T) {
 	t.Run("a fraction like 1/3 is refused", func(t *testing.T) {
 		if _, err := parsePosition("1/3"); err == nil {
@@ -82,11 +80,8 @@ func TestParsePositionRefusesMalformed(t *testing.T) {
 	})
 }
 
-// formatPos and the dyadic-depth cap are back for midpoint insertion
-// (create's before_id): every insert halves an existing gap, so the key
-// math has exactly one home — the repository. The depth cap is the format
-// guard create refuses on; TestCreateBeforeExhaustsTheGapRatherThanAnInvalidKey
-// exercises that refusal end to end.
+// formatPos and the dyadic-depth cap: every insert halves an existing gap, so the key
+// math has exactly one home — the repository; the depth cap is the guard create refuses on.
 func TestFormatPosRendersLockedDyadicKeys(t *testing.T) {
 	t.Run("an integer midpoint keeps the 10-digit width", func(t *testing.T) {
 		got, err := formatPos(new(big.Rat).SetFrac(big.NewInt(15), big.NewInt(1)))

@@ -1,17 +1,7 @@
 import { Link, isRouteErrorResponse, useRouteError } from "react-router";
 
-// Root error boundary: generic heading + retry link, and the cause beneath it.
-//
-// The cause is not a nicety here: a desktop build has no server logs, no
-// request log and no second reader, so this screen is the only place a refused
-// bootstrap or a bindings rejection can be read at all. The bindings
-// contract promises the Go error's message travels with an infrastructure
-// failure — this is where it would otherwise die.
-//
-// The stack is dev-only: in a production build it is minified noise for
-// whoever is looking at a real failure, and invaluable while developing.
-// Route responses (404s) keep their heading alone — the status already says
-// everything there is to say.
+// Root error boundary: generic heading + retry link, and the cause beneath it — not a nicety:
+// a desktop build has no server logs and no second reader, so this screen is the only place a refused bootstrap or bindings rejection can be read; the stack is dev-only, 404s keep their heading alone.
 export default function RootErrorBoundary() {
   const error = useRouteError();
 

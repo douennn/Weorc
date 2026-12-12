@@ -11,10 +11,8 @@ interface StatusColumnActionsProps {
   column: Status;
 }
 
-// Board-side quick edits: rename and color live in the ⋯ menu's panels
-// (a popover cannot share focus with a header input — its own
-// focus-outside dismissal closes it mid-typing). Creating and archiving
-// statuses are settings-list actions, not this menu's.
+// Board-side quick edits: rename and color live in the ⋯ menu's panels (a popover cannot
+// share focus with a header input — its own focus-outside dismissal closes it mid-typing); creating and archiving statuses are settings-list actions.
 export function StatusColumnActions({ column }: StatusColumnActionsProps) {
   const [renameValue, setRenameValue] = useState("");
   // "No further writes" for the rename in flight or cancelled — Enter and
@@ -32,9 +30,8 @@ export function StatusColumnActions({ column }: StatusColumnActionsProps) {
   // The panel carries the paint the column uses, so the preview and the
   // picker open on it.
   const colorValue = colorDraft || derived;
-  // Only a real change enters the draft: the picker restores the value on
-  // blur, and a paint equal to the derived one is Default rather than a
-  // pin — pinning it would stop the column recoloring with its type.
+  // Only a real change enters the draft: the picker restores the value on blur, and a paint
+  // equal to the derived one is Default rather than a pin — pinning would stop the recoloring with its type.
   const onColorChange = (value: string) => {
     if (value === colorValue) return;
     setColorDraft(value === derived ? "" : value);
@@ -152,9 +149,8 @@ export function StatusColumnActions({ column }: StatusColumnActionsProps) {
           <>
             <Menu.Item
               leftSection={<IconPencil size={14} />}
-              // Kept open while the header edits: the menu's focus
-              // restore on close would otherwise steal the rename
-              // input's focus mid-typing.
+              // Kept open while the header edits: the menu's focus restore on close would
+              // otherwise steal the rename input's focus mid-typing.
               closeMenuOnClick={false}
               data-testid={`kanban-rename-${column.id}`}
               onClick={() => {

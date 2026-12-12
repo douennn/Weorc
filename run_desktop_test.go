@@ -34,12 +34,8 @@ func newTestRepo(t *testing.T) *repository.Repository {
 	return repository.New(db, testLogger())
 }
 
-// TestSingleInstanceID pins the single-instance key: stable for one
-// database, distinct across databases (the side-by-side dev/e2e posture),
-// and always a name the Linux D-Bus lock will accept. wails rejects an
-// invalid UniqueID fatally inside New(), so a malformed key is a startup
-// crash, not a degraded feature — hence the rules are asserted here, where
-// singleInstanceID() is the only thing that can break them.
+// Pins the single-instance key rules: wails rejects an invalid UniqueID fatally
+// inside New(), so a malformed key is a startup crash, not a degraded feature.
 func TestSingleInstanceID(t *testing.T) {
 	t.Run("the same database path derives the same key", func(t *testing.T) {
 		t.Setenv("DB_PATH", "/tmp/weorc-id-a.db")
@@ -82,9 +78,8 @@ func TestSingleInstanceID(t *testing.T) {
 	})
 }
 
-// TestLoadGeometry pins the restore path's data half: no frame and a
-// corrupt frame are both "no frame at all" — geometry never blocks
-// startup — while a valid row is the frame, field for field.
+// Pins the restore path's data half: no frame and a corrupt frame are both
+// "no frame at all" — geometry never blocks startup.
 func TestLoadGeometry(t *testing.T) {
 	t.Run("a fresh database has no frame", func(t *testing.T) {
 		repo := newTestRepo(t)
@@ -119,11 +114,8 @@ func TestLoadGeometry(t *testing.T) {
 	})
 }
 
-// TestSaveGeometryDeadWindowGuard pins the zero-size skip: a window whose
-// getters already read zero (never run, or torn down) must not overwrite
-// the frame a live attempt saved. The getters are zero-safe without a
-// platform impl, so this half of the quit chain runs with no display —
-// the live-getter half is the manual smoke's, per the strategy decision.
+// Pins the zero-size skip: a window whose getters already read zero must not
+// overwrite the frame a live attempt saved; zero-safe getters run with no display.
 func TestSaveGeometryDeadWindowGuard(t *testing.T) {
 	repo := newTestRepo(t)
 	saved := `{"x":10,"y":20,"width":800,"height":600,"maximised":false}`
@@ -147,12 +139,8 @@ func TestSaveGeometryDeadWindowGuard(t *testing.T) {
 	}
 }
 
-// handoffScript drives both processes of the single-instance handoff under
-// one session bus with no display: the first instance claims the D-Bus name
-// and reports readiness through a marker file, the second must notify it and
-// exit 42 (the ExitCode contract), and the first must fire its callback.
-// Every early-exit path kills the first instance, so the script never leaks
-// a holder of the name.
+// handoffScript encodes the ExitCode contract (second exits 42, first fires its
+// callback); every early-exit kills the first instance — no leaked name holder.
 const handoffScript = `
 BIN="$1"
 DIR="$2"
@@ -197,12 +185,8 @@ fi
 echo HANDOFF_OK
 `
 
-// TestSingleInstanceHandoff proves the two-process handoff end to end with
-// no display: application.New alone (never Run) claims the name, hands off,
-// and fires OnSecondInstanceLaunch — the window-focus half stays the manual
-// smoke's, per the window-behavior strategy. Skips without dbus-run-session
-// rather than failing: an environment-gated test, same posture as any test
-// needing a facility the machine may lack.
+// Proves the two-process handoff with no display: application.New alone (never
+// Run) claims the name and fires OnSecondInstanceLaunch; skips without dbus-run-session.
 func TestSingleInstanceHandoff(t *testing.T) {
 	dbusRun, err := exec.LookPath("dbus-run-session")
 	if err != nil {
@@ -240,11 +224,8 @@ func TestSingleInstanceHandoff(t *testing.T) {
 	}
 }
 
-// TestHandoffHelperProcess is half of TestSingleInstanceHandoff's re-exec
-// pattern: spawned with WEORC_HANDOFF_HELPER set, it runs application.New
-// with the single-instance options — first claims the name and holds, second
-// must exit 42 from inside New() (an unreachable Fatalf is the broken-handoff
-// case). Skips in the ordinary suite run.
+// Half of TestSingleInstanceHandoff's re-exec: spawned with WEORC_HANDOFF_HELPER,
+// the second instance must exit 42 from inside New(); skips in the ordinary run.
 func TestHandoffHelperProcess(t *testing.T) {
 	mode := os.Getenv("WEORC_HANDOFF_HELPER")
 	if mode == "" {
@@ -273,10 +254,8 @@ func TestHandoffHelperProcess(t *testing.T) {
 	}
 }
 
-// TestConfigureUpdater pins the updater wiring: a valid config attaches
-// (the running version behind the check, the re-check listener
-// registered) and reports checks live — application.New alone, never
-// Run, the same posture as the handoff test above.
+// Pins the updater wiring: a valid config attaches the running version and the
+// re-check listener, proven with application.New alone (never Run).
 func TestConfigureUpdater(t *testing.T) {
 	app := application.New(application.Options{Name: "weorc-updater-test"})
 	repo := newTestRepo(t)
@@ -297,10 +276,8 @@ func TestRunUpdateCheckUnconfigured(t *testing.T) {
 	runUpdateCheck(testLogger(), app, newTestRepo(t))
 }
 
-// TestAutoInstallEnabled pins the consent default: absent — or anything
-// but SetAutoUpdate's own "true" — keeps the ask-first path, so a fresh
-// or corrupt settings row can never switch the launch check to silent
-// installs.
+// Pins the consent default: absent or garbage settings must never switch the
+// launch check to silent installs; only SetAutoUpdate's own "true" opts in.
 func TestAutoInstallEnabled(t *testing.T) {
 	repo := newTestRepo(t)
 	ctx := context.Background()

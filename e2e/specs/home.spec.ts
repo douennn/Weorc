@@ -1,11 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { bindingsCall, capture, captureAndPromote, openApp, row } from "./helpers";
 
-// Home: the ladder's badges and modal seam, and the Time-Blocking
-// Schedule's external drag — the seam only E2E can prove (real
-// FullCalendar, real pointer gestures, real wire persistence). The
-// ladder's relative ordering is capture.spec's; badge variants and the
-// hint are HomeView.test's; this file asserts what crosses the wire.
+// Home: the ladder's badges and modal seam, and the Time-Blocking Schedule's external drag —
+// the seam only E2E can prove (real FullCalendar, real pointer gestures, real wire persistence); ladder ordering is capture.spec's, badge variants HomeView.test's — this file asserts what crosses the wire.
 
 const RUN = Date.now().toString(36);
 let attemptNo = 0;
@@ -17,32 +14,16 @@ const P1 = () => `E2E home prio ${RUN}-${++attemptNo}`;
 const DRAG = () => `E2E home drag ${RUN}-${++attemptNo}`;
 const WL = () => `E2E home wl ${RUN}-${++attemptNo}`;
 
-// FullCalendar v7 hashes its classes, so the two anchors here are
-// attribute/text based: slots carry data-time in DOM-chronological order
-// (the post-midnight rows continue the day's sequence, so the Nth slot is
-// a clock time), and an event is the title span inside the grid.
+// FullCalendar v7 hashes its classes, so the two anchors here are attribute/text based: slots
+// carry data-time in DOM-chronological order (the Nth slot is a clock time), and an event is the title span inside the grid.
 const gridEvent = (page: Page, title: string) =>
   page.getByTestId("schedule-grid").locator("span", { hasText: title }).first();
 
-// FullCalendar's external drag has its own mechanics (mousedown on the
-// source container, a 5px gate whose crossing move STARTS the drag —
-// unlike dnd-kit it does not consume it — and a receive that lands one
-// macrotask after mouseup): press → nudge past the gate → stepped travel
-// to a slot → release. The drop lands strictly AFTER now — one slot
-// below the now-index, clamped to the day's last slot.
+// FullCalendar's external drag has its own mechanics: a 5px gate whose crossing move STARTS
+// the drag (unlike dnd-kit it does not consume it) and a receive landing one macrotask after mouseup — press, nudge past the gate, travel, release; the drop lands strictly AFTER now (one slot below now-index, clamped to the day's last slot).
 async function dragToSlot(page: Page, source: ReturnType<Page["locator"]>, attempt: number) {
-  // Earlier attempts'/runs' blocks go first — eventOverlap:false natively
-  // and silently refuses a drop on top of one — via the shipped click →
-  // × delete path. The store's intervals land with the bootstrap, but
-  // FullCalendar paints its event SPANS a beat after its cells — a count
-  // taken between the two sees an empty grid, skips the cleanup, and the
-  // drop then collides with the invisible leftover (eventOverlap:false
-  // refuses it natively). The wire is ground truth for how many blocks
-  // should paint: a fresh DB per run, every interval an E2E leftover,
-  // every drop clamped into the day the grid draws — so wait for the span
-  // count to reach it before counting for real. State attached, not
-  // visible: the first [data-time] is an axis gutter tick that can
-  // legitimately be hidden.
+  // Earlier attempts'/runs' blocks go first — eventOverlap:false natively refuses a drop on
+  // top of one — via the shipped click → × delete; the wire is ground truth for the block count (fresh DB per run, every interval an E2E leftover), and FullCalendar paints its SPANS a beat after its cells — wait for the span count (state attached, not visible: the first [data-time] is a gutter tick that can be hidden).
   await page.locator("[data-time]").first().waitFor({ state: "attached" });
   const leftovers = page.getByTestId("schedule-grid").locator("span", { hasText: "E2E " });
   const expected = (await bindingsCall<unknown[]>(page, LIST_LOG_RANGE, "", "")).length;
@@ -57,29 +38,15 @@ async function dragToSlot(page: Page, source: ReturnType<Page["locator"]>, attem
     await expect(leftovers).toHaveCount(before - 1);
   }
 
-  // Re-anchor deterministically: cleanup's auto-scroll can leave the grid
-  // anywhere, so scroll the TARGET CELL into view (it walks the cell's own
-  // ancestors — no guessing which element is FC's scroller) and aim one
-  // slot (plus the per-attempt walk, capped at the day's last slot) below
-  // now — deterministic and always in the viewport. Each
-  // half-hour carries TWO data-time elements (an 8px gutter tick and the
-  // wide droppable cell), so the cells are filtered by width.
-  //
-  // The target cell is measured AFTER activation, right before the travel
-  // (inside the loop): an earlier measurement goes stale when FullCalendar
-  // re-anchors its grid between the read and the drop (the pointer then
-  // lands on the day lane instead of a slot and the receive never fires) —
-  // a timing race the slower accumulated runs lose reliably. The helper's
-  // contract is "the block exists" — it returns only once the span renders.
+  // Re-anchor deterministically: scroll the TARGET CELL into view (its own ancestors — no
+  // guessing which element is FC's scroller) and aim one slot (plus the per-attempt walk, capped at the day's last slot) below now; each half-hour carries TWO data-time elements (gutter tick + cell) so cells are filtered by width; the target is measured AFTER activation right before travel — an earlier measurement goes stale when FullCalendar re-anchors between read and drop (the pointer then lands on the day lane and the receive never fires). Contract: the block exists — it returns once the span renders.
   const title = (await source.getAttribute("data-title"))!;
-  // A capture's background reconcile re-orders the ladder to server order;
-  // measuring before it settles leaves stale coordinates under the press
-  // (the drag never starts — the gesture degrades to text selection).
+  // A capture's background reconcile re-orders the ladder to server order; measuring before it
+  // settles leaves stale coordinates under the press (the drag never starts — it degrades to text selection).
   await page.waitForLoadState("networkidle");
   for (let tryNo = 1; tryNo <= 5; tryNo++) {
-    // Center the row first: hover() accepts partially visible rows and a
-    // deep row's center can sit below the fold (press → off-screen →
-    // elementFromPoint null → no drag).
+    // Center the row first: hover() accepts partially visible rows and a deep row's center can
+    // sit below the fold (press → off-screen → elementFromPoint null → no drag).
     await source.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const from = (await source.boundingBox())!;
     const cx = from.x + from.width / 2;
@@ -173,11 +140,8 @@ test("grid → modal consistency: the scheduled block shows in the task's Work L
   await dragToSlot(page, nextUpRow, attemptNo);
   await expect(gridEvent(page, title)).toBeVisible();
 
-  // The same interval, task-scoped, through the deep-edit modal's Work
-  // Log — one record, two surfaces, both over the real server. The log's
-  // event label is the DURATION (the title belongs to the schedule), so
-  // the count line is the consistency seam: exactly one entry for this
-  // freshly scheduled task.
+  // The same interval, task-scoped, through the deep-edit modal's Work Log — one record, two
+  // surfaces, both over the real server; the log's event label is the DURATION, so the count line is the consistency seam: exactly one entry for this freshly scheduled task.
   await nextUpRow.getByTestId("next-up-title").click();
   await page.getByTestId("edit-task-form").waitFor();
   await expect(page.getByTestId("work-log-count")).toContainText("1 entry");

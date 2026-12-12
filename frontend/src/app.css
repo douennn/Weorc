@@ -1,15 +1,12 @@
 /* Shell-level styles AppShell itself doesn't provide: the sidebar lives in
-   layouts/AppShell.module.css; the fill shells and shared button chrome
-   below are the patterns pages and views share. */
+   layouts/AppShell.module.css; the fill shells and shared button chrome below are the patterns pages and views share. */
 
 [data-testid="app-main"] {
   min-height: 100vh;
 }
 
-/* Fill the parent's remaining flex space. The two variants share flex and
-   min-height on purpose: a scrolling column (KanbanPage's board region)
-   takes BOTH classes, so the shared properties must agree — a variant that
-   dropped one would silently change the composed element. */
+/* Fill the parent's remaining flex space. The two variants share flex and min-height on
+   purpose: KanbanPage's board region takes BOTH classes, so a variant that dropped one would silently change the composed element. */
 .fill-column {
   flex: 1;
   min-height: 0;
@@ -23,11 +20,8 @@
   overflow-y: auto;
 }
 
-/* The title IS a button to the deep-edit modal — the underline (or strike)
-   promises a button, so the element is one, and this is the rest of the
-   chrome a <button> carries by default that text must not show. Decoration
-   and row layout stay at the site: the strike is per-state, flex couples
-   the title to its badges. */
+/* The title IS a button to the deep-edit modal — the underline (or strike) promises a
+   button, so the element is one; this is the rest of the chrome a <button> carries by default that text must not show. Decoration and row layout stay at the site. */
 .title-btn {
   cursor: pointer;
   background: transparent;
@@ -38,9 +32,8 @@
   text-underline-offset: 3px;
 }
 
-/* An icon alone, dimmed, paddingless — the shape every row and toolbar
-   chrome control shares. Per-site facts (the grab cursor, flex display,
-   shrink) stay inline. */
+/* An icon alone, dimmed, paddingless — the shape every row and toolbar chrome control
+   shares; per-site facts (the grab cursor, flex display, shrink) stay inline. */
 .icon-btn {
   border: none;
   background: transparent;

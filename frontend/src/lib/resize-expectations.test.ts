@@ -1,17 +1,5 @@
-// Expected behavior of the tree table's column resizing — the grow-to-fit
-// (scroll) contract.
-//
-// The contract: the table ENLARGES to fit its columns. Every committed
-// width is an absolute pin; the table width is a pure function of the pins
-// (`minTableWidth` floor → horizontal scroll instead of squeezing); the
-// flex columns (title/goals, unpinned) split the remainder. There is no
-// container-fill solving and no session state — so reload cannot shift
-// anything and every committed width holds by construction.
-//
-// This suite pins that contract end to end. All plain `it`s: an
-// order-dependent width model (exact container fill) violates every
-// multi-pin invariant; if a regression reintroduces order-dependent width
-// solving, these go red.
+// Expected behavior of the tree table's column resizing — the grow-to-fit (scroll) contract:
+// the table ENLARGES to fit its columns — every committed width is an absolute pin, the table width a pure function of the pins, so reload cannot shift anything (minTableWidth floor → scroll instead of squeezing); all plain `it`s: an order-dependent width model violates every multi-pin invariant, so a regression goes red.
 import { describe, expect, it } from "vitest";
 import {
   activeColumns,
@@ -118,15 +106,13 @@ describe("resize contract — grow to fit (scroll), absolute pins", () => {
       if (c.id === "status") continue;
       expect(after.get(c.id), `${c.id} must not move`).toBe(before.get(c.id));
     }
-    // Shrinking everything cannot crush a column: every drag clamps at the
-    // column's own floor. While a column stays unpinned the 980px scroll
-    // floor still holds (the flex column absorbs the floor's slack)…
+    // Shrinking everything cannot crush a column: every drag clamps at the column's own floor.
+    // While a column stays unpinned the 980px scroll floor still holds (the flex column absorbs the floor's slack)…
     const open = harness();
     for (const id of ids.filter((i) => i !== "title" && i !== "goals")) open.drag(id, -10_000);
     expect(tableWidthFor(open.prefs())).toBeGreaterThanOrEqual(980);
-    // …and once EVERY column is pinned the floor yields to the pins: the
-    // table is exactly the declared sum, with no ownerless gap for the
-    // browser to hand to the columns (the floor-slack edge fix).
+    // …and once EVERY column is pinned the floor yields to the pins: the table is exactly the
+    // declared sum, with no ownerless gap for the browser to hand to the columns.
     const squeezed = harness();
     for (const id of ids) squeezed.drag(id, -10_000); // every drag clamps to its floor
     expect(tableWidthFor(squeezed.prefs())).toBe(colsTotal(squeezed.prefs()) + LEAD + TRAILING_FRAME);
@@ -134,11 +120,8 @@ describe("resize contract — grow to fit (scroll), absolute pins", () => {
   });
 
   it("sum stays exact to the table when the floor state has every column pinned", () => {
-    // Was the floor-slack edge: the 980px floor raised the table over the
-    // all-pinned declared sum with no unpinned column to absorb the gap, so
-    // the browser redistributed it over the columns (neighbour drift in
-    // this one state). `minTableWidth` now yields to the pins while no
-    // absorber exists, and the colgroup always sums exactly to the table.
+    // Was the floor-slack edge: the 980px floor raised the table over the all-pinned declared
+    // sum with no absorber, so the browser redistributed it (neighbour drift); `minTableWidth` now yields to the pins while no absorber exists, and the colgroup always sums exactly.
     const squeezed = harness();
     for (const id of ids) squeezed.drag(id, -10_000);
     expect(sum(squeezed.plan()), `table ${tableWidthFor(squeezed.prefs())}, cols ${sum(squeezed.plan())}`).toBe(
@@ -173,10 +156,8 @@ describe("resize contract — grow to fit (scroll), absolute pins", () => {
   });
 
   it("reload cannot shift anything: the plan is a pure function of the persisted pins", () => {
-    // The minimal order-dependent-width repro —
-    // title +20, then status −20 — then a "fresh mount": the same pins,
-    // nothing carried over. A fill model shifts status
-    // 92→72 and priority 112→132.
+    // The minimal order-dependent-width repro — title +20, then status −20 — then a "fresh
+    // mount": the same pins, nothing carried over. A fill model shifts status 92→72 and priority 112→132.
     const h = harness();
     h.drag("title", 20);
     h.drag("status", -20);
@@ -190,9 +171,8 @@ describe("resize contract — grow to fit (scroll), absolute pins", () => {
   });
 
   it("fuzz: zero violations over random gesture sequences", () => {
-    // Deterministic LCG so failures reproduce. Every step checks: sum
-    // exact to the table width, table ≥ scroll floor, all pins hold,
-    // grab-inert, reload-equal, round-trip exact.
+    // Deterministic LCG so failures reproduce. Every step checks: sum exact to the table width,
+    // table ≥ scroll floor, all pins hold, grab-inert, reload-equal, round-trip exact.
     let seed = 42;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -219,9 +199,8 @@ describe("resize contract — grow to fit (scroll), absolute pins", () => {
         // Sum exact — universally: the floor yields to the pins while no
         // unpinned column can absorb its slack (floor-slack edge fix).
         check(sum(after) === colsTotal(h.prefs()), `SUM != table width @${round}/${step}:${ctx}`);
-        // The floor contract: exact max of floor-or-declared — the floor
-        // holds while any column stays unpinned, yields to the pins once
-        // every column carries one.
+        // The floor contract: exact max of floor-or-declared — the floor holds while any column
+        // stays unpinned, yields to the pins once every column carries one.
         const declared = colsTotal(h.prefs()) + LEAD + TRAILING_FRAME;
         const hasFlex = columns.some((c) => c.width === "flex" && h.prefs()[c.id] === undefined);
         check(widthAfter === Math.max(hasFlex ? 980 : 0, declared), `FLOOR table ${widthAfter} @${round}/${step}:${ctx}`);

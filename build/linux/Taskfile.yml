@@ -4,28 +4,21 @@ includes:
   common: ../Taskfile.yml
 
 vars:
-  # Signing configuration - edit these values for your project
-  # PGP_KEY: "path/to/signing-key.asc"
-  # SIGN_ROLE: "builder"  # Options: origin, maint, archive, builder
-  #
-  # Password is stored securely in system keychain. Run: wails3 setup signing
+  # The template's example signing vars are inert here; the password lives in the system
+  # keychain — configure signing via `wails3 setup signing`.
 
 
 tasks:
   build:
     summary: Builds the application for Linux
     preconditions:
-      # This repo ships no Docker cross-image, so a missing toolchain is a
-      # refusal with the reason instead of a dispatch that cannot run from a
-      # clone.
+      # This repo ships no Docker cross-image, so a missing toolchain is a refusal with the
+      # reason instead of a dispatch that cannot run from a clone.
       - sh: '{{if and (eq .CGO_ENABLED "1") (ne .HAS_CC "true")}}false{{else}}true{{end}}'
         msg: "The desktop build needs a C toolchain (CGO + GTK4/WebKit headers). Docker cross-building is not supported."
     cmds:
-      # The experimental CGO-free backend (-tags purego, or WAILS_PUREGO=1) uses
-      # the Go toolchain directly on every host and architecture.
-      # Native is the only route: the experimental CGO-free backend
-      # (-tags purego) needs no toolchain, and every CGO build goes
-      # straight to the host compiler.
+      # Native is the only route: every CGO build goes straight to the host compiler (the
+      # experimental purego backend needs no toolchain at all).
       - task: build:native
         vars:
           ARCH: '{{.ARCH}}'
@@ -128,10 +121,8 @@ tasks:
   generate:deb:
     summary: Creates a deb package
     cmds:
-      # Every version stamp regenerates nfpm.yaml from the wails template,
-      # which hardcodes its license field — the package must carry this
-      # project's license, so rewrite it at package time, downstream of any
-      # stamp.
+      # Every version stamp regenerates nfpm.yaml from the wails template, which hardcodes its
+      # license field — so the license is rewritten at package time, downstream of any stamp.
       - "sed -i 's/^license: \".*\"$/license: \"AGPL-3.0\"/' ./build/linux/nfpm/nfpm.yaml"
       - wails3 tool package -name "{{.APP_NAME}}" -format deb -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
 

@@ -8,17 +8,14 @@ import (
 	"testing"
 )
 
-// TestApplyMigrationsUpgradesAPopulatedDatabase pins the path an installed
-// database takes on upgrade: 00003 rebuilds statuses while tasks still
-// reference them. The upgrade must run with referenced data present — a
-// fresh-only suite cannot prove the populated upgrade.
+// Pins the path an installed database takes on upgrade: 00003 rebuilds statuses
+// while tasks reference them — a fresh-only suite cannot prove the populated upgrade.
 func TestApplyMigrationsUpgradesAPopulatedDatabase(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "installed.db")
 
-	// The installed shape: the first two migrations applied directly, plus
-	// data that references them — a live task, an archived status, and a
-	// task sitting on that archived row (no orphan may be created).
+	// The installed shape: the first two migrations applied directly, plus data
+	// that references them — no orphan may be created by the rebuild.
 	db, err := sql.Open(sqliteDriverName, buildDSN(path))
 	if err != nil {
 		t.Fatalf("open: %v", err)

@@ -11,21 +11,14 @@ import (
 	"github.com/douennn/weorc/internal/utilities"
 )
 
-// Work Log contract: start+end UTC instants (pure time — no per-entry
-// note; the journal owns prose), end>start, ≤24h, future intervals legal
-// (planning IS logging), any date loggable (back-fill may predate the
-// task), no overlap,
-// newest-start-first, edit keeps created_at, delete outright, archived
-// tasks ACCEPT writes (backdating).
+// Work Log contract: end>start, ≤24h, future intervals legal (planning IS logging), any
+// date loggable, no overlap; newest-start-first, edit keeps created_at, archived tasks ACCEPT writes.
 func TestWorkLog(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
 
-	// One captured instant anchors every interval: subtests run
-	// milliseconds apart, and recomputing "now" per call let wall-clock
-	// drift turn intended adjacency (end == next start) into a hair
-	// overlap the server honestly refused. Past bands keep the overlap
-	// subtest's windows disjoint from the future ones.
+	// One captured instant anchors every interval: recomputing "now" per call let wall-clock
+	// drift turn intended adjacency into a hair overlap the server honestly refused — one anchor keeps the windows disjoint.
 	base := time.Now().UTC()
 	ago := func(d time.Duration) string { return base.Add(-d).Format(utilities.TimeFormat) }
 	inAnHour := time.Now().UTC().Add(time.Hour).Format(utilities.TimeFormat)
@@ -181,12 +174,8 @@ func TestWorkLog(t *testing.T) {
 	})
 
 	t.Run("overlapping entries are refused — one task, one worker", func(t *testing.T) {
-		// Time bands, all before "now" (a larger ago-duration is EARLIER):
-		//   anchor:    [9h ago … 8h ago]
-		//   interior:  [8.5h … 8.25h]  (inside the anchor)
-		//   over-start:[9.5h … 8.5h]   (crosses the anchor's start)
-		//   over-end:  [8.75h … 7.75h] (crosses the anchor's end)
-		//   adjacent:  [7.75h … 7.25h] (abuts over-end — legal)
+		// Time bands, all before "now" (a larger ago-duration is EARLIER): the interior and
+		// crossing bands clash with the anchor; the adjacent one abuts legally.
 		if _, err := tasks.CreateLogEntry(ctx, taskID, ago(9*time.Hour), ago(8*time.Hour)); err != nil {
 			t.Fatalf("create anchor: %v", err)
 		}
@@ -208,18 +197,16 @@ func TestWorkLog(t *testing.T) {
 				t.Fatalf("%s: error = %v, want overlap conflict", c.name, err)
 			}
 		}
-		// Adjacent intervals are legal — end == next start, checked against
-		// the STORED anchor (an aborted write stores nothing, so adjacency
-		// must meet a real neighbor).
+		// Adjacent intervals are legal — end == next start, checked against the STORED
+		// anchor (an aborted write stores nothing, so adjacency must meet a real neighbor).
 		if _, err := tasks.CreateLogEntry(ctx, taskID, ago(8*time.Hour), ago(7*time.Hour+15*time.Minute)); err != nil {
 			t.Fatalf("adjacent entry should be legal: %v", err)
 		}
 	})
 
 	t.Run("edit rewrites times and preserves created_at", func(t *testing.T) {
-		// The rewritten window [4h..3h] intentionally abuts the round-trip
-		// entry [3h..2h]: the update path must treat exact adjacency as
-		// legal too (shared base instant — no drift between calls).
+		// The rewritten window intentionally abuts the round-trip entry: the update path must
+		// treat exact adjacency as legal too (shared base instant, no drift between calls).
 		entry, err := tasks.CreateLogEntry(ctx, taskID, ago(5*time.Hour), ago(4*time.Hour))
 		if err != nil {
 			t.Fatalf("create: %v", err)
@@ -271,14 +258,8 @@ func TestWorkLog(t *testing.T) {
 	})
 }
 
-// TestConcurrentOverlappingLogCreatesLandOnce pins the check-and-write
-// transaction. Eight writers race the same interval on one task: the pool's
-// single connection serializes whole transactions, so every loser's overlap
-// check runs after the winner's commit and sees its row. The invariant is
-// exact — one lands, the rest answer with the overlap refusal — which is what
-// check-then-write could not promise (both checks pass before either insert).
-// Green under the transaction by construction; without it, the interleaving
-// that lands two rows is a scheduling race rather than a guarantee.
+// Pins the check-and-write transaction: the pool's single connection serializes whole
+// transactions, so every loser's check runs after the winner's commit and sees its row — check-then-write could not promise that.
 func TestConcurrentOverlappingLogCreatesLandOnce(t *testing.T) {
 	repo := setupTestTasks(t)
 	ctx := context.Background()
@@ -311,9 +292,8 @@ func TestConcurrentOverlappingLogCreatesLandOnce(t *testing.T) {
 			landed++
 			continue
 		}
-		// Every loser must answer with the rule's own refusal — an
-		// infrastructure failure would mean the transaction never gave the
-		// overlap check a chance to speak.
+		// Every loser must answer with the rule's own refusal — an infrastructure failure
+		// would mean the transaction never gave the overlap check a chance to speak.
 		var conflict *models.ConflictError
 		if !errors.As(err, &conflict) || conflict.Code != "overlap" {
 			t.Fatalf("loser failed with %v, want the overlap refusal", err)

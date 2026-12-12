@@ -1,10 +1,8 @@
 import { ApiError } from "@/lib/api";
 import type { MoveTaskRequest, TaskRecord } from "@/lib/types";
 
-// The task-actions module's pure intent-resolution core: what the user's
-// gestures MEAN, resolved from records alone — no React, no queries. The
-// thin adapter (lib/taskActions.ts) wires these to the store-direct write
-// path; the views keep their DnD contexts and route drop semantics here.
+// The task-actions module's pure intent-resolution core: what the user's gestures MEAN,
+// resolved from records alone — no React, no queries. The thin adapter (lib/taskActions.ts) wires these to the store-direct write path; the views keep their DnD contexts and route drop semantics here.
 
 // classifyCompletionError: the sweep-or-cancel routing — the open_children
 // conflict opens the prompt; everything else is a toast.
@@ -45,9 +43,8 @@ export function resolveOutdent(task: TaskRecord, records: TaskRecord[]): MoveTas
   return { parent_id: parent.parent_id ?? null };
 }
 
-// resolveTreeDrop: what a tree drop means — under the target row, out to top
-// level via the drop strip, or nothing (self, own descendant, empty drop).
-// The views own the DnD contexts; they hand the resolved gesture here.
+// resolveTreeDrop: what a tree drop means — under the target row, out to top level via the drop
+// strip, or nothing (self, own descendant, empty drop); the views own the DnD contexts and hand the resolved gesture here.
 export function resolveTreeDrop(
   draggedID: string,
   overID: string | null,

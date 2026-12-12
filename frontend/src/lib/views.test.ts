@@ -90,9 +90,8 @@ describe("rootState", () => {
   });
 
   it("a parent cycle terminates instead of looping forever", () => {
-    // The guard exists for termination, not path minimality: a cyclic
-    // lineage still renders (finitely) rather than hanging the tree walk.
-    // Path order is top-level-first — the cycle's other member leads.
+    // The guard exists for termination, not path minimality: a cyclic lineage still renders
+    // (finitely) rather than hanging the tree walk; path order is top-level-first.
     const a = record({ id: "a", title: "A", parent_id: "b", position: "0000000010" });
     const b = record({ id: "b", title: "B", parent_id: "a", position: "0000000010" });
     const { path } = rootState([a, b], "a");

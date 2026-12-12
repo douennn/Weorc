@@ -14,10 +14,8 @@ func TestSystemServiceVersion(t *testing.T) {
 	}
 }
 
-// TestSystemServiceAutoUpdate pins the consent round trip: a fresh service
-// answers false (the row is absent until the user opts in), SetAutoUpdate
-// writes the exact value the launch check branches on, and read-back agrees
-// with what was written.
+// Pins the consent round trip: a fresh service answers false (the row is absent until the
+// user opts in), SetAutoUpdate writes the value the launch check branches on, read-back agrees.
 func TestSystemServiceAutoUpdate(t *testing.T) {
 	svc, _ := newTestServices(t, discardLogger())
 	ctx := context.Background()

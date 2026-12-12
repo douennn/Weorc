@@ -15,9 +15,8 @@ type CatalogService struct {
 	logger *slog.Logger
 }
 
-// StatusLists is the status read: the live half feeds the kanban's
-// columns (work states, ranked — never hardcoded names), the archived
-// half the settings surface's Restore group.
+// StatusLists is the status read: the live half feeds the kanban's columns (ranked work
+// states, never hardcoded names), the archived half the settings surface's Restore group.
 type StatusLists struct {
 	Statuses []models.Status `json:"statuses"`
 	Archived []models.Status `json:"archived"`
@@ -73,17 +72,15 @@ func (s *CatalogService) CreateStatus(ctx context.Context, req models.CreateStat
 	return writeStatus(s.logger, "create status failed", status, err)
 }
 
-// UpdateStatus applies a partial update (rename, retype, toggle
-// blocking, edit description/color); a type flip carries the completed_at
-// maintenance with it.
+// UpdateStatus applies a partial update; a type flip carries the completed_at maintenance
+// with it.
 func (s *CatalogService) UpdateStatus(ctx context.Context, id string, req models.UpdateStatusRequest) (StatusResult, error) {
 	status, err := s.repo.UpdateStatus(ctx, id, req)
 	return writeStatus(s.logger, "update status failed", status, err)
 }
 
-// ArchiveStatus soft-deletes the status after moving its tasks to
-// reassignTo ("" = the create-default target). The last-of-type guards
-// arrive as refusals.
+// ArchiveStatus soft-deletes the status after moving its tasks to reassignTo ("" = the
+// create-default target); the last-of-type guards arrive as refusals.
 func (s *CatalogService) ArchiveStatus(ctx context.Context, id, reassignTo string) (ArchiveResult, error) {
 	if err := s.repo.ArchiveStatus(ctx, id, reassignTo); err != nil {
 		if refusal, ok := AsRefusal(err, "no such status"); ok {

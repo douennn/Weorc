@@ -7,10 +7,8 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// The status model: type ∈ open|done|
-// cancelled + the blocking flag. Cancelled is terminal-but-not-done
-// everywhere except the completion record (completed_at, performance
-// counts); own-held work leaves the ladder through its own blocking flag.
+// The status model: cancelled is terminal-but-not-done everywhere except completed_at and
+// performance counts; own-held work leaves the ladder through its own blocking flag.
 
 func TestCancelledIsTerminalButNotDone(t *testing.T) {
 	ctx := context.Background()

@@ -8,16 +8,8 @@ import { goalActions } from "@/lib/goals";
 import { useTaskActions } from "@/lib/taskActions";
 import { useGoals, useStatuses, useSizes, useTasks } from "@/lib/store";
 
-// The goals page: two modes on one URL, review top to bottom. `?goal=<id>`
-// IS the open goal — the review view (back, completed tasks, notes);
-// without it the card list renders under the page-owned header. The param
-// is page state, not rooting: the sidebar switcher never carries it, and an
-// id the load doesn't contain is not a goal — silent fallback to the list
-// (unlike `?root=`, no world narrows, so there is nothing to announce).
-// No task gestures live on this page — completing and untagging belong to
-// the tree and the board. The deep-edit modal's done-status save is the one
-// exception (it routes through the sweep-aware complete), so the sweep
-// prompt mounts here too — same seam as every other modal-mounting page.
+// The goals page: two modes on one URL — `?goal=<id>` IS the open goal (the review view),
+// without it the card list renders under the page-owned header; the param is page state, not rooting (the sidebar never carries it, and an unknown id silently falls back to the list — unlike `?root=`, no world narrows, so nothing to announce); no task gestures live here except the deep-edit save (sweep-aware), so the sweep prompt mounts here too.
 export default function GoalsPage() {
   const records = useTasks();
   const goals = useGoals();

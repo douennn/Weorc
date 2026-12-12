@@ -1,9 +1,5 @@
-// HoldLabels — the derived hold vocabulary's one visual home. Orange is the
-// hold color everywhere (the status color, the held dot, these labels), and
-// the shape carries the meaning: BLOCKED is a filled-light badge (a state
-// this task is in), BLOCKERS is an outline badge (a tag about what sits
-// beneath it — the tag language the goal chips use). Display-only: nothing
-// here changes completion, drag, or edits.
+// HoldLabels — the hold vocabulary's one visual home. Orange is the hold color everywhere;
+// shape carries meaning: BLOCKED is a filled-light badge (a state this task is in), BLOCKERS an outline badge (a tag about what sits beneath). Display-only.
 import { Badge } from "@mantine/core";
 import type { TaskRecord } from "@/lib/types";
 import { HOLD_COLOR } from "@/lib/views";

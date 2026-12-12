@@ -27,22 +27,13 @@ interface ParsedLine {
    * the wire (same name-language seam as sizes). */
   statusName: string | null;
   indentLevel: number;
-  /** Which earlier line this one nests under (nearest shallower line), or
-   * null for top level. Parse resolves structure; the composer threads the
-   * server ids as responses arrive. */
+  /** Which earlier line this one nests under (nearest shallower line), or null for top level.
+   * Parse resolves structure; the composer threads the server ids as responses arrive. */
   parentLineIndex: number | null;
 }
 
-/**
- * Parse a line of quick-add input into title + tokens.
- * Conservative recognition — only exact existing goal/size/status names,
- * p1-p4, //description, NL dates. Tokens claim character ranges
- * in extraction priority — description (the trailing // swallows the rest of
- * the line), start (the sigil claims before its inner date word can),
- * goal, priority, size, status, date — and any candidate overlapping a claimed range
- * is dropped, so the cleaned title can never be corrupted by two tokens
- * fighting over the same characters.
- */
+/** Parse a line of quick-add input into title + tokens. Conservative recognition — only exact
+ * existing goal/size/status names, p1-p4, //description, NL dates; tokens claim character ranges in extraction priority (description swallows the rest of the line; start claims before its inner date word can) and any overlapping candidate is dropped, so the cleaned title can never be corrupted by two tokens fighting over the same characters. */
 export function parseLine(line: string, goals: Goal[], sizes: Size[] = [], statuses: Status[] = []): ParsedLine {
   // A trailing //description swallows everything after it — only text before
   // the sigil is scanned for other tokens.
@@ -52,12 +43,8 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = [], statu
 
   const candidates: ParsedToken[] = [];
 
-  // `>date` (retired start): the sigil must start a token and the text
-  // right after it must open with a full NL date — ">soon" stays title.
-  // The claim DROPS the token: the sigil only ever set the start date,
-  // which retired with the column, so nothing is extracted — but the range
-  // still goes, which keeps the date from falling through to the due rule
-  // and keeps the sigil out of the title.
+  // `>date` (retired start): the sigil must start a token and the text right after it must open
+  // with a full NL date (">soon" stays title). The claim DROPS the token (nothing is extracted) while the range still goes — that keeps the date from falling through to the due rule and the sigil out of the title.
   for (const m of scanned.matchAll(/(^|\s)(>)([a-z\d])/gi)) {
     const sigilIndex = m.index! + m[1]!.length;
     const rest = scanned.slice(sigilIndex + 1);
@@ -116,11 +103,8 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = [], statu
     }
   }
 
-  // `@status` — the live catalog's names only (never auto-create: an
-  // unknown @word stays title, and "me@example.com" never claims — the @
-  // must open the token and the name must end it, whitespace-bounded like
-  // goals). Prefix overlaps ("Do" vs "Doing") resolve longest-first at
-  // each position.
+  // `@status` — the live catalog's names only: an unknown @word stays title and
+  // "me@example.com" never claims (the @ must open the token and the name must end it, whitespace-bounded like goals); prefix overlaps ("Do" vs "Doing") resolve longest-first at each position.
   const statusMatches: { idx: number; tag: string; name: string }[] = [];
   for (const status of statuses) {
     const tag = `@${status.name.toLowerCase()}`;
@@ -147,9 +131,8 @@ export function parseLine(line: string, goals: Goal[], sizes: Size[] = [], statu
     candidates.push({ type: "date", value: d.text, start: d.index, end: d.index + d.text.length });
   }
 
-  // Claim ranges in positional order; a candidate overlapping an already
-  // claimed range is dropped. (Containment cases resolve by position: a
-  // goal tag starts before any priority carved out of it, e.g. #p2-launch.)
+  // Claim ranges in positional order; a candidate overlapping an already claimed range is
+  // dropped. (Containment resolves by position: a goal tag starts before any priority carved out of it, e.g. #p2-launch.)
   candidates.sort((a, b) => a.start - b.start || a.end - b.end);
   const claimed: ParsedToken[] = [];
   let claimedEnd = -1;
@@ -202,12 +185,8 @@ interface NLDateResult {
   index: number;
 }
 
-/**
- * Every NL date in the text, in positional order — disjoint patterns (ISO,
- * month+day, word forms), merged and sorted; a month name alone is not a
- * date ("janitorial" must survive). The retired start sigil claims its own copy;
- * the first date left over becomes the due date.
- */
+/** Every NL date in the text, in positional order — disjoint patterns (ISO, month+day, word
+ * forms), merged and sorted; a month name alone is not a date ("janitorial" must survive); the first date left over becomes the due date. */
 function findNLDates(text: string): NLDateResult[] {
   const lower = text.toLowerCase();
   const found: NLDateResult[] = [];
@@ -275,11 +254,8 @@ function parseDateToISO(text: string): string | null {
   return null;
 }
 
-/**
- * Parse multi-line input. Lines starting with Tab are nested under the
- * nearest earlier line with a smaller indent — resolved here as a line
- * index, never as a server id.
- */
+/** Parse multi-line input. Lines starting with Tab are nested under the nearest earlier line
+ * with a smaller indent — resolved here as a line index, never as a server id. */
 export function parseMultiLine(input: string, goals: Goal[], sizes: Size[] = [], statuses: Status[] = []): ParsedLine[] {
   const lines = input.split("\n");
   const parsed = lines.map((line) => {
@@ -293,9 +269,8 @@ export function parseMultiLine(input: string, goals: Goal[], sizes: Size[] = [],
     const indent = parsed[i]!.indentLevel;
     let parent: number | null = null;
     for (let j = i - 1; j >= 0; j--) {
-      // Skip unsaveable lines (blank/tokens-only): nesting resolves across
-      // the lines that will actually be created, so a blank line in a paste
-      // never shifts a child onto the wrong parent.
+      // Skip unsaveable lines (blank/tokens-only): nesting resolves across the lines that will
+      // actually be created, so a blank line in a paste never shifts a child onto the wrong parent.
       if (parsed[j]!.indentLevel < indent && parsed[j]!.title.trim() !== "") {
         parent = j;
         break;

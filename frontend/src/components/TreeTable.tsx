@@ -53,19 +53,13 @@ import { SearchBox } from "@/components/SearchBox";
 import { DueFilter, GoalsFilter, InboxFilter, PriorityFilter, ProgressFilter, SizeFilter, SpanFilter, StatusFilter } from "@/components/ColumnFilters";
 import classes from "@/components/TreeTable.module.css";
 
-// dnd-kit derives its context values with useMemo over the IDENTITY of these
-// props: `useSensor` memoizes on `[sensor, options]` and
-// `useMeasuringConfiguration` on the inner config object. Written inline they
-// are new objects on every render, so every context value is new and every
-// row — each of which calls useDraggable/useDroppable — re-renders no matter
-// how stable its own props are. Hoisted so the identities are stable and the
-// memoized rows can actually gate.
+// dnd-kit memoizes its context values on prop identity: written inline, every render
+// makes new objects and every row re-renders; hoisted so the identities are stable and the memoized rows can gate.
 const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
 const TREE_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 
-// The header's plain column label — the same dimmed small caps a sortable
-// column shows inside its sort button and an unsortable one shows on its
-// own, so both spell it once.
+// The header's plain column label — the same dimmed small caps a sortable column shows
+// inside its sort button and an unsortable one shows on its own, so both spell it once.
 const HEADER_LABEL_STYLE: React.CSSProperties = { fontSize: 12, fontWeight: 500, color: "var(--mantine-color-dimmed)" };
 
 interface TreeTableProps {
@@ -84,22 +78,8 @@ interface TreeTableProps {
   onRootHere: (task: TaskRecord) => void;
 }
 
-// The tree view's state owner. Transient state —
-// query, sort, collapse — is component-local; filters and column prefs
-// persist via useViewPrefs. Row production runs through
-// lib/table.flattenVisible: filter-in-place, force-expand while querying,
-// sibling sort. The rows render as the approved Sheet table (sticky header,
-// comfortable rows). Every gesture is wired: the status-cell complete,
-// title→edit-modal, row menu/archive, the structure writes, the cell
-// editors, and the add-child/edit-details modals. Selection is
-// dropped outright.
-//
-// The dnd shell keeps the context ABOVE
-// the table so rows register with one shared context; handle-only sensors
-// (8px activation) so clicks stay native; forgiving
-// pointerWithin collisions (the grip's translated rect misses flat adjacent
-// rows); MeasuringStrategy.Always so the tree's height is fresh at drop
-// time; drop semantics route through the pure core (lib/actions).
+// The tree view's state owner: transient state (query/sort/collapse) is component-local,
+// filters and column prefs persist via useViewPrefs. The dnd shell keeps context above the table: handle-only sensors (clicks stay native), forgiving pointerWithin, Always-measuring for a fresh height at drop; drop semantics route through lib/actions.
 export function TreeTable({ records, rootId, statuses, sizes, goals, actions, onRootHere }: TreeTableProps) {
   const sensors = useSensors(useSensor(PointerSensor, POINTER_SENSOR_OPTIONS));
   // The row lifted whole: rect + grip→row correction read from the activator
@@ -119,12 +99,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   const [sort, setSort] = useState<SortState | null>(null);
   const [collapse, setCollapse] = useState<Set<string>>(() => new Set());
 
-  // A create under a folded parent lands hidden — the landing cue would
-  // flash nothing. Any newly-arrived record whose parent is folded unfolds
-  // that parent, so every insert path (the band's child act, the row menu's
-  // Add child…) shows what it created where it was asked for. The ids are
-  // diffed against the previous records so an unrelated write never
-  // unfolds a parent the user folded on purpose.
+  // A create under a folded parent lands hidden, so newly-arrived records unfold their folded
+  // parent; ids are diffed against the previous records so an unrelated write never unfolds one on purpose.
   const knownIds = useRef<Set<string> | null>(null);
   const pendingUnfolds = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -136,10 +112,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
       }
     }
     if (pendingUnfolds.current.size === 0) return;
-    // Deferred a frame — setState belongs in a callback, not the effect
-    // body (the same seam InsertBand's first measure uses). The pending set
-    // survives a records change landing before the frame does, so a rapid
-    // second write cannot swallow the first one's unfold.
+    // Deferred a frame — setState belongs in a callback, not the effect body; the pending set
+    // survives a records change landing before the frame, so a rapid second write cannot swallow the first unfold.
     const frame = requestAnimationFrame(() => {
       const unfolds = pendingUnfolds.current;
       pendingUnfolds.current = new Set();
@@ -158,22 +132,15 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   }, [records]);
   const { prefs, setFilters, setColumns, setWidths } = useViewPrefs();
 
-  // Column resizing: a drag previews the
-  // width live and commits it to the persisted prefs on release;
-  // double-clicking the handle resets the column (drops the entry — flex
-  // shares again). The ref carries the drag's value so the commit reads a
-  // current number, not a stale closure.
+  // Column resizing: the drag previews live and commits to the persisted prefs on release
+  // (double-click drops the entry so flex shares again); the ref carries the drag's value so the commit reads a current number, not a stale closure.
   const [liveWidth, setLiveWidth] = useState<{ id: ColumnId; width: number } | null>(null);
   const liveWidthRef = useRef<{ id: ColumnId; width: number } | null>(null);
   const resizeRef = useRef<{ id: ColumnId; startX: number; startWidth: number } | null>(null);
   const [resizing, setResizing] = useState(false);
 
-  // The drag cursor follows the drag state instead of being written into
-  // document.body from a handler: a handler write would mutate a value
-  // outside React's knowledge, so the state is derived and an effect owns
-  // the body — the shape that makes the mutation declarative rather than
-  // hidden. Cleanup restores the cursor even if the drag is interrupted by
-  // an unmount.
+  // The drag cursor follows derived state with an effect owning document.body — a handler
+  // write would mutate outside React's knowledge; cleanup restores the cursor on an interrupted drag.
   useEffect(() => {
     if (!resizing) return;
     document.body.style.cursor = "col-resize";
@@ -194,9 +161,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
 
   const world = useMemo(() => worldNodes(buildTree(records), rootId), [records, rootId]);
 
-  // The table grows to fit its enabled columns and scrolls horizontally
-  // instead of squashing the flex columns (title/goals) to zero when the
-  // fixed column set overflows the container.
+  // The table grows to fit its enabled columns and scrolls horizontally instead of squashing
+  // the flex columns (title/goals) to zero when the fixed column set overflows.
 
   // What the colgroup renders: the live drag width lands before the
   // persisted map so the header tracks the pointer.
@@ -268,14 +234,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
     });
   }, [world, collapse, query, prefs.filters, sort, statusRank, sizeRank]);
 
-  // The leading controls column auto-fits its content (it holds a
-  // grip and a chevron — no wasted width, no resize grip of its own):
-  // grip 14 + gap 5 + chevron 16, the cell's 12px side paddings, plus the
-  // deepest VISIBLE indent (18px per level — collapses shrink it back) and
-  // the leading cell's 24px side padding. The header's collapse-all/
-  // expand-all pair sets the floor. A <col> width is the BORDER box —
-  // padding must be inside it, or the browser renders the column wider
-  // than asked and the surplus gets redistributed over every neighbour.
+  // The leading controls column auto-fits its content (grip, chevron, deepest visible indent).
+  // A <col> width is the BORDER box — padding must be inside it, or the browser renders the column wider and redistributes the surplus over every neighbour.
   const maxDepth = rows.reduce((m, r) => Math.max(m, r.depth), 0);
   const leadingWidth = Math.max(96, 59 + maxDepth * 18);
 
@@ -286,16 +246,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
     [columns, effectiveWidths, leadingWidth],
   );
 
-  // The space the table has to fill: the ScrollContainer's INNER box — the
-  // table's own containing block (it carries the 980px floor, and its width
-  // shrinks when a vertical scrollbar appears, which the scrollport's own
-  // border box would not report). The table spans it because a sticky cell
-  // never leaves its row: at the declared width alone the row stops where
-  // the columns stop, stranding the rail mid-view on a wide screen.
-  // Measured before paint (layout effect) so the first frame is already
-  // right; the observer keeps it current across window resizes, sidebar
-  // collapses, and scrollbar toggles. jsdom reports 0 — no layout — which
-  // leaves the declared width in charge there.
+  // The space the table fills is the ScrollContainer's INNER box (it shrinks when a vertical
+  // scrollbar appears; the border box would not report it); a sticky cell never leaves its row, so the row spans the visible width — jsdom reports 0, declared width wins there.
   const tableRef = useRef<HTMLTableElement>(null);
   const [scrollportWidth, setScrollportWidth] = useState(0);
   useLayoutEffect(() => {
@@ -309,53 +261,28 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
     return () => observer.disconnect();
   }, []);
 
-  // Exact colgroup widths — every column explicit (the neighbour bug:
-  // resizing A also resized its NEIGHBOUR). The browser redistributes any
-  // surplus between the table's width and the sum of the <col> widths over
-  // ALL columns, so the sum must equal the width EXACTLY.
-  //
-  // The widths are the DECLARED widths, not measured boxes: Mantine's
-  // global reset sets `box-sizing: border-box` on every element, so a <col>
-  // width already includes the cell's 24px of `horizontalSpacing` padding.
-  // Fixed columns take their effective width; the flexible columns
-  // (title/goals) split what remains in proportion to their minimums, the
-  // last one taking the rounding remainder. A drag therefore moves space
-  // only between the dragged column and the flex ones.
+  // Exact colgroup widths: the browser redistributes any surplus over ALL columns (the
+  // neighbour bug), so the sum must equal the width exactly; Mantine's border-box reset means a <col> width includes the cell's padding.
 
-  // The table's target width: the declared sum, floored so a narrow
-  // viewport scrolls instead of crushing the columns, and floored to the
-  // measured space as well — the rail is sticky, and a sticky cell never
-  // leaves its own row, so the row itself has to span the visible width for
-  // the ⋮ + root button to float at the view's right edge. Computed inline
-  // rather than memoized — it feeds `widths`, which is the only consumer, so
-  // a memo here would cache a value that is read exactly once per render.
+  // The table's target width is floored to the measured space: the rail is sticky and the row
+  // must span the visible width for the ⋮ + root button to float at the view's edge; computed inline — it is read exactly once per render.
   const fixedSum = columns.reduce((s, c) => s + (colWidth(c, effectiveWidths) ?? 0), 0);
   const totalMin = columns
     .filter((c) => colWidth(c, effectiveWidths) === undefined)
     .reduce((s, c) => s + flexMinWidth(c), 0);
   const tableWidth = Math.max(minTableWidthValue, fixedSum + leadingWidth + TRAILING_FRAME + totalMin, scrollportWidth);
 
-  // Every column's explicit width — the sum equals tableWidth exactly, so
-  // the browser has no slack to hand to the neighbours. Plain, not memoized:
-  // it is read once per render (the colgroup), so a memo would cache a value
-  // nobody else asks for.
+  // Every column's explicit width — plain, not memoized: it is read once per render (the
+  // colgroup), so a memo would cache a value nobody else asks for.
   const widths = planColumnWidths(columns, effectiveWidths, tableWidth, leadingWidth);
 
-  // The rail's own <col> takes whatever the plan leaves — the flex columns'
-  // share is already subtracted, so this is TRAILING_FRAME, plus the span's
-  // surplus when every column is pinned and no flex column can absorb it.
-  // The rail absorbs that case rather than leaving a gap for the browser to
-  // spread over pinned neighbours (which would drag the rendered widths off
-  // their declared ones).
+  // The rail's <col> takes whatever the plan leaves — including the span's surplus when every
+  // column is pinned: the rail absorbs it rather than leaving a gap for the browser to spread over pinned neighbours.
   const trailingWidth = tableWidth - leadingWidth - columns.reduce((s, c) => s + (widths.get(c.id) ?? 0), 0);
 
   const filtering = query.trim() !== "" || contentFiltersActive(prefs.filters);
-  // The bands hide whenever the screen would lie about where the task
-  // lands: a sibling sort reorders the display, and a query/filter can
-  // make the new row invisible the moment it appears. An empty account
-  // hides them entirely — the first-run welcome owns that space (the
-  // band's own empty-tree arm still serves a rooted view whose subtree is
-  // empty but has records behind it).
+  // The bands hide whenever the screen would lie about where the task lands: a sibling sort
+  // reorders the display, and a query/filter can make the new row invisible the moment it appears.
   const bandsSuppressed = sort !== null || filtering || records.length === 0;
 
   const onToggleCollapse = useCallback((id: string) => {
@@ -377,23 +304,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
     [prefs.columns, setColumns],
   );
 
-  // The row handler set — truthful intent handlers from the task-actions
-  // adapter, mapped to the rows' narrower interface. The row handlers
-  // widen as more affordances land.
-  //
-  // The adapter's identity is deliberately NOT a dependency. The bag carries
-  // live modal targets — the pages read moveTarget / addChildTarget off it —
-  // so it must hand out a fresh object whenever a target changes, and opening
-  // a modal is exactly a moment when no row prop has changed. Depending on it
-  // would rebuild this set on every modal open and push every row through the
-  // gate for nothing. Each handler reads the adapter through a ref at CALL
-  // time instead, so this set is keyed on the two things that do change what
-  // a row renders: the records, and the page's root callback.
-  //
-  // Call time, not memo time: a store write lands new records and a new
-  // adapter in the same render, and a value captured while this memo runs
-  // would still be the previous one — an indent resolved against records the
-  // write has already replaced.
+  // The row handler set: truthful intent handlers from the task-actions adapter, mapped to
+  // the rows' narrower interface. The adapter's identity is deliberately NOT a dependency (its bag carries live modal targets — depending on it would rebuild this set on every modal open), so handlers read it through a ref at CALL time, keyed on records + the root callback (a memo capture would hold the previous one).
   const actionsRef = useRef(actions);
   useLayoutEffect(() => {
     actionsRef.current = actions;
@@ -520,29 +432,16 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
         />
         <ColumnsMenu columns={prefs.columns} onToggle={onToggleColumn} />
       </Group>
-      {/* The header stays through both emptinesses — the empty state is a
-          row inside the table, not a swap-out (sort, filters remain
-          reachable to loosen the query; the first-run row points at the
-          capture bar). */}
-      {/* The wrapper is the horizontal scrollport: its minWidth is the
-          980px FLOOR, deliberately below the live table width — at the
-          minWidth={tableWidth} the wrapper never scrolled internally
-          (the page did instead), which is why the sticky trailing rail
-          would have pinned to the table's own off-screen
-          edge. Wide viewports: the table spans the wrapper (the flex
-          columns take the span), so the rail's row reaches the wrapper's
-          right edge and the rail floats at the view's edge; narrow: the
-          wrapper scrolls and the rail sticks to it. */}
+      {/* The wrapper is the horizontal scrollport; its minWidth floor is deliberately below the
+          live table width — at minWidth={tableWidth} it never scrolled and the rail pinned to the table's off-screen edge; wide viewports the table spans it, narrow ones it scrolls and the rail sticks. */}
       <Table.ScrollContainer
         minWidth={MIN_TABLE_WIDTH}
         type="native"
         data-testid="tree-scroll"
         // Production seam: InsertBand measures against this scrollport.
         data-tree-scroll
-        // Fills the flex column: the wrapper is BOTH scrollports
-        // now — horizontal (columns) and vertical (rows) — and the sticky
-        // header sticks to its top edge. Full height even with few rows, so
-        // the scrollbar always lives at the table's right/bottom edge.
+        // Fills the flex column: the wrapper is BOTH scrollports — horizontal (columns) and
+        // vertical (rows), sticky header to its top edge; full height keeps the scrollbar at the table's right/bottom edge.
         style={{ flex: 1, minHeight: 0 }}
       >
         <Table
@@ -580,11 +479,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
               {columns.map((c, i) => (
                 <Table.Th key={c.id}>
                   {headerCell(c)}
-                  {/* No grip on the LAST field column: its right edge IS the
-                      rail's edge, so a drag line there reads as a resize
-                      handle for the pinned lane — a fixed frame that never
-                      resizes. The column keeps its width model (flex share or
-                      declared); it just can't be hand-resized. */}
+                  {/* No grip on the LAST field column: its right edge IS the rail's edge, so a
+                      drag line there reads as a resize handle for the pinned lane — a fixed frame that never resizes. */}
                   {i < columns.length - 1 && (
                     <ResizeHandle
                       column={c}
@@ -596,9 +492,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
                   )}
                 </Table.Th>
               ))}
-              {/* The header cell of the sticky trailing rail — Mantine's
-                  sticky header keeps the top axis; the module class adds
-                  the right one, so the corner never scrolls away. */}
+              {/* The sticky rail's header cell: Mantine's sticky header keeps the top axis, the
+                  module class adds the right one, so the corner never scrolls away. */}
               <Table.Th className={classes.trailingCell} />
             </Table.Tr>
           </Table.Thead>
@@ -606,10 +501,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
             {rows.length === 0 ? (
               <Table.Tr>
                 <Table.Td colSpan={columns.length + 2}>
-                  {/* The header stays through both emptinesses — the state is
-                      a row inside the table, not a swap-out: a query keeps
-                      its "no matches" answer, and a first-run account gets
-                      the shared welcome instead of a bare grid. */}
+                  {/* The header stays through both emptinesses — the empty state is a row
+                      inside the table, not a swap-out (sort and filters stay reachable). */}
                   {filtering ? (
                     <Text size="sm" c="dimmed" data-testid="tree-no-matches" py="md">
                       No tasks match.
@@ -636,11 +529,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
         </Table>
       </Table.ScrollContainer>
       </Stack>
-      {/* The insertion band — hover a seam or the tail; the pointer's x
-          picks the act (centre = add child, outside = add task). Fixed
-          layer over the scrollport; the flash it triggers rides the row
-          through flashId. Suppressed while the screen would lie (sort /
-          filter) or while a drag owns the pointer. */}
+      {/* The insertion band: the pointer's x picks the act (centre = add child, outside = add
+          task); suppressed while the screen would lie (sort/filter) or a drag owns the pointer. */}
       <InsertBand
         rows={rows}
         records={records}
@@ -685,11 +575,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   );
 }
 
-// ResizeHandle: the header's right-edge grip for one field column.
-// Pointer capture keeps the drag alive outside the header; double-click
-// resets the column to its default width. The leading/trailing frames are
-// not resizable, and neither is the LAST field column — its right edge is
-// the rail's edge, where a grip would read as a handle for the rail.
+// ResizeHandle: the header's right-edge grip for one field column. Pointer capture keeps
+// the drag alive outside the header (double-click resets); frames and the last field column are not resizable — its right edge is the rail's edge.
 function ResizeHandle({
   column,
   onStart,
@@ -750,9 +637,8 @@ function SortHeader({
   );
 }
 
-// ColumnsMenu: every field column as a checklist (the frame columns —
-// leading controls, trailing row menu — are structural, never toggled).
-// Selections persist via useViewPrefs.
+// ColumnsMenu: every field column as a checklist (the frame columns — leading controls,
+// trailing row menu — are structural, never toggled); selections persist via useViewPrefs.
 function ColumnsMenu({ columns, onToggle }: { columns: ColumnPrefs; onToggle: (id: ColumnId) => void }) {
   return (
     <Menu withinPortal position="bottom-end" shadow="md" closeOnClickOutside>
@@ -795,10 +681,8 @@ function ColumnsMenu({ columns, onToggle }: { columns: ColumnPrefs; onToggle: (i
   );
 }
 
-// TopLevelDropZone: the drag-side Outdent — a slim dashed strip under the
-// tree that takes the dragged task back to the top level. Rendered only
-// while a drag is live; it lights up like every other drop target. Its id is
-// the module's TOP_LEVEL_DROP_ID — the semantics live in resolveTreeDrop.
+// TopLevelDropZone: the drag-side Outdent — a slim dashed strip taking the dragged task
+// back to the top level, rendered only while a drag is live; its id is the module's TOP_LEVEL_DROP_ID (semantics live in resolveTreeDrop).
 function TopLevelDropZone() {
   const { setNodeRef, isOver } = useDroppable({ id: TOP_LEVEL_DROP_ID });
   return (

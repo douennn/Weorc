@@ -11,18 +11,14 @@ export interface AddChildModalProps {
   submitLabel?: string;
   onClose: () => void;
   onSave: (title: string) => Promise<boolean>;
-  /** The second button: create, then open the deep-edit modal on the new
-   *  task. Rendered only when given — the flows without it keep
-   *  their exact surface. */
+  /** The second button: create, then open the deep-edit modal on the new task; rendered only
+   * when given — the flows without it keep their exact surface. */
   onSaveAndEdit?: (title: string) => Promise<boolean>;
   adding: boolean;
 }
 
-// AddChildModal: the row menu's "Add child…" flow, and the
-// insertion band's title prompt
-// with retargeted copy.
-// Title-only capture, matching the bottom bar's one-liner spirit;
-// Enter saves, Escape closes.
+// AddChildModal: the row menu's "Add child…" flow, and the insertion band's title prompt with
+// retargeted copy; title-only capture matching the bottom bar's one-liner spirit — Enter saves, Escape closes.
 export function AddChildModal({ task, heading, submitLabel, onClose, onSave, onSaveAndEdit, adding }: AddChildModalProps) {
   const [value, setValue] = useState("");
   const title = heading ?? (task ? `Add child to ${task.title}` : "Add task");
@@ -57,11 +53,8 @@ export function AddChildModal({ task, heading, submitLabel, onClose, onSave, onS
             value={value}
             onChange={(e) => setValue(e.currentTarget.value)}
             data-testid="add-child-title-input"
-            // Mantine's Modal owns focus while it is open and targets
-            // [data-autofocus] explicitly — React's autoFocus gets moved
-            // off by the trap (it landed back on the row-menu button), which
-            // is why the deep-edit modal's title carries this attribute.
-            // useRefocusOnOpen re-takes it from the menu's late return.
+            // Mantine's Modal owns focus and targets [data-autofocus] explicitly — React's
+            // autoFocus gets moved off by the trap (it landed back on the row-menu button); useRefocusOnOpen re-takes it from the menu's late return.
             data-autofocus
             ref={inputRef}
           />

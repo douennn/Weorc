@@ -88,15 +88,11 @@ func TestNextUpLess(t *testing.T) {
 	})
 }
 
-// TestNextUpReadsTheViewersLocalDay pins the ladder's day against a fixed
-// NON-UTC zone. This machine and CI run UTC, where a UTC-based ladder day
-// and the local day read the same — no test on a UTC box can tell them apart —
-// so the zone is chosen to differ from UTC at this instant, and each of the
-// two assertions catches a UTC reading in one of the two zone directions.
+// Pins the ladder's day against a fixed non-UTC zone: on a UTC box a UTC-based day and
+// the local day read the same, so no test there can tell them apart — the zone must differ.
 func TestNextUpReadsTheViewersLocalDay(t *testing.T) {
-	// Ahead of UTC from 10:00 on (local date = UTC date + 1), behind it
-	// before then (local date = UTC date − 1): one of the two always makes
-	// the days differ, so the rules can never agree inside this test.
+	// One of the two zone directions always makes the local and UTC days differ,
+	// so the rules can never agree inside this test.
 	offset := -12 * 3600
 	if time.Now().UTC().Hour() >= 10 {
 		offset = 14 * 3600

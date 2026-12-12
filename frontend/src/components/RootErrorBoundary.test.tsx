@@ -5,13 +5,8 @@ import { renderWithRouter } from "@/test/render";
 import RootErrorBoundary from "@/components/RootErrorBoundary";
 import type { RouteObject } from "react-router";
 
-// The boundary's own branches, driven through the render seam with a
-// purpose-built route tree (hand-rolled routers are banned — this goes
-// through renderWithRouter like every other test). The dataset-loader
-// refusal path — the boundary's main job — is already pinned by
-// data-loading.test.tsx; this file covers what nothing else touches:
-// route responses, thrown non-Errors, the dev-only stack, and the
-// Try again link.
+// The boundary's own branches, driven through the render seam (hand-rolled routers are banned);
+// the dataset-loader refusal path is already pinned by data-loading.test.tsx — this file covers route responses, thrown non-Errors, the dev-only stack, and the Try again link.
 
 function boundaryRoutes(...boom: RouteObject[]): RouteObject[] {
   return [

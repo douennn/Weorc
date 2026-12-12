@@ -3,9 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { notifications } from "@mantine/notifications";
 import { useSuccessTick } from "./successTick";
 
-// The tick's contract: a landed action swaps the button to a green check
-// for the window, then reverts; a failed or thrown action never ticks
-// (the toast carries it); an unmounted button's window is cleared.
+// The tick's contract: a landed action swaps the button to a green check for the window, then
+// reverts; a failed or thrown action never ticks (the toast carries it); an unmounted button's window is cleared.
 
 function Probe({ action }: { action: () => Promise<boolean> }) {
   const tick = useSuccessTick();

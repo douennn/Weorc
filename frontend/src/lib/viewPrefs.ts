@@ -1,8 +1,5 @@
-// lib/viewPrefs.ts — persistence for the table view's preferences (the
-// persisted set: filters + columns + column widths). One versioned
-// localStorage key; corrupt or ill-typed data falls back to defaults field
-// by field. Query, sort, and collapse are transient and never touch
-// storage.
+// lib/viewPrefs.ts — persistence for the table view's preferences (filters + columns + column
+// widths) behind one versioned localStorage key, with corrupt or ill-typed data falling back to defaults field by field; query, sort and collapse are transient and never touch storage.
 import { create } from "zustand";
 import {
   COLUMN_DEFS,
@@ -104,12 +101,8 @@ export function saveViewPrefs(prefs: ViewPrefs): void {
   }
 }
 
-// One home for the persisted prefs: two consumers over per-caller
-// localStorage snapshots would diverge silently and overwrite each other's
-// key on their first write — a failure that only surfaces once a second
-// view wants persisted filters (board filters are that second consumer).
-// One store means one snapshot, one
-// write per change, and any number of callers reading the same values.
+// One home for the persisted prefs: two consumers over per-caller localStorage snapshots would
+// diverge silently and overwrite each other's key on first write — surfacing only once a second view wants persisted filters (board filters are that consumer); one store means one snapshot, one write per change.
 interface ViewPrefsStore {
   prefs: ViewPrefs;
   setFilters: (filters: FilterSet) => void;
@@ -118,8 +111,8 @@ interface ViewPrefsStore {
 }
 
 const useViewPrefsStore = create<ViewPrefsStore>()((set, get) => {
-  // The single write path: merge, persist, then publish — so no matter which
-  // setter fired, storage and state always move together.
+  // The single write path: merge, persist, then publish — so no matter which setter fired,
+  // storage and state always move together.
   const patch = (partial: Partial<ViewPrefs>) => {
     const prefs = { ...get().prefs, ...partial };
     saveViewPrefs(prefs);
@@ -139,10 +132,8 @@ export function resetViewPrefs(): void {
   useViewPrefsStore.setState({ prefs: loadViewPrefs() });
 }
 
-// useViewPrefs: the persisted pair + field setters, backed by the store above.
-// The signature is deliberately unchanged, so consumers never learn where the
-// state lives — a second caller gets the same values instead of a second
-// snapshot.
+// useViewPrefs: the persisted pair + field setters, backed by the store above. The signature is
+// deliberately unchanged, so consumers never learn where the state lives — a second caller gets the same values instead of a second snapshot.
 export function useViewPrefs(): {
   prefs: ViewPrefs;
   setFilters: (filters: FilterSet) => void;

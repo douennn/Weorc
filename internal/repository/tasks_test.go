@@ -234,9 +234,8 @@ func TestUpdateValidation(t *testing.T) {
 	})
 }
 
-// TestUpdatePriorityClear pins the clear_priority contract:
-// set lands, absent keeps, clear lands, both is refused, out-of-range set is
-// refused.
+// Pins the clear_priority contract: set lands, absent keeps, clear lands, both is refused,
+// out-of-range set is refused.
 func TestUpdatePriorityClear(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -331,9 +330,8 @@ func strPtr(s string) *string { return &s }
 
 func boolPtr(b bool) *bool { return &b }
 
-// TestCreateAppendsAtBottom pins the position-key seam: create
-// uses the same bottom-of-parent path as move, never the count-derived key —
-// count keys collide with explicit move positions (the undo-replay path).
+// Pins the position-key seam: create uses the same bottom-of-parent path as move, never the
+// count-derived key — count keys collide with explicit move positions (undo replay).
 func TestCreateAppendsAtBottom(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -391,9 +389,8 @@ func TestCreateAppendsAtBottom(t *testing.T) {
 }
 
 func TestInInboxFact(t *testing.T) {
-	// The derived Inbox: untriaged = live root, not
-	// display-done, nothing set. Capture stamps nothing — the predicate is
-	// the whole mechanic.
+	// The derived Inbox: untriaged = live root, not display-done, nothing set. Capture
+	// stamps nothing — the predicate is the whole mechanic.
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
 
@@ -439,9 +436,8 @@ func TestInInboxFact(t *testing.T) {
 		t.Fatal("a root with children should not read untriaged")
 	}
 
-	// The start half of "nothing set" reads the Work Log now: any interval
-	// marks the capture triaged, and the rule re-derives both ways — delete
-	// the last interval and the task reads untriaged again.
+	// The start half of "nothing set" reads the Work Log: any interval marks the capture
+	// triaged, and the rule re-derives both ways — delete the last and it reads untriaged.
 	logged, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Logged capture"})
 	if err != nil {
 		t.Fatalf("create logged: %v", err)
@@ -619,9 +615,7 @@ func TestCompleteSweepSemantics(t *testing.T) {
 		if len(resp.Swept) != 1 || resp.Swept[0].ID != grandchild.Task.ID {
 			t.Fatalf("swept = %v, want grandchild only", resp.Swept)
 		}
-		// Compute-up: done subtree, root's display = Done and not ready (it is
-		// complete via compute-up... the root badge shows ready only when its
-		// own children are done: child is done -> ready).
+		// Compute-up: the root shows Done and ready_to_complete — its children are all done.
 		rootList, _ := tasks.ListTasks(ctx)
 		for _, rec := range rootList {
 			if rec.ID == root.Task.ID {
@@ -728,10 +722,8 @@ func TestPatchBodySemantics(t *testing.T) {
 	})
 
 	t.Run("an empty patch is refused and writes nothing", func(t *testing.T) {
-		// Deterministic clock seam: the
-		// fake advances per call, so a stray write produces a DIFFERENT
-		// timestamp and fails loudly — a frozen clock would make this pin
-		// vacuous.
+		// Deterministic clock seam: the fake advances per call, so a stray write produces
+		// a DIFFERENT timestamp and fails loudly — a frozen clock would make this pin vacuous.
 		tasks.now = advancingClock()
 		t.Cleanup(func() { tasks.now = utilities.NowISO }) // no leak to later subtests
 		created, err := tasks.CreateTask(ctx, testTaskInput("Untouched", "", ""))
@@ -758,9 +750,8 @@ func TestPatchBodySemantics(t *testing.T) {
 	})
 }
 
-// advancingClock is the deterministic fake for the repository's unexported
-// now seam: every call returns the next millisecond, so "wrote nothing" pins
-// compare unequal timestamps instead of racing the wall clock.
+// advancingClock is the deterministic fake for the now seam: every call returns the next
+// millisecond, so "wrote nothing" pins compare unequal timestamps, not the wall clock.
 func advancingClock() func() string {
 	base := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 	n := 0
@@ -770,12 +761,8 @@ func advancingClock() func() string {
 	}
 }
 
-// TestCompletedAtContract pins the completion-time rules the undo replay
-// depends on: the stamp follows the CROSSING into or out
-// of done — an unchanged status never moves it, and neither does a move
-// between two done statuses — while an explicit completed_at restores the
-// snapshot's instant exactly and is refused where the resulting status is
-// not done.
+// Pins the completion-time rules: the stamp follows the CROSSING into or out of done
+// (unchanged never moves it; done→done keeps it); an explicit completed_at restores the snapshot exactly and is refused unless the result is done.
 func TestCompletedAtContract(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -869,8 +856,7 @@ func TestCompletedAtContract(t *testing.T) {
 		if got := completedOf(t, created.Task.ID); got != snapshot {
 			t.Fatalf("completed_at = %q, want the snapshot's %q", got, snapshot)
 		}
-		// And an ordinary edit afterwards must not disturb it — the exact
-		// sequence the audit reported as broken.
+		// An ordinary edit afterwards must not disturb it.
 		title := "Restored time, edited"
 		if _, err := tasks.UpdateTask(ctx, created.Task.ID, models.UpdateTaskRequest{Title: &title}); err != nil {
 			t.Fatalf("title patch: %v", err)
@@ -953,11 +939,8 @@ func TestRestoreSubtree(t *testing.T) {
 		}
 	})
 
-	// A restored task whose parent is still archived would be a live row
-	// the client tree-builder cannot place (not root — it has a parent_id;
-	// not placed — the parent is absent from the live read). Restore is the
-	// caller's explicit act on one subtree; reviving its ancestors is not
-	// part of that act, so the refusal keeps the invariant at the seam.
+	// A restored task whose parent is still archived would be a live row the client
+	// tree-builder cannot place; restore is the caller's act on one subtree — reviving ancestors is not part of it.
 	t.Run("restoring under an archived parent is refused", func(t *testing.T) {
 		child, _ := tasks.CreateTask(ctx, testTaskInput("Second child", root.Task.ID, ""))
 		if _, err := tasks.UpdateTask(ctx, root.Task.ID, models.UpdateTaskRequest{Archive: boolPtr(true)}); err != nil {
@@ -989,11 +972,8 @@ func TestRestoreSubtree(t *testing.T) {
 	})
 }
 
-// TestDateInvariant pins the date-keyed fields: YYYY-MM-DD or refusal at
-// create AND update, and the clear
-// convention — "" nulls the column, so the ladder never reads "" as overdue
-// ("" sorts before every date lexicographically, so an empty stored due_date
-// would outrank every real date).
+// Pins the date-keyed fields: YYYY-MM-DD or refusal at create AND update, and "" nulls the
+// column so the ladder never reads "" as overdue ("" sorts before every date).
 func TestDateInvariant(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -1085,9 +1065,8 @@ func TestDateInvariant(t *testing.T) {
 			}
 		}
 
-		// The cleared task dropped out of the overdue group — the real
-		// overdue task leads it ("" sorts first lexicographically, so a
-		// stored "" would outrank every date).
+		// The cleared task dropped out of the overdue group ("" sorts first
+		// lexicographically, so a stored "" would outrank every date).
 		order = ladderOrder()
 		if posOf(order, willClear.Task.ID) < posOf(order, staysOverdue.Task.ID) {
 			t.Fatal("a cleared due date must not order as overdue — the real overdue task leads it")

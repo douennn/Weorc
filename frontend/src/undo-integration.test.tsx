@@ -7,12 +7,8 @@ import { datasetStubs } from "@/test/dataset";
 import { routes } from "@/routes";
 import type { MutationResponse, TaskRecord } from "@/lib/types";
 
-// Undo end-to-end over the REAL route table —
-// the capture composer calls the real api client, the write applies
-// the MutationResponse to the store (the history entry), and the AppShell's
-// Ctrl+Z / Ctrl+Shift+Z hotkeys drive the replay through the real api
-// client. Only the bindings module is stubbed; the stateful backend
-// converges the reconcile like production.
+// Undo end-to-end over the REAL route table: the capture composer calls the real api client,
+// the write applies the MutationResponse to the store (the history entry), and AppShell's hotkeys drive the replay through the real api client; only the bindings module is stubbed, and the stateful backend converges the reconcile like production.
 
 const { showErrorToastMock } = vi.hoisted(() => ({ showErrorToastMock: vi.fn() }));
 vi.mock("@/lib/notify", () => ({ showErrorToast: showErrorToastMock }));
@@ -41,9 +37,8 @@ const TASK_SEED: TaskRecord = {
   breadcrumbs: [],
 };
 
-// Stateful backend: creates get fresh ids, writes mutate the map (archive
-// keeps fields but leaves the live list — the server's fact), reads serve
-// it.
+// Stateful backend: creates get fresh ids, writes mutate the map (archive keeps fields but
+// leaves the live list — the server's fact), reads serve it.
 function stubBackend() {
   const records = new Map<string, TaskRecord>([["s1", taskStub("s1", "Seed task")]]);
   const wire: Array<{ method: string; id?: string; body: Record<string, unknown> }> = [];

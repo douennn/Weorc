@@ -17,18 +17,8 @@ interface RootBarProps {
   onDismissStale?: () => void;
 }
 
-// RootBar: the view's root state, and the way out of each. One component
-// carries all three, because the failure this feature first read as missing
-// was invisibility from the UNROOTED state — and that is solved by the
-// row's root button, not by anything here.
-//
-// - Unrooted: the trail with Home alone. It shares the rooted layout, so
-//   nothing jumps when the view becomes rooted, and it IS the exit.
-// - Rooted: the ancestor trail. Home is the way back; each ancestor crumb
-//   steps the view up one level, which a single title plus an exit button
-//   could not do without leaving the subtree entirely.
-// - Stale: the URL names a task that is gone, so the view fell back to the
-//   full world and says so. Dismissing is also the way back.
+// RootBar: the view's root state, and the way out of each — one component carries all three
+// because the failure this feature first read as missing was invisibility from the UNROOTED state (solved by the row's root button, not here); the unrooted trail shares the rooted layout so nothing jumps; stale = the URL names a gone task, dismissing is the way back.
 export function RootBar({ rootId, path, resolving, onRoot, onDismissStale }: RootBarProps) {
   if (rootId && !resolving) {
     return (
@@ -49,8 +39,7 @@ export function RootBar({ rootId, path, resolving, onRoot, onDismissStale }: Roo
     );
   }
 
-  // Unrooted renders the same trail with no ancestors: Home alone. Sharing
-  // the component keeps the two states visually identical, so rooting or
-  // unrooting shifts nothing on the page.
+  // Unrooted renders the same trail with no ancestors: Home alone. Sharing the component keeps
+  // the two states visually identical, so rooting or unrooting shifts nothing on the page.
   return <BreadcrumbNav path={path} onRoot={onRoot} />;
 }

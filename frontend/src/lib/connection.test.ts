@@ -4,10 +4,8 @@ import { resetStore, useAppStore } from "@/lib/store";
 import { stubBindings } from "@/test/bindingsStub";
 import { TASK, datasetStubs } from "@/test/dataset";
 
-// The connection watch: a rejected fetch is a lost backend, an answered
-// response never is (whatever its status), and a reconnect re-syncs the
-// slices BEFORE the banner clears. Fake timers drive the interval; the api
-// client runs for real over the bindings stub.
+// The connection watch: a rejected fetch is a lost backend, an answered response never is
+// (whatever its status), and a reconnect re-syncs the slices BEFORE the banner clears. Fake timers drive the interval; the api client runs for real over the bindings stub.
 
 const transportDown = (): never => {
   throw new TypeError("Failed to fetch");

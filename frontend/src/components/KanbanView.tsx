@@ -26,13 +26,8 @@ import {
 } from "@/lib/views";
 import { addFormCollapse } from "@/lib/focus";
 
-// KanbanActions: the board's intent surface. Completion routes through the
-// sweep-aware handler (drag-to-Done IS completion); onMoveStatus changes a
-// card's work status; onReRoot re-roots the board from the card's root
-// button; onAdd creates a task in a column's status under the root;
-// onOpenEdit opens the deep-edit modal (the title click); the four
-// single-field setters back the cards' inline editors — the same intents
-// the tree row's cell editors ride.
+// KanbanActions: the board's intent surface. Completion routes through the sweep-aware
+// handler (drag-to-Done IS completion); the four single-field setters back the cards' inline editors — the same intents the tree row's cell editors ride.
 interface KanbanActions {
   onComplete: (task: TaskRecord, statusID?: string) => void;
   onMoveStatus: (task: TaskRecord, statusID: string) => void;
@@ -54,8 +49,8 @@ interface KanbanViewProps {
   rootId: string | null;
   /** The toolbar's title query (lib/table.matchesQuery). */
   query: string;
-  /** The sort picker's state (null = the ladder default) — owned by the
-   * page toolbar, transient per session; the view owns display order. */
+  /** The sort picker's state (null = the ladder default) — owned by the page toolbar,
+   * transient per session; the view owns display order. */
   sort?: NextUpSort | null;
   actions: KanbanActions;
 }
@@ -88,30 +83,21 @@ type Dragged =
       height: number;
     };
 
-// The board: work statuses are the columns (user-definable — never
-// hardcoded names); the rooted world's leaves are the cards — the ladder's
-// rungs by default (tree order feeds its tiebreak), a picker key re-sorting
-// flat.
+// The board: work statuses are the columns (user-definable — never hardcoded names); the
+// rooted world's leaves are the cards — the ladder's rungs by default, a picker key re-sorting flat.
 export function KanbanView({ records, statuses, sizes, goals, rootId, query, sort, actions }: KanbanViewProps) {
   const columns = useMemo(() => boardColumns(statuses), [statuses]);
   const statusByID = useMemo(() => statusIndex(statuses), [statuses]);
   const tree = useMemo(() => buildTree(records), [records]);
-  // Search: title-only substring over the card itself — the same
-  // matchesQuery the tree filters with. The tree shows a matching parent's
-  // ROW (the board has no parent cards), so a parent-name query matches no
-  // card here; a matching card needs no ancestor context (the board draws
-  // none).
+  // Search: title-only substring over the card itself — the same matchesQuery the tree
+  // filters with; the board draws leaves only, so a parent-name query matches no card here.
   const leaves = useMemo(
     () => flattenLeaves(childrenNodes(tree, rootId)).filter((leaf) => matchesQuery(leaf.task, query)),
     [tree, rootId, query],
   );
   const statusRank = useMemo(() => statusSortRank(statuses), [statuses]);
-  // The default order = the ladder: the rungs over the leaves
-  // in tree order — the ladder's own tree-position tiebreak. An active
-  // picker key re-sorts flat, the same escape Home has. The board draws
-  // leaves only (no parent cards), so the sink rule has nothing to act on.
-  // The comparators read TaskRecord, so the ordering runs on the tasks and
-  // carries their TreeNodes along.
+  // The default order = the ladder over the leaves in tree order (its tree-position
+  // tiebreak); an active picker key re-sorts flat, and leaves-only means the sink rule has nothing to act on.
   const ordered = useMemo(() => {
     const tasks = leaves.map((l) => l.task);
     const ranked = sort ? sortNextUp(tasks, sort, statusRank) : ladderOrder(tasks);
@@ -127,23 +113,17 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
   // Drag-to-status: cards drag with an 8px activation distance (checkbox
   // clicks stay native); columns are the drop targets.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
-  // dnd-kit moves no DOM by itself — the overlay is what follows the cursor.
-  // The overlay box mirrors the grabbed element's measured rect (the card,
-  // or the whole lane): every possible grab point must land INSIDE the
-  // floating box or it hangs away from the cursor.
+  // dnd-kit moves no DOM by itself — the overlay box mirrors the grabbed element's
+  // measured rect: every possible grab point must land INSIDE the floating box or it hangs from the cursor.
   const [dragged, setDragged] = useState<Dragged | null>(null);
-  // The column drag's live placeholder: the previewed id order while a
-  // grip drag is airborne (null outside one). Siblings shift to open the
-  // gap as the pointer moves, and the drop commits exactly this order —
-  // one rank write, the same one the settings drag posts.
+  // The column drag's live placeholder: siblings shift to open the gap as the pointer
+  // moves, and the drop commits exactly this order — one rank write, the same the settings drag posts.
   const [colOrder, setColOrder] = useState<string[] | null>(null);
 
   function onDragStart(event: DragStartEvent) {
     const activeID = String(event.active.id);
-    // dnd-kit's own rect ref is still null when this handler fires (it's
-    // populated by an effect after render) — the activator event's target
-    // IS the grabbed element (the card, or the column's grip), so measure
-    // it right here.
+    // dnd-kit's own rect ref is still null when this handler fires (populated by an effect
+    // after render), so the activator event's target is measured right here.
     const node = (event.activatorEvent.target as Element | null)?.closest?.("[data-column], [data-kanban-card]");
     const rect = node?.getBoundingClientRect();
     if (activeID.startsWith("colhandle:")) {
@@ -151,8 +131,8 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
       // The preview starts at the rendered order; every move slides the
       // carried column into the hovered slot from there.
       setColOrder(columns.map((c) => c.id));
-      // The drag overlay is the lane's own markup, so it measures the lane;
-      // the correction puts the grip-anchored wrapper back at its top-left.
+      // The drag overlay is the lane's own markup, so it measures the lane; the correction
+      // puts the grip-anchored wrapper back at its top-left.
       setDragged(
         column && rect
           ? {
@@ -172,9 +152,8 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
   }
 
   function onDragOver(event: DragOverEvent) {
-    // The live placeholder: slide the carried column to the hovered lane's
-    // slot on every move — the gap previews mid-drag and onDragEnd posts
-    // this order. Card drags never preview (colOrder stays null).
+    // The gap previews mid-drag and onDragEnd posts this order; card drags never preview
+    // (colOrder stays null).
     if (!colOrder) return;
     const activeID = String(event.active.id);
     if (!activeID.startsWith("colhandle:")) return;
@@ -190,14 +169,12 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
 
   function onDragEnd(event: DragEndEvent) {
     setDragged(null);
-    // Column reorder rides the same context: the grip drags a colhandle:*
-    // over the lanes' col:* droppables — resolved before the card path,
-    // which would otherwise ignore it.
+    // Column reorder rides the same context: the grip drags a colhandle:* over the lanes'
+    // col:* droppables — resolved before the card path, which would otherwise ignore it.
     const activeID = String(event.active.id);
     if (activeID.startsWith("colhandle:")) {
-      // The preview already holds the final order — post it when the drag
-      // actually moved the column; a drop that changed nothing writes
-      // nothing (the settings drag's contract too).
+      // The preview already holds the final order — post it only when the drag actually
+      // moved the column; a drop that changed nothing writes nothing.
       const preview = colOrder;
       setColOrder(null);
       if (preview && preview.join("\u0000") !== columns.map((c) => c.id).join("\u0000")) {
@@ -236,19 +213,14 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
       onDragCancel={onDragCancel}
       measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
     >
-      {/* Plain overflow container, not Mantine ScrollArea: dnd-kit measures
-          droppable rects itself and the custom scroll wrapper threw the
-          column geometry off during drag detection. The flex-column chain
-          (region → this → the board) is what makes the columns full-height
-          lanes: each level flex-grows into the next, and basis auto keeps
-          tall content scrollable instead of compressed. */}
+      {/* Plain overflow container, not Mantine ScrollArea: dnd-kit measures droppable rects
+          itself and the custom scroll wrapper threw the column geometry off during drag detection. */}
       <div style={{ overflowX: "auto", display: "flex", flexDirection: "column", flex: "1 0 auto" }}>
         <Group gap="md" align="stretch" wrap="nowrap" style={{ flex: "1 0 auto" }} data-testid="kanban-board">
           {(colOrder ? colOrder.map((id) => columns.find((c) => c.id === id)!) : columns).map((column) =>
             dragged?.kind === "column" && dragged.column.id === column.id ? (
-              // The carried column has lifted out of the row: its slot is
-              // the landing gap — Trello's hole — carrying data-column so
-              // the rendered-order contract holds through the gap.
+              // The carried column has lifted out of the row: its slot is the landing gap —
+              // Trello's hole — carrying data-column so the rendered-order contract holds through it.
               <div
                 key={column.id}
                 data-testid={`kanban-column-gap-${column.id}`}
@@ -278,14 +250,14 @@ export function KanbanView({ records, statuses, sizes, goals, rootId, query, sor
             here (the Paper's own copy below is belt-and-braces). */}
         <DragOverlay dropAnimation={null} style={{ pointerEvents: "none" }}>
           {dragged?.kind === "card" ? (
-            // The card itself, inert: no origin correction — the wrapper
-            // anchors on the card — so only the shared trail applies.
+            // The card itself, inert: CardFace is the presentational half — no origin
+            // correction (the wrapper anchors on the card), so only the shared trail applies.
             <DragOverlayShell testid="kanban-card-drag-overlay" width={dragged.box.width} height={dragged.box.height}>
               <CardFace leaf={dragged.leaf} board={board} actions={actions} />
             </DragOverlayShell>
           ) : dragged?.kind === "column" ? (
-            // The lane, inert: the -8 correction puts the wrapper (anchored
-            // on the grip) back at the lane's origin; flex:1 fills the box.
+            // The lane, inert: a hook-calling copy would render inert under the colliding id;
+            // the wrapper anchors on the grip 8px inside the padding, so the -8 correction returns it to the lane's origin.
             <DragOverlayShell
               testid="kanban-column-drag-overlay"
               width={dragged.width}
@@ -323,9 +295,8 @@ interface ColumnProps {
 
 function KanbanColumn({ column, cards, filtering, board, actions, cardDrag }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id: `col:${column.id}` });
-  // Pointer-only reorder handle (the cards' rule): the keyboard route to
-  // a rank write is the settings list, which answers arrows — hence the
-  // presentation role and the tab-order exit.
+  // Pointer-only reorder handle: the keyboard route to a rank write is the settings list,
+  // which answers arrows — hence the presentation role and the tab-order exit.
   const { setNodeRef: setGripRef, listeners, attributes } = useDraggable({
     id: `colhandle:${column.id}`,
     attributes: { role: "presentation", tabIndex: -1 },
@@ -364,8 +335,8 @@ interface ColumnLaneProps extends ColumnProps {
   dragOverlay?: boolean;
 }
 
-// The lane's markup — KanbanColumn's presentational half, the overlay's copy: a same-id
-// copy renders silently inert since dnd-kit 5.0.0: dead listeners, default role=button/tabIndex=0.
+// The lane's markup — KanbanColumn's presentational half: the overlay renders this, never
+// the hook-calling KanbanColumn, because a copy under the same draggable id renders inert.
 function ColumnLane({ column, cards, filtering, board, actions, over, drag, dragOverlay }: ColumnLaneProps) {
   const [value, setValue] = useState("");
   // The header's "+" becomes the input — one affordance in two states,
@@ -378,28 +349,21 @@ function ColumnLane({ column, cards, filtering, board, actions, over, drag, drag
         minWidth: 220,
         flex: 1,
         borderRadius: 8,
-        // Constant padding so the drop highlight frames the content the way
-        // the tree rows do — the tint and outline breathe instead of hugging
-        // the cards, and nothing shifts when a drag starts. The ring draws
-        // INSIDE the box (offset -2): the board region clips at the RootBar's
-        // edge, and an outside ring slips under that clip while the column is
-        // still fully visible — inset, the indicator's top edge disappears
-        // only when the column's own top edge does.
+        // Constant padding so nothing shifts when a drag starts; the ring draws INSIDE
+        // (offset -2): the board region clips at the RootBar's edge, where an outside ring slips under while the column is still visible.
         padding: 8,
         outline: over ? "2px dashed var(--mantine-primary-color-5)" : undefined,
         outlineOffset: -2,
-        // Lane panel vs white cards: gray-0 makes the column read as a
-        // column even when empty; the primary drop tint still separates from
-        // the neutral lane.
+        // Lane panel vs white cards: gray-0 makes the column read as a column even when
+        // empty; the primary drop tint still separates from the neutral lane.
         backgroundColor: over ? "var(--mantine-primary-color-0)" : "var(--mantine-color-gray-0)",
       }}
       ref={drag?.laneRef}
       data-testid={`kanban-column-${column.id}`}
       data-column={column.name}
     >
-      {/* The header band: the status name as text in its status color over
-          a hairline rule — the lane's title, not a pill — with the count
-          beside it and the add control at the right edge. */}
+      {/* The header band: the status name as text in its status color over a hairline rule —
+          the lane's title, not a pill. */}
       <div
         style={{
           display: "flex",
@@ -445,9 +409,8 @@ function ColumnLane({ column, cards, filtering, board, actions, over, drag, drag
             style={{ width: 150 }}
             onSubmit={async (e) => {
               e.preventDefault();
-              // A successful add keeps the input open for the next one;
-              // Escape (or blurring away an empty draft) sends it back to
-              // the "+".
+              // A successful add keeps the input open for the next one; Escape (or blurring
+              // away an empty draft) sends it back to the "+".
               if (await actions.onAdd(value, column.id)) {
                 setValue("");
               }
@@ -487,9 +450,8 @@ function ColumnLane({ column, cards, filtering, board, actions, over, drag, drag
           ),
         )}
         {cards.length === 0 && (
-          // Empty-lane voice: a quiet fact, not an apology — a lane with
-          // nothing CREATED says so plainly; one the query emptied admits
-          // the narrowing instead.
+          // Empty-lane voice: a quiet fact, not an apology — a lane with nothing CREATED
+          // says so plainly; one the query emptied admits the narrowing instead.
           <Text size="xs" c="dimmed" ta="center" p={4} data-testid={`kanban-empty-${column.id}`}>
             {filtering ? "No matches" : "No tasks yet"}
           </Text>
@@ -513,8 +475,8 @@ interface CardFaceProps extends HTMLAttributes<HTMLDivElement> {
   dimmed?: boolean;
 }
 
-// The card's markup — KanbanCard's presentational half, the overlay's copy: a same-id
-// copy renders silently inert since dnd-kit 5.0.0: dead listeners, default role=button/tabIndex=0.
+// The card's markup — KanbanCard's presentational half: no hooks live here, because a copy
+// under the same draggable id inside the overlay renders inert (the overlay renders this while KanbanCard owns the hook).
 const CardFace = forwardRef<HTMLDivElement, CardFaceProps>(function CardFace(
   { leaf, board, actions, dimmed = false, style, ...paperProps },
   ref,
@@ -522,9 +484,8 @@ const CardFace = forwardRef<HTMLDivElement, CardFaceProps>(function CardFace(
   const task = leaf.task;
   const done = task.is_display_done;
   const ownStatus = board.statusByID.get(task.status_id);
-  // The root button roots the board one level up — at the card's parent —
-  // but only when that changes the world: the parent exists (not a
-  // top-level card) and is not already the root.
+  // The root button roots the board one level up — at the card's parent — but only when
+  // that changes the world: the parent exists and is not already the root.
   const parent = task.parent_id ? findNode(board.tree, task.parent_id) : null;
   const canReRoot = parent != null && parent.task.id !== board.rootId;
 
@@ -550,12 +511,8 @@ const CardFace = forwardRef<HTMLDivElement, CardFaceProps>(function CardFace(
     >
       <div style={{ minWidth: 0 }}>
           <Group gap={4} wrap="nowrap">
-            {/* The title IS the button to the deep-edit modal — same seam
-                as the tree row's title. The underline says so (done cards
-                keep only the strike-through). truncate needs minWidth:0 on
-                the Text itself — flex children don't shrink below content
-                by default. The root button rides the row's right edge —
-                the card's top-right corner. */}
+            {/* The title IS the button to the deep-edit modal — same seam as the tree row's
+                title (the underline says so); truncate needs minWidth:0 — flex children don't shrink below content by default. */}
             <Text
               size="sm"
               component="button"
@@ -582,11 +539,8 @@ const CardFace = forwardRef<HTMLDivElement, CardFaceProps>(function CardFace(
               </button>
             )}
           </Group>
-        {/* The inline editors in two columns under the title (natural
-            widths per cell — a lone chip never stretches across); the
-            status override rides the first cell when the card's own status
-            differs from its column, and its done pick routes through the
-            sweep-aware complete. */}
+        {/* The inline editors in two columns with natural widths (a lone chip never stretches
+            across); the status override rides the first cell when the card's status differs from its column. */}
         <div
           style={{
             display: "grid",
@@ -627,19 +581,14 @@ const CardFace = forwardRef<HTMLDivElement, CardFaceProps>(function CardFace(
 });
 
 function KanbanCard({ leaf, board, actions }: KanbanCardProps) {
-  // Pointer-only drag surface: the card itself has no keyboard path — the
-  // card's cell editors (the status picker's done pick IS completion) are
-  // the keyboard route — so dnd-kit's defaults would make every card on the
-  // board one dead tab stop. Presentation role, out of the tab order.
+  // Pointer-only drag surface: the card's cell editors are the keyboard route, so dnd-kit's
+  // defaults would make every card one dead tab stop — presentation role, out of the tab order.
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: leaf.task.id,
     attributes: { role: "presentation", tabIndex: -1 },
   });
 
-  // The whole card is the drag source — no grip, no checkbox: completing
-  // IS dragging to the Done column (resolveKanbanDrop routes it through
-  // the sweep-aware handler). The 8px activation distance is what keeps
-  // clicks native: a press that moves less than that never starts a drag,
-  // so the title, root button, and inline editors still click.
+  // The whole card is the drag source: completing IS dragging to the Done column
+  // (resolveKanbanDrop routes it), and the 8px activation distance keeps clicks native on the title, root button, and inline editors.
   return <CardFace ref={setNodeRef} {...listeners} {...attributes} leaf={leaf} board={board} actions={actions} dimmed={isDragging} />;
 }

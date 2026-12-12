@@ -5,18 +5,15 @@ import { TASK, GOAL, STATUS, datasetStubs } from "@/test/dataset";
 import { showErrorToast } from "@/lib/notify";
 import type { MutationResponse, TaskRecord } from "@/lib/types";
 
-// The store's toast path is asserted through a mock — the failure policy
-// under test is THAT it toasts, not the toast's rendering (lib/notify has
-// its own seam).
+// The store's toast path is asserted through a mock — the failure policy under test is THAT
+// it toasts, not the toast's rendering (lib/notify has its own seam).
 vi.mock("@/lib/notify", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/notify")>()),
   showErrorToast: vi.fn(),
 }));
 
-// The task-state store: one-time
-// bootstrap, surgical MutationResponse apply + background reconcile,
-// and the reset seam (slices back to null, history dropped). Real api
-// client over the stubbed bindings module — same seam as the loader tests.
+// The task-state store: one-time bootstrap, surgical MutationResponse apply + background
+// reconcile, and the reset seam (slices back to null, history dropped). Real api client over the stubbed bindings module — same seam as the loader tests.
 
 function taskStub(id: string, title: string): TaskRecord {
   return { ...TASK, id, title };

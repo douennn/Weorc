@@ -8,7 +8,6 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// statusByName returns the live status row with the given name.
 func statusByName(t *testing.T, repo *Repository, name string) models.Status {
 	t.Helper()
 	statuses, err := repo.ListStatuses(context.Background())
@@ -35,7 +34,6 @@ func countTasksOn(t *testing.T, repo *Repository, statusID string) int {
 	return count
 }
 
-// taskByTitle returns one task record by title.
 func taskByTitle(t *testing.T, repo *Repository, title string) models.TaskRecord {
 	t.Helper()
 	records, err := repo.ListTasks(context.Background())
@@ -106,9 +104,8 @@ func TestCreateStatusValidation(t *testing.T) {
 		wantBadRequest(t, err, fieldBlocking)
 	}
 
-	// Duplicate names refuse case-insensitively among live statuses — the
-	// seeded "Todo" answers for "todo", and a name taken while archived
-	// does not block reuse.
+	// Duplicate names refuse case-insensitively among live statuses — the seeded "Todo"
+	// answers for "todo", and a name taken while archived does not block reuse.
 	if _, err := repo.CreateStatus(ctx, models.CreateStatusRequest{Name: "todo", Type: "open"}); err == nil {
 		t.Fatal("case-insensitive duplicate accepted")
 	} else {
@@ -154,9 +151,8 @@ func TestUpdateStatusRules(t *testing.T) {
 		wantBadRequest(t, err, fieldType)
 	}
 
-	// A type flip carries the completed_at maintenance: off done clears the
-	// stamp (a cancelled row never keeps one), onto done grants one — the
-	// performance time-series reads it.
+	// A type flip carries the completed_at maintenance: off done clears the stamp (a
+	// cancelled row never keeps one), onto done grants one — the time-series reads it.
 	task, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Flip me", StatusID: done.ID})
 	if err != nil {
 		t.Fatalf("create task: %v", err)
@@ -412,9 +408,8 @@ func TestCreateDefaultPrefersNonBlocking(t *testing.T) {
 		t.Fatalf("default status = %q, want the non-blocking backlog %q", task.Task.StatusID, idStatusBacklog)
 	}
 
-	// Archive the only NON-blocking backlog status: what remains blocks,
-	// and the fallback lands on the holding backlog status rather than
-	// failing — new work is born parked, and only as a last resort held.
+	// Archive the only NON-blocking backlog status: the fallback lands on the holding
+	// backlog rather than failing — new work is born parked, held only as a last resort.
 	if err := repo.ArchiveStatus(ctx, idStatusBacklog, waiting.ID); err != nil {
 		t.Fatalf("archive backlog: %v", err)
 	}

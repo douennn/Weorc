@@ -7,12 +7,8 @@ import (
 	"testing"
 )
 
-// TestCSPMiddleware pins the desktop build's response-header contract:
-// every asset response carries the policy, and its load-bearing
-// directives stay present — a silently dropped script-src or
-// connect-src would undo the defence-in-depth csp.go documents. The
-// dev-server exemption rides the same signal the asset server uses, so
-// the HMR loop (inline preamble + websocket) is never broken by it.
+// Pins the policy on every asset response: a dropped script-src or connect-src
+// would undo the defence-in-depth; dev exemption rides the asset server's own signal.
 func TestCSPMiddleware(t *testing.T) {
 	t.Run("every response carries the policy", func(t *testing.T) {
 		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

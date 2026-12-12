@@ -151,9 +151,8 @@ describe("HomeView — card treatment", () => {
     // Neither placement wears the logged-today badge (both blocks sit
     // outside the local day)…
     expect(future.querySelector('[data-testid="next-up-logged-today"]')).toBeNull();
-    // …and every card keeps the bright, tall treatment — dimming read as
-    // "completed", which is exactly what a card with logged time must not
-    // look like.
+    // …and every card keeps the bright, tall treatment — dimming read as "completed", which
+    // is exactly what a card with logged time must not look like.
     expect(future.style.opacity).toBe("");
     expect(future.style.padding).toBe(open.style.padding);
     expect(past.style.opacity).toBe("");
@@ -163,9 +162,8 @@ describe("HomeView — card treatment", () => {
 });
 
 describe("HomeView — logged-today badge", () => {
-  // A fixed clock: the badge reads the viewer's local day, so "now" is
-  // pinned and every block is built on that same local calendar (the
-  // centred-open tests' freeze pattern).
+  // A fixed clock: the badge reads the viewer's local day, so "now" is pinned and every block
+  // is built on that same local calendar (the centred-open tests' freeze pattern).
   const freezeAt = (localDateTime: string) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(localDateTime));

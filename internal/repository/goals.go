@@ -13,11 +13,9 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// Goals are mutable tags (rename, recolor, review notes). Delete archives the
-// goal and untags every task — nothing is hard-removed, everything stays
-// queryable forever.
+// Goals are mutable tags. Delete archives the goal and untags every task — nothing is
+// hard-removed, everything stays queryable forever.
 
-// ListGoals returns every live goal, ordered by name.
 func (r *Repository) ListGoals(ctx context.Context) ([]models.Goal, error) {
 	rows, err := r.db.QueryContext(ctx, `
 SELECT id, name, COALESCE(color, ''), COALESCE(notes, '')
@@ -63,9 +61,8 @@ func (r *Repository) CreateGoal(ctx context.Context, req models.CreateGoalReques
 	return models.Goal{ID: uid, Name: name, Color: color}, nil
 }
 
-// UpdateGoal applies a partial update (rename, recolor, review notes). The
-// PATCH-body semantics: a body with no recognized field is
-// refused 400 — no more silent updated_at bumps.
+// UpdateGoal applies a partial update; a body with no recognized field is refused 400 —
+// no silent updated_at bumps.
 func (r *Repository) UpdateGoal(ctx context.Context, id string, req models.UpdateGoalRequest) (models.Goal, error) {
 	if !hasPresentFields(req) {
 		return models.Goal{}, &models.BadRequestError{Code: models.CodeValidation, Message: msgEmptyPatch, Field: ""}
@@ -106,12 +103,8 @@ func (r *Repository) UpdateGoal(ctx context.Context, id string, req models.Updat
 	return r.get(ctx, id)
 }
 
-// DeleteGoal archives the goal and untags every task that carried it — the
-// contract: delete = untag; nothing is hard-removed. One transaction:
-// a failed untag must not strand tags on an archived goal. The member
-// snapshot rides the same transaction — the hard wipe below is the only
-// place the tag set ceases to exist, so this is the last moment it can be
-// recorded for undo.
+// DeleteGoal archives the goal and untags every task in one transaction: a failed untag
+// must not strand tags, and the snapshot rides it — the wipe is the last moment to record for undo.
 func (r *Repository) DeleteGoal(ctx context.Context, id string) error {
 	now := r.now()
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -164,13 +157,8 @@ func (r *Repository) DeleteGoal(ctx context.Context, id string) error {
 	return tx.Commit()
 }
 
-// UnarchiveGoal restores a deleted goal — the delete-undo surface (the only
-// one; there is no archived-goal browser). The archive flips back and the
-// member snapshot re-tags the tasks that are still live: a task archived
-// since the delete is skipped — its world moved on. A live-name collision
-// refuses with the same validation error create answers (restoring a goal
-// never mints two live goals with one name). A goal archived before the
-// snapshot existed has none recorded — it restores untagged.
+// UnarchiveGoal restores a deleted goal: the snapshot re-tags tasks still live (archived-
+// since skipped), a live-name collision refuses as at create, no snapshot restores untagged.
 func (r *Repository) UnarchiveGoal(ctx context.Context, id string) (models.Goal, error) {
 	name, members, err := r.readArchivedGoal(ctx, id)
 	if err != nil {
@@ -205,9 +193,8 @@ func (r *Repository) UnarchiveGoal(ctx context.Context, id string) (models.Goal,
 	return r.get(ctx, id)
 }
 
-// readArchivedGoal reads the delete-time state of an archived goal: its
-// name (for the uniqueness rule) and its member snapshot — empty when the
-// goal predates snapshots or carried no tags.
+// readArchivedGoal reads the delete-time state of an archived goal: its name (for the
+// uniqueness rule) and its member snapshot — empty when it predates snapshots or had no tags.
 func (r *Repository) readArchivedGoal(ctx context.Context, id string) (string, []string, error) {
 	var name string
 	var snapshot sql.NullString

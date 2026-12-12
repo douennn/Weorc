@@ -1,10 +1,8 @@
-// Read-side API types — the shapes the
-// bindings return, plus the write-side
-// contract the capture path carries.
+// Read-side API types — the shapes the bindings return, plus the write-side contract the
+// capture path carries.
 
-// TaskRecord mirrors the Go repository's JSON shape: a flat task row plus
-// its server-computed display values (roll-ups computed on read, never
-// stored).
+// TaskRecord mirrors the Go repository's JSON shape: a flat task row plus its server-computed
+// display values (roll-ups computed on read, never stored).
 export interface TaskRecord {
   id: string;
   parent_id?: string;
@@ -13,20 +11,16 @@ export interface TaskRecord {
   status_id: string;
   status_name: string;
   status_display: string;
-  // The own-status facts, projected by the backend so readers consume them
-  // off the record — never a second statuses query (the "ladder consumes
-  // facts" doctrine). status_type is the own status's lifecycle axis
-  // (open|done|cancelled); is_own_done is the own status's done fact —
-  // distinct from is_display_done below, which rolls up the subtree.
+  // The own-status facts, projected by the backend so readers consume them off the record —
+  // never a second statuses query. status_type is the own status's lifecycle axis; is_own_done is the own status's done fact, distinct from is_display_done below (subtree roll-up).
   status_type: StatusType | null;
   is_own_done: boolean;
   priority?: number;
   size_id?: string;
   size_name?: string;
   points_total?: number;
-  // Progress by count (done/total descendants; both absent on leaves) and
-  // the descendant date span — computed on read, display-only: the ladder
-  // and filters read a task's own dates and status, never these.
+  // Progress by count (absent on leaves) and the descendant date span — computed on read,
+  // display-only: the ladder and filters read a task's own dates and status, never these.
   done_count?: number;
   total_count?: number;
   span_start?: string;
@@ -36,13 +30,8 @@ export interface TaskRecord {
   created_at: string;
   updated_at: string;
   ready_to_complete: boolean;
-  // Server-computed facts: display-done resolves through the same branches
-  // as status_display (terminal = done OR cancelled); held = own status is
-  // blocking (the ladder's own-hold exclusion); blocked = any ancestor's
-  // status is blocking; blockers = a held descendant sits somewhere below;
-  // completed_at stamps the done transition. in_inbox is the derived triage
-  // fact: an untriaged capture is a live, unfinished
-  // top-level task with nothing set.
+  // Server-computed facts: display-done resolves through the same branches as status_display
+  // (terminal = done OR cancelled); held = own status blocking (the ladder's own-hold exclusion); blocked = an ancestor's status blocking; blockers = a held descendant below; completed_at stamps the done transition; in_inbox is the derived triage fact (live, unfinished top-level, nothing set).
   is_display_done: boolean;
   held: boolean;
   blocked: boolean;
@@ -63,9 +52,8 @@ export interface Goal {
   notes?: string;
 }
 
-// Goal write contracts, verified against the Go models (models/goals.go):
-// create sends name + optional color; PATCH carries only the fields present —
-// notes is the goal page's review text.
+// Goal write contracts, verified against the Go models (models/goals.go): create sends name +
+// optional color; PATCH carries only the fields present.
 export interface CreateGoalRequest {
   name: string;
   color?: string;
@@ -77,9 +65,8 @@ export interface UpdateGoalRequest {
   notes?: string;
 }
 
-// WorkNote: one entry in a task's Work Notes journal — inert text with
-// creation and last-edit times (equal until an edit). Notes never ride the
-// mutation envelope or touch undo; they mutate no task field.
+// WorkNote: one entry in a task's Work Notes journal — inert text with creation and last-edit
+// times (equal until an edit); notes never ride the mutation envelope or touch undo (they mutate no task field).
 export interface WorkNote {
   id: string;
   task_id: string;
@@ -88,12 +75,8 @@ export interface WorkNote {
   updated_at: string;
 }
 
-// WorkLogEntry: one interval of a task's time — planned up front or
-// recorded after the fact (planned = logged). Absolute UTC instants;
-// duration derives from the pair and is never stored. NO timer ever, and
-// no per-entry note — the log is pure time (calendar = when); the Work
-// Notes journal owns prose. Entries never ride the mutation envelope;
-// they ride the store's interval slice, undoable with it.
+// WorkLogEntry: one interval of a task's time — planned = logged, absolute UTC instants
+// (duration derives from the pair, never stored); NO timer, no per-entry note (the journal owns prose); entries never ride the envelope — they ride the store's interval slice, undoable with it.
 export interface WorkLogEntry {
   id: string;
   task_id: string;
@@ -103,16 +86,12 @@ export interface WorkLogEntry {
   updated_at: string;
 }
 
-// StatusType: the lifecycle axis of a status — the semantic column the
-// rules read. Open covers everything that may still happen (not started
-// and in progress alike); done and cancelled are the two terminal values.
-// Values are shared by design (the column is an axis, not an enum over
-// rows); names and ranks are cosmetic.
+// StatusType: the lifecycle axis the rules read; values are shared by design (the column is an
+// axis, not an enum over rows) — names and ranks are cosmetic.
 export type StatusType = "backlog" | "open" | "done" | "cancelled";
 
-// Status: one row of the statuses table — every status is own-able (a task
-// can sit on it, the board draws it as a column). `blocking` is the flag
-// that marks the held types: a task on a blocking status is held.
+// Status: one row of the statuses table — every status is own-able (a task can sit on it, the
+// board draws it as a column); `blocking` marks the held types: a task on a blocking status is held.
 export interface Status {
   id: string;
   name: string;
@@ -126,10 +105,8 @@ export interface Status {
   color?: string;
 }
 
-// Status write contracts, verified against the Go models
-// (models/catalog.go): create carries the form fields; PATCH is
-// partial — only the present fields change. blocking on a terminal
-// status is refused server-side; the form never offers it.
+// Status write contracts, verified against the Go models (models/catalog.go): create carries
+// the form fields; PATCH is partial; blocking on a terminal status is refused server-side (the form never offers it).
 export interface CreateStatusRequest {
   name: string;
   type: StatusType;
@@ -153,13 +130,8 @@ export interface Size {
   points: number;
 }
 
-// MutationResponse is the uniform envelope every write returns: the task
-// plus the recomputed records of every neighborhood the write touched
-// (ancestors), plus any sweep-completed records. `swept` is always present.
-// `created` carries every row a duplicate created (the root included — it
-// is also `task`) and is absent on every other write. Capture returns it
-// whole: task.id threads parent lines, and ancestors/swept stay available
-// for undo's retrofit.
+// MutationResponse is the uniform envelope every write returns: `swept` is always present,
+// `created` carries every row a duplicate created (absent on every other write), and capture returns it whole (task.id threads parent lines; ancestors/swept stay available for undo's retrofit).
 export interface MutationResponse {
   task: TaskRecord;
   ancestors: TaskRecord[];
@@ -174,22 +146,14 @@ export interface MoveTaskRequest {
   position?: string;
 }
 
-// UpdateTaskRequest — the PATCH contract (verified
-// against the Go handler's UpdateTaskRequest): a partial update; only the
-// present fields change. "" clears the nullable columns (size, dates) —
-// the wire signal for NULL. clear_priority is the priority's own clear
-// (mutually exclusive with priority server-side). goals is a full tag
-// replacement by NAME; [] clears every tag. The archive flag rides
-// alone except for its own dissolve companion (dissolve narrows an
-// archive to the node; the server refuses it without archived: true and
-// alongside any other field).
+// UpdateTaskRequest — the PATCH contract: a partial update where only present fields change;
+// "" clears the nullable columns (the wire signal for NULL); clear_priority is mutually exclusive with priority; goals is full replacement by NAME ([] clears); archive rides alone except dissolve (server refuses it without archived: true or beside another field).
 export type UpdateTaskRequest = Partial<{
   title: string;
   description: string;
   status_id: string;
-  /** The snapshot's own completion instant — "" clears. The replay sends it
-   *  so restoring a state never re-stamps the time: the server stamps only
-   *  on a crossing into done. */
+  /** The snapshot's own completion instant — "" clears; the replay sends it so restoring a
+   *  state never re-stamps the time — the server stamps only on a crossing into done. */
   completed_at: string;
   priority: number;
   clear_priority: boolean;
@@ -200,9 +164,8 @@ export type UpdateTaskRequest = Partial<{
   goals: string[];
 }>;
 
-// EditTaskValues: the deep-edit form contract — the modal collects these;
-// the task-actions adapter translates them to the write contract (goals by
-// id → names; size null → "").
+// EditTaskValues: the deep-edit form contract — the task-actions adapter translates it to the
+// write contract (goals by id → names; size null → "").
 export interface EditTaskValues {
   title: string;
   description: string;
@@ -212,18 +175,13 @@ export interface EditTaskValues {
   goals: string[];
   /** Size id, or null when cleared (the caller sends "" → NULL server-side). */
   size_id: string | null;
-  /** The picked status id. The adapter strips it when it must not ride:
-   *  unchanged (an unchanged done status would re-stamp completed_at) or
-   *  after a done pick's completion (which applied the status itself). */
+  /** The picked status id. The adapter strips it when it must not ride: unchanged (an
+   *  unchanged done status would re-stamp completed_at) or after a done pick's completion. */
   status_id: string;
 }
 
-// CreateTaskRequest — the create contract's language,
-// extended with the gap-column
-// tokens: goals and size by NAME (conservative recognition, never
-// auto-create), dates YYYY-MM-DD. status_id is optional — the capture
-// composer omits it (capture lands in the default todo state); the board's
-// per-column "+" is its one sender.
+// CreateTaskRequest — the create contract's language, extended with the gap-column tokens:
+// goals and size by NAME (conservative recognition, never auto-create), dates YYYY-MM-DD, status_id optional (capture omits it — capture lands in the default todo state; the board's per-column "+" is its one sender).
 export interface CreateTaskRequest {
   title: string;
   parent_id?: string;

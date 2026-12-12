@@ -5,11 +5,8 @@ import { differs, recordToUpdateRequest } from "@/lib/updateFields";
 import { redo, undo } from "@/lib/undo";
 import type { MutationResponse, TaskRecord, WorkLogEntry } from "@/lib/types";
 
-// The undo mechanism: a write's applyMutation set IS the history
-// entry;
-// replay writes back eagerly through the api, applies the snapshot, and
-// converges with the store's suppressed reconcile. Session-wide — no
-// seal-on-switch grouping.
+// The undo mechanism: a write's applyMutation set IS the history entry; replay writes back
+// eagerly through the api, applies the snapshot, and converges with the store's suppressed reconcile. Session-wide — no seal-on-switch grouping.
 
 const { showErrorToastMock } = vi.hoisted(() => ({ showErrorToastMock: vi.fn() }));
 vi.mock("@/lib/notify", () => ({ showErrorToast: showErrorToastMock }));
@@ -35,9 +32,8 @@ function record(overrides: Partial<TaskRecord> & { id: string; title: string }):
   };
 }
 
-// Stateful server: writes mutate the record map, reads serve it, so the
-// post-replay reconcile converges to the server truth. `state.refuse` flips
-// the write path into failures (inverse-write refusal's lifecycle).
+// Stateful server: writes mutate the record map, reads serve it, so the post-replay reconcile
+// converges to the server truth. `state.refuse` flips the write path into failures.
 function stubServer(initial: TaskRecord[]) {
   const records = new Map(initial.map((r) => [r.id, r]));
   const wire: Array<{ method: string; id?: string; body: Record<string, unknown> }> = [];
@@ -52,9 +48,8 @@ function stubServer(initial: TaskRecord[]) {
   stubBindings({
     ListTasks: () => live(),
     NextUp: () => [],
-    // Copy on read: the real bindings answer with a fresh decoded array —
-    // a live reference would let a later splice mutate the store's slice
-    // (and its undo snapshot) in place.
+    // Copy on read: the real bindings answer with a fresh decoded array — a live reference
+    // would let a later splice mutate the store's slice (and its undo snapshot) in place.
     ListLogEntriesInRange: () => [...log],
     PatchTask: (id: string, req: Record<string, unknown>) => {
       wire.push({ method: "PatchTask", id, body: req });
@@ -73,9 +68,8 @@ function stubServer(initial: TaskRecord[]) {
       records.set(id, updated);
       return { task: mutation(updated) };
     },
-    // The interval endpoints (planned = logged): create with a fresh
-    // server id, rewrite in place, hard delete — the same table the
-    // schedule grid and the modal read.
+    // The interval endpoints (planned = logged): create with a fresh server id, rewrite in
+    // place, hard delete — the same table the schedule grid and the modal read.
     CreateLogEntry: (taskId: string, start: string, end: string) => {
       const created: WorkLogEntry = {
         id: `srv-${log.length + 1}`,
@@ -107,9 +101,8 @@ function stubServer(initial: TaskRecord[]) {
   return { records, wire, state, log };
 }
 
-// Seed the store the way production does: bootstrap's sets are suppressed
-// (loading is never undoable), so the test's seeding must be too — a raw
-// setState would record a junk { tasks: null } entry.
+// Seed the store the way production does: bootstrap's sets are suppressed (loading is never
+// undoable), so the test's seeding must be too — a raw setState would record a junk { tasks: null } entry.
 function seed(tasks: TaskRecord[], intervals: WorkLogEntry[] | null = null) {
   const temporal = useAppStore.temporal.getState();
   temporal.pause();
@@ -177,9 +170,8 @@ describe("undo mechanism", () => {
 
     const patch = server.wire.find((w) => w.method === "PatchTask" && w.id === "a" && w.body.title === "Alpha");
     expect(patch).toBeDefined();
-    // The replay is full-field, so the status rides — and the snapshot's
-    // time rides with it. Without that, the server's crossing rule would
-    // stamp the completion at the moment of the undo instead.
+    // The replay is full-field, so the status rides — and the snapshot's time rides with it.
+    // Without that, the server's crossing rule would stamp the completion at the moment of the undo instead.
     expect(patch!.body.status_id).toBe("done");
     expect(patch!.body.completed_at).toBe("2026-01-02T03:04:05.000Z");
     expect(useAppStore.getState().tasks?.[0]?.completed_at).toBe("2026-01-02T03:04:05.000Z");
@@ -260,9 +252,8 @@ describe("undo mechanism", () => {
     const lifted = { ...c, parent_id: undefined, position: "0000000090" } as TaskRecord;
     server.records.set("c", lifted);
     server.records.set("n", { ...n, archived: true });
-    // The landing write, then the reconcile that converges the store to
-    // server truth — the stacks hold the pre-state and this truth, never
-    // the landing itself.
+    // The landing write, then the reconcile that converges the store to server truth — the
+    // stacks hold the pre-state and this truth, never the landing itself.
     useAppStore.setState({ tasks: [record({ id: "n", title: "Group", archived: true }), lifted] });
     await useAppStore.getState().reconcile();
 
@@ -272,10 +263,8 @@ describe("undo mechanism", () => {
     expect(server.records.get("c")!.parent_id).toBe("n");
     const afterUndo = server.wire.length;
 
-    // Redo: the drift pass lifts the child WHILE the node is still live,
-    // then the archive pass takes the node — the archive must not run
-    // first, or it cascade-swallows the child the same replay still has to
-    // move.
+    // Redo: the drift pass lifts the child WHILE the node is still live, then the archive pass
+    // takes the node — the archive must not run first, or it cascade-swallows the child the same replay still has to move.
     await redo();
     const redoWire = server.wire.slice(afterUndo);
     const moveIdx = redoWire.findIndex((w) => w.method === "MoveTask" && w.id === "c");
@@ -383,8 +372,8 @@ describe("interval undo (planned = logged)", () => {
     server.log.push(x1, x2);
     seed([record({ id: "a", title: "Alpha" })], [x1]);
 
-    // A block lands on the grid (the recorded landing — same shape as
-    // applyIntervalChange's set): x2 joins, server saw it too.
+    // A block lands on the grid (the recorded landing — same shape as applyIntervalChange's
+    // set): x2 joins, server saw it too.
     writeIntervals([x1, x2]);
     expect(useAppStore.temporal.getState().pastStates).toHaveLength(1);
 
@@ -411,8 +400,8 @@ describe("interval undo (planned = logged)", () => {
     const x1 = iv("x1", "2026-11-01T09:00:00.000Z");
     seed([record({ id: "a", title: "Alpha" })], [x1]);
 
-    // The delete already happened server-side (hard delete — the id is
-    // gone from the table) and landed in the store as one recorded set.
+    // The delete already happened server-side (hard delete — the id is gone from the table) and
+    // landed in the store as one recorded set.
     writeIntervals([]);
 
     await undo();
@@ -421,8 +410,8 @@ describe("interval undo (planned = logged)", () => {
     expect(
       server.wire.some((w) => w.method === "CreateLogEntry" && w.body.start === x1.start_at),
     ).toBe(true);
-    // …and the snapshot's stale id was repaired by the awaited reconcile
-    // (the documented contract: hard deletes can't preserve ids).
+    // …and the snapshot's stale id was repaired by the awaited reconcile (the documented
+    // contract: hard deletes can't preserve ids).
     const landed = useAppStore.getState().intervals ?? [];
     expect(landed).toHaveLength(1);
     expect(landed[0]!.id).toMatch(/^srv-/);

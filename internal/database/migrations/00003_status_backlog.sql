@@ -1,30 +1,14 @@
--- Status model v3: the axis grows a fourth value — backlog (uncommitted,
--- not-started work) — and statuses gain the presentation columns the
--- customisation surface ships: description and color (NULL = the derived
--- type color). SQLite cannot ALTER a CHECK constraint, so the table
--- rebuilds.
+-- Status model v3: the axis grows backlog and statuses gain the presentation columns
+-- (description, color). SQLite cannot ALTER a CHECK constraint, so the table rebuilds.
 --
--- NO TRANSACTION, foreign keys toggled around the rebuild. The connection
--- enforces foreign keys (DSN), and SQLite refuses to change that inside a
--- transaction — but the rebuild must DROP the table tasks references, and
--- that implicit delete records deferred violations the rebuild cannot
--- clear: the commit fails even when foreign_key_check reads clean (the
--- child rows stay bound to the dropped parent). So the rebuild runs with
--- enforcement off, and each direction restores it. This is safe on the
--- single-writer connection the app pins (MaxOpenConns(1)): the pragma is
--- connection-scoped and every statement of this file lands on that one
--- connection.
+-- NO TRANSACTION: the implicit delete of the referenced table records deferred FK
+-- violations that fail the commit; pragma is connection-scoped (app pins one writer).
 --
--- Backlog lands at rank 1 — the capture target, first column on the
--- board — and every live rank shifts to stay dense (archived ranks stay
--- frozen for their restore slot). The row arrives through this chain for
--- every database: fresh installs run it right after 00001's four,
--- existing ones insert into the widened set. Re-runnable: an attempt
--- that dies before the drop leaves statuses_v3 behind — cleared first.
+-- Backlog lands at rank 1 with live ranks shifting dense (archived ranks frozen for
+-- their restore slot). Re-runnable: a run dying before the drop clears statuses_v3 first.
 --
--- Down is documented-lossy: description and color drop with the table,
--- backlog-typed rows retype to open (their tasks keep the status), and
--- tasks on the seeded Backlog reassign to Todo before it deletes.
+-- Down is documented-lossy: description and color drop with the table, backlog rows
+-- retype to open, and tasks on the seeded Backlog reassign to Todo before it deletes.
 
 -- +goose NO TRANSACTION
 -- +goose Up
@@ -60,17 +44,8 @@ ALTER TABLE statuses_v3 RENAME TO statuses;
 
 PRAGMA foreign_keys = ON;
 
--- The five seeded statuses ship their tooltip text and lifecycle color
--- with the table — the same principle as 00001 seeding the statuses
--- themselves: product installs never run the seed, and the defaults are
--- data, not frontend derivation. The rebuild's copy wrote NULL for every
--- row (the pre-rebuild table has no such column), so nothing here can
--- clobber text — the fill needs no empty-guard. The colors are the
--- theme's …-6 steps statusColor derives for these five today, so
--- nothing paints differently: backlog violet, open blue, hold orange,
--- done green. They ship as hex rather than the scale name: the color
--- field's picker parses hex only, and StatusDot paints an unresolvable
--- name as nothing.
+-- Defaults are data, not frontend derivation (product installs never run the seed); ship
+-- as hex: the picker parses hex only and StatusDot paints an unresolvable name as nothing.
 UPDATE statuses
 SET description = 'Captured but not committed — parked out of Next-up until promoted.',
     color = '#7950f2'

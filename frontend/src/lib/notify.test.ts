@@ -3,9 +3,8 @@ import { isValidElement } from "react";
 import { notifications } from "@mantine/notifications";
 import { errorMessage, showErrorToast, showUndoToast } from "./notify";
 
-// The one toast seam (capture contract): the thrown error's message is
-// what the user sees; anything unrecognized falls back to a generic line.
-// This pins the real body instead of a mock.
+// The one toast seam (capture contract): the thrown error's message is what the user sees;
+// anything unrecognized falls back to a generic line. This pins the real body instead of a mock.
 
 function spyShow() {
   return vi.spyOn(notifications, "show").mockImplementation(() => "notif-id");

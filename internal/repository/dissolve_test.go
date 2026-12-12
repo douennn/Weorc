@@ -9,9 +9,8 @@ import (
 	"github.com/douennn/weorc/internal/utilities"
 )
 
-// rawTaskRow reads a row straight from the table — archived rows are out
-// of every display read, and these tests assert on them. An empty parent
-// means top level.
+// rawTaskRow reads a row straight from the table — archived rows are out of every display
+// read and these tests assert on them; an empty parent means top level.
 func rawTaskRow(t *testing.T, r *Repository, id string) (parentID string, archived bool) {
 	t.Helper()
 	var p, a any
@@ -24,9 +23,8 @@ func rawTaskRow(t *testing.T, r *Repository, id string) (parentID string, archiv
 	return parentID, a != nil
 }
 
-// TestGroupedArchiveRestore pins the operation-group rule: a cascade only
-// brings back the rows it archived itself — a child archived earlier stays
-// archived through the parent's undo (the pre-existing resurrection edge).
+// Pins the operation-group rule: a cascade only brings back the rows it archived itself —
+// a child archived earlier stays archived through the parent's undo.
 func TestGroupedArchiveRestore(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -113,10 +111,8 @@ func TestRestoreOfLiveTaskIsNoop(t *testing.T) {
 	}
 }
 
-// TestDissolve pins the single-archive write: live children lift into the
-// node's vacated place with their order preserved, archived descendants
-// stay put under the node, and the grouped restore brings back the node
-// alone.
+// Pins the single-archive write: live children lift into the node's vacated place with
+// order preserved, archived descendants stay put, and grouped restore brings back the node alone.
 func TestDissolve(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -189,9 +185,8 @@ func TestDissolve(t *testing.T) {
 		t.Fatal("archived descendant lost its archived_at in the dissolve")
 	}
 
-	// Undo: the grouped restore brings the node back alone — the archived
-	// tail stays archived, the lifted children stay where they are (the
-	// client's replay moves them back, not the server).
+	// Undo: the grouped restore brings the node back alone — the lifted children stay
+	// where they are (the client's replay moves them back, not the server).
 	if _, err := tasks.UpdateTask(ctx, n.Task.ID, models.UpdateTaskRequest{Archive: boolPtr(false)}); err != nil {
 		t.Fatalf("restore dissolved node: %v", err)
 	}
@@ -210,9 +205,8 @@ func TestDissolve(t *testing.T) {
 	}
 }
 
-// TestDissolveLeafAndTopLevel covers the two degenerate shapes: a leaf
-// dissolves to a plain archive, a top-level node lifts its children to the
-// top level.
+// Two degenerate shapes: a leaf dissolves to a plain archive; a top-level node lifts its
+// children to the top level.
 func TestDissolveLeafAndTopLevel(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -256,9 +250,8 @@ func TestDissolveLeafAndTopLevel(t *testing.T) {
 	}
 }
 
-// TestDissolveRefusals pins the validation seam: an archived node is not
-// in the live tree to dissolve, dissolve rides only with archived: true,
-// and it never rides along with other fields.
+// Pins the validation seam: an archived node is not in the live tree to dissolve; dissolve
+// rides only with archived: true and never with other fields.
 func TestDissolveRefusals(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)

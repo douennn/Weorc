@@ -5,12 +5,8 @@ import { UndoRedoButtons } from "@/components/UndoRedoButtons";
 import { useTaskActions } from "@/lib/taskActions";
 import { useIntervals, useNextUp, useSizes, useStatuses, useTasks } from "@/lib/store";
 
-// Home: TreePage/KanbanPage's composition over the store. The ladder
-// arrives server-ordered (next-up at bootstrap, reconciled after
-// every write); the page owns the gesture wiring — sweep-aware complete
-// (hence the prompt mount), title → deep edit, and the page-level
-// undo/redo pair (session history is chrome-wide — Ctrl+Z works on every
-// view). Capture is deliberately absent: the composer is the header.
+// Home: TreePage/KanbanPage's composition over the store. The ladder arrives server-ordered
+// (bootstrap, reconciled after every write); the page owns the gesture wiring — sweep-aware complete (hence the prompt mount), title → deep edit, the page-level undo/redo pair (session history is chrome-wide); capture is deliberately absent: the composer is the header.
 export default function HomePage() {
   const nextUp = useNextUp();
   // First-run detection: no tasks AT ALL — distinct from a settled

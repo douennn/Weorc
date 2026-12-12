@@ -11,21 +11,14 @@ import (
 //go:embed seed/*.sql
 var seedFS embed.FS
 
-// ApplySeed applies the unversioned dev/demo seed data (up = INSERT) to an
-// empty database. The INSERTs carry fixed ids, so they collide with any
-// pre-existing dev data — callers rebuild via ResetSeed first. The `seed` subcommand
-// does exactly that: reset, then apply.
-//
-// Note: goose's Provider API does not expose the WithNoVersioning option (it
-// lives on the global API that takes an OS path, not an embedded FS), so the
-// seed sections are applied directly here in the same file format.
+// ApplySeed applies the fixed-id seed INSERTs (they collide with pre-existing data —
+// callers reset first); goose's embedded-FS API lacks WithNoVersioning, so applied directly.
 func ApplySeed(ctx context.Context, db *sql.DB) error {
 	return seedCommand(ctx, db, "up")
 }
 
-// ResetSeed wipes all app data (down = DELETE) without touching the schema or
-// the migration-seeded static defaults (statuses, sizes). It clears rows the
-// seed never created, so a following ApplySeed always succeeds.
+// ResetSeed wipes rows the seed never created without touching schema or migration
+// defaults, so a following ApplySeed always succeeds.
 func ResetSeed(ctx context.Context, db *sql.DB) error {
 	return seedCommand(ctx, db, "down")
 }

@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import { stubBindings } from "@/test/bindingsStub";
 import { createGoal, deleteGoal, unarchiveGoal, updateGoal } from "./api";
 
-// Unit layer: the goal-write shapes. The bindings are stubbed; the real
-// api client's unwrap (and refusal classification) run. Goal writes answer
-// with bare bodies (Goal / {deleted}), not the task mutation envelope —
-// the bindings method/args contract is pinned here.
+// Unit layer: the goal-write shapes. The bindings are stubbed; the real api client's unwrap
+// (and refusal classification) run. Goal writes answer with bare bodies (Goal / {deleted}), not the task mutation envelope — the bindings method/args contract is pinned here.
 
 describe("goal writes", () => {
   it("createGoal calls CreateGoal with the request and returns the bare Goal", async () => {

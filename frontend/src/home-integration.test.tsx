@@ -9,14 +9,8 @@ import { useTaskActions } from "@/lib/taskActions";
 import { useAppStore } from "@/lib/store";
 import type { MutationResponse, TaskRecord, WorkLogEntry } from "@/lib/types";
 
-// Home integration over the real route table: the ladder renders as the
-// Go services ordered it, a completion leaves the ladder only when the
-// background reconcile lands (the nextUp slice's staleness check), and a
-// completion is undoable through the chrome hotkey. Home carries no
-// complete affordance — completions drive the task-actions adapter (the
-// seam the tree and board use). The bindings run a small stateful backend
-// (writes mutate the lists the reads serve); notify is mocked so reconcile
-// edges stay quiet.
+// Home integration over the real route table: the ladder renders as the Go services ordered it,
+// a completion leaves the ladder only when the background reconcile lands (the nextUp staleness check), and completions are undoable through the chrome hotkey; Home carries no complete affordance (the adapter is the seam), the bindings run a stateful backend, and notify is mocked.
 const { showErrorToastMock } = vi.hoisted(() => ({ showErrorToastMock: vi.fn() }));
 vi.mock("@/lib/notify", () => ({ showErrorToast: showErrorToastMock }));
 
@@ -47,8 +41,8 @@ interface Wire {
   body: Record<string, unknown>;
 }
 
-// Stateful home backend: one wire log for assertions; the ladder and task
-// lists derive from the same in-memory set the writes mutate.
+// Stateful home backend: one wire log for assertions; the ladder and task lists derive from
+// the same in-memory set the writes mutate.
 function stubHomeBackend() {
   const tasks: TaskRecord[] = HOME_TASKS.map((t) => ({ ...t }));
   const wire: Wire[] = [];
@@ -133,9 +127,8 @@ function stubHomeBackend() {
   stubBindings({
     ...homeStubs,
     NextUp: () => ladder(),
-    // Copy on read: the bindings' real answers are fresh decoded arrays —
-    // handing out the live one would let a later push mutate the store's
-    // slice in place (the undo snapshot would alias it).
+    // Copy on read: the bindings' real answers are fresh decoded arrays — handing out the
+    // live one would let a later push mutate the store's slice in place (the undo snapshot would alias it).
     ListLogEntriesInRange: () => [...intervalLog],
     ListTasks: () => tasks.filter((t) => !t.archived),
     // The schedule's writes: one deterministic interval id so the undo
@@ -180,9 +173,8 @@ function rowTitle(index: number): string | null {
   return screen.getAllByTestId("next-up-row")[index]?.getAttribute("data-title") ?? null;
 }
 
-// The completion seam — Home carries no complete affordance, so the
-// ladder-leaving and undo pins drive the adapter, the same gesture surface
-// the tree's status cell and the board's drag use.
+// The completion seam — Home carries no complete affordance, so the ladder-leaving and undo
+// pins drive the adapter, the same gesture surface the tree's status cell and the board's drag use.
 function completeViaAdapter(id: string) {
   const { result } = renderHook(() => useTaskActions(), { wrapper: ActionsWrapper });
   const task = useAppStore.getState().tasks!.find((t) => t.id === id)!;
@@ -271,11 +263,8 @@ describe("home schedule", () => {
       document.querySelector('[data-testid="next-up-row"][data-title="Call the dentist"] [data-testid="next-up-logged-today"]'),
     ).toBeNull();
 
-    // The schedule's captured props — invoke the receive exactly as
-    // FullCalendar would (the event carries the task id from eventData).
-    // The block sits fully inside the viewer's local day (midnight →
-    // 02:00): the badge reads that day, so the times are built on the
-    // same calendar and its share is a deterministic 2h at any run hour.
+    // The schedule's captured props — invoke the receive exactly as FullCalendar would (the
+    // event carries the task id from eventData); the block sits fully inside the viewer's local day (midnight →02:00), so the badge reads that day and its share is a deterministic2h at any run hour.
     const props = (window as unknown as Record<string, Record<string, unknown>>).__fcProps!;
     const start = new Date();
     start.setHours(0, 0, 0, 0);

@@ -8,20 +8,8 @@ import { useSuccessTick } from "@/lib/successTick";
 import { useGoals, useSizes, useStatuses } from "@/lib/store";
 import type { CreateTaskRequest } from "@/lib/types";
 
-// The capture composer: goals/sizes come from the task-state store, and
-// the save path is sequential `createTask` calls — each response lands in
-// the store, so the composer carries no undo seam of its own.
-//
-// Inline-only, sticky at the top of every screen — the "capture
-// beats ceremony" lock. Esc blurs; there is no
-// modal to close.
-//
-// Conservative recognition — NL dates, existing-goal #tags, p1-p4, //description,
-// ~size, @status;
-// Tab-indented lines nest; Enter saves and continues. The parsed line carries
-// the create contract; this composer owns only I/O — threading the created
-// ids as responses arrive. A bare root line is an untriaged capture by
-// construction (the derived Inbox).
+// The capture composer: the save path is sequential `createTask` calls whose responses land
+// in the store (no undo seam of its own); inline-only and sticky ("capture beats ceremony" — Esc blurs, no modal); a bare root line is an untriaged capture.
 
 export function QuickAddComposer() {
   const goals = useGoals();
@@ -45,9 +33,8 @@ export function QuickAddComposer() {
   );
   const multiline = saveable.length > 1;
 
-  // force=true skips the will-create reveal (the confirm button path).
-  // Returns whether the save fully landed — the tick's outcome signal
-  // (a partial paste reports by toast and must not tick).
+  // force=true skips the will-create reveal (the confirm button path); the return value is
+  // the tick's outcome signal — a partial paste reports by toast and must not tick.
   async function save(force = false): Promise<boolean> {
     // One save at a time: Enter re-fires while the button's spinner is up.
     if (saving || saveable.length === 0) return false;
@@ -86,9 +73,8 @@ export function QuickAddComposer() {
           : undefined;
         if (status) req.status_id = status.id;
 
-        // A refusal throws out of api.ts — surface it and stop the paste here.
-        // `write` is the shared landing: the response applies to the store,
-        // so the created row is on screen before the next line parses.
+        // A refusal throws out of api.ts — surface it and stop the paste here; `write` is the
+        // shared landing: the response applies to the store, so the row is on screen before the next line parses.
         const response = await write(() => createTask(req));
         created.set(index, response.task.id);
         added++;
@@ -97,9 +83,8 @@ export function QuickAddComposer() {
       return true;
     } catch (err) {
       if (added > 0) {
-        // Best-effort paste: partial creations stand; the report says how
-        // many landed and why the paste stopped. (Undo of the paste is a
-        // later retrofit.)
+        // Best-effort paste: partial creations stand; the report says how many landed and why
+        // the paste stopped.
         setInput("");
         showErrorToast(new Error(`Added ${added} of ${saveable.length} tasks — ${errorMessage(err)}`));
       } else {
@@ -122,9 +107,8 @@ export function QuickAddComposer() {
     }
   }
 
-  // Chips are a pure preview: what WILL be created — title stripped,
-  // priority/due/goal applied. No click-to-demote — if a recognition is
-  // wrong, rewrite the input.
+  // Chips are a pure preview: what WILL be created — title stripped, priority/due/goal
+  // applied. No click-to-demote — if a recognition is wrong, rewrite the input.
 
   async function confirmSummary() {
     await tick.run(() => save(true));
@@ -155,9 +139,8 @@ export function QuickAddComposer() {
           data-testid="quick-add-textarea"
           onClick={(e) => e.currentTarget.focus()}
         />
-        {/* Inline with the input, right side, always visible —
-            disabled while there is nothing to add. Same path as Enter:
-            a multi-line paste still goes through the will-create summary. */}
+        {/* Inline with the input, right side, always visible — disabled while there is nothing
+            to add; same path as Enter: a multi-line paste still goes through the will-create summary. */}
         <Button
           size="xs"
           disabled={saveable.length === 0 || tick.ticking}
@@ -170,9 +153,7 @@ export function QuickAddComposer() {
         </Button>
       </Group>
 
-      {/* Live chips per line — the preview shows ONLY what will be
-          extracted; the input above is the text of record (no title
-          echo, no click-to-demote). */}
+      {/* Live chips per line — the input above is the text of record (no title echo). */}
       {parsedLines.some((l) => l.tokens.length > 0) && !showSummary && (
         <Box data-testid="token-chips">
           <Text size="xs" c="dimmed" mb={4}>

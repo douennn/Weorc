@@ -72,11 +72,8 @@ tasks:
   build:frontend:
     label: build:frontend (DEV={{.DEV}} RUNNER={{.PACKAGE_MANAGER}})
     summary: Build the frontend project
-    # darwin:build:universal runs its per-arch builds as parallel deps, each of
-    # which depends on this task. Without run:once the two executions race:
-    # one regenerates frontend/bindings (-clean deletes it first) while the
-    # other's bundler is reading it, failing intermittently with
-    # 'Could not resolve "./bindings/<pkg>"' (#4637).
+    # darwin:build:universal runs its per-arch builds as parallel deps, each depending on this
+    # task. Without run:once the two executions race: one regenerates frontend/bindings (-clean deletes it first) while the other's bundler reads it, failing intermittently (#4637).
     run: once
     dir: frontend
     sources:
@@ -151,9 +148,8 @@ tasks:
     generates:
       - frontend/bindings/**/*
     cmds:
-      # -ts: typed bindings (the frontend is strict TS; .js+JSDoc output cannot
-      # typecheck without allowJs). @wailsio/runtime in package.json is pinned
-      # to this CLI version — generated files import it by default.
+      # -ts: typed bindings (the frontend is strict TS; .js+JSDoc output cannot typecheck
+      # without allowJs). @wailsio/runtime in package.json is pinned to this CLI version — generated files import it by default.
       - wails3 generate bindings -ts -f '{{.BUILD_FLAGS}}' -clean=true -time-type=Date{{if eq .OBFUSCATED "true"}} -obfuscated{{end}}
 
   generate:icons:

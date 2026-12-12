@@ -2,14 +2,8 @@ import { archiveStatus, createStatus, reorderStatuses, restoreStatus, updateStat
 import { useAppStore } from "@/lib/store";
 import type { CreateStatusRequest, Status, StatusType, UpdateStatusRequest } from "@/lib/types";
 
-// The status module's intent handlers — direct api writes (bare Status /
-// {archived} answers, never a mutation envelope), then one suppressed
-// refetch of the status world: a rename or type flip changes the display
-// facts on every task record, an archive moves tasks, and none of it is a
-// task gesture — nothing here is undoable (restore is archive's undo).
-// Errors propagate instead of toasting: the caller routes each failure —
-// a field's refusal lands on the form's field, every other failure toasts
-// at the caller (the form, restore, reorder, the archive dialog).
+// The status module's intent handlers — direct api writes (a bare Status / {archived} answer),
+// then one suppressed refetch of the status world: a rename or type flip changes the display facts on every task record, an archive moves tasks — none a task gesture (restore is archive's undo); errors propagate, so the caller routes each failure.
 
 async function writeStatusWorld<T>(write: () => Promise<T>): Promise<T> {
   const result = await write();
@@ -25,9 +19,8 @@ export const statusActions = {
   reorder: (order: string[]) => writeStatusWorld(() => reorderStatuses(order)),
 };
 
-// typeLabel: the fixed plain-language word for a lifecycle value — the
-// row's type column. The axis is the closed set the rules read; these
-// labels are UI vocabulary, not data.
+// typeLabel: the fixed plain-language word for a lifecycle value — the row's type column. The
+// axis is the closed set the rules read; these labels are UI vocabulary, not data.
 export function typeLabel(type: StatusType): string {
   switch (type) {
     case "backlog":
@@ -41,10 +34,8 @@ export function typeLabel(type: StatusType): string {
   }
 }
 
-// createDefaultStatus: the archive dialog's opening reassign pick — the
-// client mirror of the server's create-default rule (lowest-rank live
-// backlog status, non-blocking preferred), so the preselect is exactly
-// what an empty choice resolves to.
+// createDefaultStatus: the archive dialog's opening reassign pick — the client mirror of the
+// server's create-default rule (lowest-rank live backlog status, non-blocking preferred), so the preselect is exactly what an empty choice resolves to.
 export function createDefaultStatus(statuses: Status[]): Status | undefined {
   return [...statuses]
     .filter((s) => s.type === "backlog")

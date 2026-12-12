@@ -21,9 +21,8 @@ import (
 	"github.com/douennn/weorc/internal/repository"
 )
 
-// newTestServices boots the service set over a fresh migrated in-memory
-// database. The db is returned so a test can close it and force an
-// infrastructure failure.
+// newTestServices boots the service set over a fresh migrated in-memory database; the db is
+// returned so a test can close it and force an infrastructure failure.
 func newTestServices(t *testing.T, logger *slog.Logger) (*Set, *sql.DB) {
 	t.Helper()
 	db, err := database.NewDatabase(context.Background(), logger, ":memory:")
@@ -40,9 +39,8 @@ func discardLogger() *slog.Logger {
 
 func ptr[T any](v T) *T { return &v }
 
-// TestAsRefusalClassification pins the error → refusal mapping the whole
-// API contract rests on: domain outcomes become refusals, anything else is
-// infrastructure (ok=false).
+// Pins the error → refusal mapping the whole API contract rests on: domain outcomes become
+// refusals, anything else is infrastructure (ok=false).
 func TestAsRefusalClassification(t *testing.T) {
 	// check classifies err against want: the expected refusal, or nil for
 	// the infrastructure path (ok=false).
@@ -90,9 +88,8 @@ func TestAsRefusalClassification(t *testing.T) {
 	})
 }
 
-// TestTaskMutationRefusals pins the mutation contract: expected outcomes
-// arrive as refusals in the result with a nil error (the bindings clients
-// branch on them), never as Go errors.
+// Pins the mutation contract: expected outcomes arrive as refusals in the result with a nil
+// error (the bindings clients branch on them), never as Go errors.
 func TestTaskMutationRefusals(t *testing.T) {
 	svc, _ := newTestServices(t, discardLogger())
 	ctx := context.Background()
@@ -167,9 +164,8 @@ func TestGoalDuplicateNameRefusal(t *testing.T) {
 	}
 }
 
-// TestQueryErrorsStayErrors pins the query contract: queries return
-// (T, error) — a missing entity rides the error channel, never a refusal
-// value. Only mutations carry refusals in their result.
+// Pins the query contract: queries return (T, error) — a missing entity rides the error
+// channel, never a refusal value; only mutations carry refusals.
 func TestQueryErrorsStayErrors(t *testing.T) {
 	svc, _ := newTestServices(t, discardLogger())
 
@@ -196,10 +192,8 @@ func TestListTasksEmptyIsSlice(t *testing.T) {
 	}
 }
 
-// TestInfraFailureIsErrorAndLogged pins the split's other half: a closed
-// database is infrastructure — returned as an error (bindings reject),
-// never wrapped in a refusal — and it is logged, while
-// expected refusals are silent.
+// Pins the split's other half: a closed database is infrastructure — an error, never
+// wrapped in a refusal — and it is logged, while expected refusals are silent.
 func TestInfraFailureIsErrorAndLogged(t *testing.T) {
 	var logBuf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
@@ -231,10 +225,8 @@ func TestInfraFailureIsErrorAndLogged(t *testing.T) {
 	}
 }
 
-// TestListGoalsShapesAndOrders pins the list contract: an empty world
-// answers a non-nil slice (the bindings payload stays an array), and
-// live goals come back ordered by name — the order every goal surface
-// renders.
+// Pins the list contract: an empty world answers a non-nil slice (the bindings payload
+// stays an array), and live goals come back ordered by name — the order every goal surface renders.
 func TestListGoalsShapesAndOrders(t *testing.T) {
 	svc, _ := newTestServices(t, discardLogger())
 	ctx := context.Background()
@@ -266,10 +258,8 @@ func TestListGoalsShapesAndOrders(t *testing.T) {
 	}
 }
 
-// TestGoalUpdatePinsRefusals pins the update contract: a rename+recolor
-// lands and reads back through the list, while an empty patch and a
-// missing goal arrive as refusals in the result (nil error) — the
-// bindings clients branch on them, never catch them.
+// Pins the update contract: a rename+recolor lands and reads back, while an empty patch and
+// a missing goal arrive as refusals in the result (nil error) — clients branch, never catch.
 func TestGoalUpdatePinsRefusals(t *testing.T) {
 	svc, _ := newTestServices(t, discardLogger())
 	ctx := context.Background()
@@ -309,9 +299,8 @@ func TestGoalUpdatePinsRefusals(t *testing.T) {
 	}
 }
 
-// TestDeleteGoalArchivesAndRefuses pins delete = archive: the goal
-// leaves the live list, and a missing (or already-deleted) id answers a
-// not-found refusal instead of an error.
+// Pins delete = archive: the goal leaves the live list, and a missing (or already-deleted)
+// id answers a not-found refusal instead of an error.
 func TestDeleteGoalArchivesAndRefuses(t *testing.T) {
 	svc, _ := newTestServices(t, discardLogger())
 	ctx := context.Background()
@@ -339,10 +328,8 @@ func TestDeleteGoalArchivesAndRefuses(t *testing.T) {
 	}
 }
 
-// TestUnarchiveGoalRestoresAndGuards pins the delete-undo surface: a
-// deleted goal returns to the live list, a missing id refuses not_found,
-// and a name reused while archived refuses with the same validation
-// create answers (the capture #tag resolution must stay unambiguous).
+// Pins the delete-undo surface: a deleted goal returns to the live list, a missing id refuses
+// not_found, and a name reused while archived refuses as at create (#tag resolution stays unambiguous).
 func TestUnarchiveGoalRestoresAndGuards(t *testing.T) {
 	svc, _ := newTestServices(t, discardLogger())
 	ctx := context.Background()
@@ -394,10 +381,8 @@ func TestUnarchiveGoalRestoresAndGuards(t *testing.T) {
 	}
 }
 
-// TestListSizesServesSeededDefaults pins the size list the deep-edit
-// picker and the tree's size badges read: the migrations' five defaults
-// (00001's four plus 00002's XS),
-// non-nil, points ascending — the order the picker offers.
+// Pins the size list the deep-edit picker and tree badges read: the migrations' five
+// defaults, non-nil, points ascending — the order the picker offers.
 func TestListSizesServesSeededDefaults(t *testing.T) {
 	svc, _ := newTestServices(t, discardLogger())
 
@@ -419,17 +404,11 @@ func TestListSizesServesSeededDefaults(t *testing.T) {
 	}
 }
 
-// TestResultJSONShape pins the wire formats the bindings consume:
-// refusals ride a `refusal` key when present and
-// vanish entirely when absent (omitempty keeps the flat acknowledgments
-// byte-identical). Every envelope type gets the same two checks — a
-// dropped omitempty, or an error-shaped field riding the envelope, fails
-// the zero-value half; a renamed or reshaped refusal key fails the first.
+// Pins the wire formats the bindings consume: refusals ride a `refusal` key when present and
+// vanish when absent (omitempty keeps the flat acks byte-identical); a dropped omitempty or reshaped key fails.
 func TestResultJSONShape(t *testing.T) {
-	// envelope asserts the refusal contract for one result type:
-	// withRefusal must carry the exact refusal shape, zero (what a failed
-	// call returns beside its infrastructure error) must carry no
-	// refusal key at all.
+	// envelope asserts the refusal contract for one result type: withRefusal must carry the
+	// exact refusal shape; zero (what a failed call returns beside its error) carries no refusal key.
 	envelope := func(t *testing.T, name, withRefusal, zero string) {
 		t.Helper()
 		if !strings.Contains(withRefusal, `"refusal":{"code":"validation","message":"title is required","field":"title"}`) {
@@ -486,14 +465,8 @@ func TestResultJSONShape(t *testing.T) {
 	}
 }
 
-// TestEveryServiceMethodIsTested closes the hole the per-package floor
-// can't see: a percentage passes while individual methods go dead (five
-// did — ListSizes, ListGoals, UpdateGoal, DeleteGoal, UnarchiveGoal,
-// untested at ANY layer). Every exported method on the three services
-// must be called from some Go test in the repo; an added method with no
-// test anywhere fails here before the floor even notices. Thin wrappers
-// whose repository twin carries the logic count — that split is deliberate;
-// each writeX classification branch is pinned separately.
+// Closes the hole a percentage floor can't see: a floor passes while individual methods go
+// dead (five did), so every exported method needs a Go test somewhere; thin wrappers whose repository twin carries the logic count.
 func TestEveryServiceMethodIsTested(t *testing.T) {
 	var testSrc strings.Builder
 	seen := 0

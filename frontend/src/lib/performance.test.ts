@@ -103,9 +103,8 @@ describe("window and granularity", () => {
   });
 
   it("calendar-period ranges span the whole period — first day to last", () => {
-    // NOW is Wednesday 2026-11-11: mid-week, mid-month, mid-year — every
-    // period has a body on BOTH sides of today, so the period presets pad
-    // the future (the projection tail and the planned series need it).
+    // NOW is Wednesday 2026-11-11: mid-week, mid-month, mid-year — every period has a body on
+    // BOTH sides of today, so the period presets pad the future (the projection tail and the planned series need it).
     expect(toPickerValue(thisWeek(NOW).start)).toBe("2026-11-09"); // Monday
     expect(toPickerValue(thisWeek(NOW).end)).toBe("2026-11-15"); // Sunday
     expect(toPickerValue(thisMonth(NOW).start)).toBe("2026-11-01");
@@ -388,10 +387,8 @@ describe("planning metrics", () => {
   });
 
   it("paceReference: a bucket spanning a DST transition counts calendar days, not raw hours", () => {
-    // US spring-forward 2026-03-08: the week Mar 2–9 is 167 real hours —
-    // a raw ms÷864e5 diff floors to 6 and halves the line for that
-    // bucket. Calendar diff says 7. Trivially true in UTC, failing in
-    // any DST timezone the moment the math regresses.
+    // US spring-forward 2026-03-08: the week Mar 2–9 is 167 real hours — a raw ms÷864e5 diff
+    // floors to 6 and halves the line for that bucket (calendar diff says 7); trivially true in UTC, failing in any DST timezone the moment the math regresses.
     const week = { start: dayjs(new Date(2026, 2, 2)), end: dayjs(new Date(2026, 2, 9)), due: 0, planned: 0 };
     expect(paceReference([week], 2)).toEqual([14]);
     const march = { start: dayjs(new Date(2026, 2, 1)), end: dayjs(new Date(2026, 3, 1)), due: 0, planned: 0 };

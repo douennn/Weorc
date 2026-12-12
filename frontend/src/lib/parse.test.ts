@@ -234,9 +234,8 @@ describe("parseLine @status", () => {
   });
 
   it("stays whitespace-bounded — the name must open and end the token", () => {
-    // An @ glued to a word before it never claims (the email case), and a
-    // name followed by punctuation stays title text — the goal contract's
-    // boundary rule, same conservatism.
+    // An @ glued to a word before it never claims (the email case), and a name followed by
+    // punctuation stays title text — the goal contract's boundary rule, same conservatism.
     const glued = parseLine("x@Done now", goals, sizes, statuses);
     expect(glued.statusName).toBeNull();
     expect(glued.title).toContain("@Done");

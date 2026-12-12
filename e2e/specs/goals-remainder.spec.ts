@@ -1,13 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { capture, openApp, row } from "./helpers";
 
-// The goal lifecycle's back half: edit and delete over the real wire, the
-// bounded undo-toast window (the only recovery past a delete — it restores
-// from the member snapshot, re-tagging live members), the history
-// asymmetry (nothing goal-ward enters Ctrl+Z), user-facing untag through
-// the tree's goals cell, and the stale ?goal= fallback. The create/review
-// journey and the confirm gate's logic live in goals.spec and the Vitest
-// suites; this file adds what only the real server can prove.
+// The goal lifecycle's back half: edit and delete over the real wire, the bounded undo-toast
+// window (the only recovery past a delete — restores from the member snapshot, re-tagging live members), the history asymmetry (nothing goal-ward enters Ctrl+Z), user-facing untag, and the stale ?goal= fallback — the create/review journey lives in goals.spec and Vitest; this file adds what only the real server can prove.
 
 const RUN = Date.now().toString(36);
 let attemptNo = 0;
@@ -55,9 +50,8 @@ test("edit, delete, and the undo toast: rename+recolor persist, untag lands, sna
   const taskRow = page.locator(row(taskTitle));
   await expect(taskRow.getByTestId(`goal-chip-${edited}`)).toBeVisible();
 
-  // --- Delete: the confirm copy names the consequence, the write lands,
-  // and the undo toast — the only recovery path past a delete — restores
-  // from the member snapshot: the goal returns AND the task is re-tagged.
+  // --- Delete: the confirm copy names the consequence, the write lands, and the undo toast
+  // (the only recovery path past a delete) restores from the member snapshot: the goal returns AND the task is re-tagged.
   await page.getByTestId("nav-goals").click();
   await page.locator(card(edited)).getByTestId("goal-menu").click();
   await page.getByTestId("goal-delete").click();
@@ -70,9 +64,8 @@ test("edit, delete, and the undo toast: rename+recolor persist, untag lands, sna
   await page.getByTestId("nav-tree").click();
   await expect(taskRow.getByTestId(`goal-chip-${edited}`)).toBeVisible();
 
-  // --- The history asymmetry, one line: goal writes are suppressed from
-  // Ctrl+Z — after the delete/restore pair, the hotkey touches nothing
-  // goal-ward.
+  // --- The history asymmetry, one line: goal writes are suppressed from Ctrl+Z — after the
+  // delete/restore pair, the hotkey touches nothing goal-ward.
   await page.keyboard.press("Control+z");
   await page.getByTestId("nav-goals").click();
   await expect(page.locator(card(edited))).toBeVisible();
@@ -91,14 +84,8 @@ test("user untag through the deep-edit goals picker; a stale ?goal= falls back t
   const chip = taskRow.getByTestId(`goal-chip-${name}`);
   await expect(chip).toBeVisible();
 
-  // Untag through the deep-edit modal's goals picker: deselect to [] and
-  // Save — the task survives, untagged, across a reload (the server's
-  // fact). The row's goals-CELL picker is deliberately not driven here:
-  // its options dropdown renders in its own portal over the popover's
-  // Apply button, so the Apply click is intercepted whenever the option
-  // list is open (a UI quirk). The modal's Save sits in the
-  // header, out of any options portal's reach, and rides the same
-  // goals-by-name write.
+  // Untag through the deep-edit modal's goals picker: deselect to [] and Save — the task
+  // survives, untagged, across a reload. The row's goals-CELL picker is not driven: its options dropdown portals over the popover's Apply button (the click is intercepted whenever the list is open); the modal's Save sits in the header, out of any portal's reach, on the same goals-by-name write.
   await taskRow.getByTestId("task-title").click();
   await page.getByTestId("edit-task-form").waitFor();
   await page.getByTestId("edit-goals").click();

@@ -4,25 +4,8 @@ import { listGoals, listLogRange, listSizes, listStatuses, listTasks, nextUp } f
 import { showErrorToast } from "@/lib/notify";
 import type { Goal, MutationResponse, Size, Status, TaskRecord, WorkLogEntry } from "@/lib/types";
 
-// Task-state ownership: mutable task state
-// lives here, not in the router's loader data. react-router has no
-// documented way to imperatively replace loader data, so instant undo needs
-// a store the writes can mutate directly; the router keeps everything else
-// (routing, root error boundary, HydrateFallback).
-//
-// Five slices, all null until bootstrap: `tasks` (the tree records),
-// `nextUp`, `goals`, `catalog` (statuses + sizes — fetched once per
-// session; status writes re-sync it through refreshStatusWorld, sizes
-// never mutate), and `intervals` (the combined planned = logged time
-// records, loaded whole — the schedule's grid and the
-// task modal's Work Log are both lenses over it). There is
-// deliberately NO loadError slice: a refused bootstrap throws out of the
-// layout loader into the root error boundary.
-//
-// Temporal history wraps `tasks` and `intervals` (partialize), 50 deep,
-// session-wide. Recording starts when writes land (the undo UX is wired
-// elsewhere); the store owns only the state and the history's
-// suppression rules: loading and reconciling are never undoable.
+// Task-state ownership: mutable task state lives here, not in the router's loader data —
+// react-router has no documented way to imperatively replace loader data, so instant undo needs a store the writes can mutate directly. Deliberately NO loadError slice (a refused bootstrap throws into the root error boundary); temporal history wraps `tasks` and `intervals` (partialize),50 deep; loading and reconciling are never undoable.
 
 interface AppState {
   tasks: TaskRecord[] | null;
@@ -34,49 +17,28 @@ interface AppState {
   /** One-time bootstrap done — later loader runs no-op. */
   bootstrapped: boolean;
   ensureBootstrapped: () => Promise<void>;
-  /** A write's MutationResponse lands surgically (task + ancestors +
-   * swept + created upserted), then a background reconcile converges with
-   * the services' own answer. The landing IS the undo entry (history
-   * recorded here). Resolves with that reconcile — a sequential writer
-   * awaits it so its next landing can never record inside the reconcile's
-   * suppressed window (a capture paste would otherwise collapse into one
-   * undo step). */
+  /** A write's MutationResponse lands surgically, then a background reconcile converges with the
+   * services' own answer. The landing IS the undo entry (history recorded here); it resolves with that reconcile, so a sequential writer's next landing can never record inside the suppressed window (a capture paste would otherwise collapse into one undo step). */
   applyMutation: (response: MutationResponse) => Promise<void>;
-  /** One interval gesture lands in one set — the applyMutation pattern,
-   * so interval writes are undoable the moment they land. Recorded. */
+  /** One interval gesture lands in one set — the applyMutation pattern, so interval writes are
+   *  undoable the moment they land. Recorded. */
   applyIntervalChange: (entry: WorkLogEntry, kind: "created" | "updated" | "deleted") => void;
-  /** Non-gating refetch of tasks + nextUp + intervals after a write; never
-   * recorded (a reconcile set would push a junk history entry). Failure
-   * toasts — the boundary is for the initial load only. */
+  /** Non-gating refetch of tasks + nextUp + intervals after a write; never recorded (a
+   *  reconcile set would push a junk history entry). Failure toasts — the boundary is for the initial load only. */
   reconcile: () => Promise<void>;
-  /** Goal-world refetch after any goal write: goals together with the task
-   * records that carry goal objects (a rename or delete changes them
-   * everywhere at once). Suppressed — a goal write is not a task gesture,
-   * so nothing here is undoable. nextUp is deliberately untouched: its
-   * carried goal objects have no surface in Home's rendering. Rejects
-   * without touching slices so the caller owns the failure policy. */
+  /** Goal-world refetch after any goal write: goals together with the task records that carry
+   *  goal objects (a rename or delete changes them everywhere at once); suppressed (a goal write is not a task gesture); nextUp deliberately untouched; rejects without touching slices so the caller owns the failure policy. */
   refreshGoalWorld: () => Promise<void>;
-  /** Status-world refetch after any status write: the catalog together
-   * with the task records and the ladder a rename, type flip, archive, or
-   * reassign changes everywhere at once (display names ride the records;
-   * the ladder reads status facts). Suppressed — a status write is not a
-   * task gesture, so nothing here is undoable. Both reads land before
-   * either set, the refreshGoalWorld rule. Rejects without touching
-   * slices so the caller owns the failure policy. */
+  /** Status-world refetch after any status write: catalog with the task records and the ladder
+   *  a rename, type flip, archive or reassign changes everywhere at once (display names ride the records; the ladder reads status facts); both reads land before either set, suppressed; rejects without touching slices. */
   refreshStatusWorld: () => Promise<void>;
-  /** Full six-slice re-read after the connection watch reconnects:
-   * everything could have moved while the backend was down (another
-   * window's writes, a restarted server on a different database). Lands
-   * together like bootstrap — the old data stays visible until the new
-   * load lands, never a null flash — and suppressed, since a reconnect is
-   * not an undoable gesture. A failure toasts: the watch has just proven
-   * the connection, so a refusal here is a real error, never swallowed. */
+  /** Full six-slice re-read after the connection watch reconnects (everything could have moved
+   *  while the backend was down); lands together like bootstrap — old data stays visible until the new load lands, never a null flash — suppressed; a failure toasts because the watch has just proven the connection. */
   resync: () => Promise<void>;
 }
 
-// Depth-guarded history suppression — zundo's pause/resume is a boolean,
-// not refcounted, so nested suppressions must share one counter or the
-// inner finally re-enables tracking early.
+// Depth-guarded history suppression — zundo's pause/resume is a boolean, not refcounted, so
+// nested suppressions must share one counter or the inner finally re-enables tracking early.
 let suppressDepth = 0;
 
 async function withSuppressedHistory<T>(fn: () => Promise<T>): Promise<T> {
@@ -90,17 +52,12 @@ async function withSuppressedHistory<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-// One bootstrap in flight at a time — the idempotence seam. The loader can
-// run concurrently (StrictMode, HMR) and re-runs on every navigation; both
-// collapse onto this promise, and post-first-load runs no-op on
-// `bootstrapped`. Cleared on failure so the boundary's retry re-fetches.
+// One bootstrap in flight at a time — the idempotence seam: the loader can run concurrently
+// (StrictMode, HMR) and re-runs on every navigation, both collapsing onto this promise; cleared on failure so the boundary's retry re-fetches.
 let bootstrapInFlight: Promise<void> | null = null;
 
-// The six reads as one all-or-nothing load: allSettled makes the refusal
-// deterministic — the FIRST endpoint's failure, not whichever call settled
-// last — then every slice lands together. Both loaders share the reads;
-// each owns its own failure policy (bootstrap rethrows to the boundary,
-// resync toasts).
+// The six reads as one all-or-nothing load: allSettled makes the refusal deterministic (the
+// FIRST endpoint's failure, not whichever call settled last) then every slice lands together; both loaders share the reads but each owns its own failure policy.
 interface LoadedSlices {
   tasks: TaskRecord[];
   nextUp: TaskRecord[];
@@ -149,9 +106,8 @@ export const useAppStore = create<AppState>()(
         if (get().bootstrapped) return;
         if (bootstrapInFlight) return bootstrapInFlight;
         bootstrapInFlight = (async () => {
-          // All-or-nothing: the layout loader awaits this before any view
-          // renders, so any refusal is a real failure — throw to the
-          // root error boundary, leave the slices null, retry re-fetches.
+          // All-or-nothing: the layout loader awaits this before any view renders, so any
+          // refusal is a real failure — throw to the root error boundary, leave the slices null, retry re-fetches.
           const loaded = await readAllSlices();
           // Loading is never undoable: suppress the initial sets (the
           // pre-bootstrap null state must never become an undo target).
@@ -165,10 +121,8 @@ export const useAppStore = create<AppState>()(
       },
 
       applyMutation: (response) => {
-        // Upsert by id; existing records keep their position in the array,
-        // new records (a capture, a duplicate's copies) append — buildTree
-        // sorts by position anyway, and the reconcile normalizes to server
-        // order.
+        // Upsert by id: existing records keep their position in the array, new records append —
+        // buildTree sorts by position anyway, and the reconcile normalizes to server order.
         set((state) => {
           const byID = new Map((state.tasks ?? []).map((r) => [r.id, r]));
           for (const record of [response.task, ...response.ancestors, ...response.swept, ...(response.created ?? [])]) {
@@ -176,16 +130,14 @@ export const useAppStore = create<AppState>()(
           }
           return { tasks: [...byID.values()] };
         });
-        // Returned rather than fired: the suppression this reconcile runs
-        // under pauses the WHOLE history, so a landing that happens before
-        // it resumes would record nothing. A sequential writer awaits this.
+        // Returned rather than fired: the suppression this reconcile runs under pauses the WHOLE
+        // history, so a landing before it resumes would record nothing; a sequential writer awaits this.
         return get().reconcile();
       },
 
       applyIntervalChange: (entry, kind) => {
-        // One set per gesture = one history entry — the applyMutation
-        // pattern. Deliberately NOT suppressed: this landing IS the undo
-        // entry for interval writes (reconcile's refreshes are suppressed).
+        // One set per gesture = one history entry — the applyMutation pattern. Deliberately NOT
+        // suppressed: this landing IS the undo entry for interval writes (reconcile's refreshes are suppressed).
         set((state) => {
           const current = state.intervals ?? [];
           if (kind === "created") {
@@ -198,13 +150,8 @@ export const useAppStore = create<AppState>()(
         });
       },
 
-      // Three full reads per write: concurrent within this reconcile,
-      // serial across writes, because `write()` awaits the returned promise
-      // so a sequential writer's next landing cannot record inside the
-      // suppressed window — a capture paste stays one undo step per line.
-      // Measured: one create = 3 reads, a 20-line paste = 60.
-      // A read's own cost and this 3-per-write multiplier are together
-      // what decides whether three reads is too many.
+      // Three full reads per write: concurrent within this reconcile, serial across writes because
+      // `write()` awaits the returned promise — a sequential writer's next landing cannot record inside the suppressed window (a capture paste stays one undo step per line); measured: one create = 3 reads, a 20-line paste = 60 — that multiplier decides whether three reads is too many.
       reconcile: async () => {
         const settled = await Promise.allSettled([listTasks(), nextUp(), listLogRange()]);
         const [tasks, nextUpTasks, intervals] = settled;
@@ -234,9 +181,8 @@ export const useAppStore = create<AppState>()(
       },
 
       refreshStatusWorld: async () => {
-        // All three reads land before the one set: a partial landing would
-        // show a renamed status beside records still carrying the old
-        // display name, or a ladder that still ranks a moved task.
+        // All three reads land before the one set: a partial landing would show a renamed status
+        // beside records still carrying the old display name, or a ladder that still ranks a moved task.
         const [catalog, tasks, ladder] = await Promise.all([listStatuses(), listTasks(), nextUp()]);
         await withSuppressedHistory(async () => {
           set((state) => ({
@@ -274,12 +220,8 @@ export function resetStore() {
   useAppStore.temporal.getState().clear();
 }
 
-// The read API: one spelling for every slice read. The never-null hooks fall
-// back to a module-level EMPTY — a per-render `?? []` hands every memo
-// downstream a fresh array identity, so nothing downstream can gate on it.
-// useIntervalsOrNull is the deliberate exception: the two calendar sections
-// gate their loader on the load-all having landed, and that null IS the
-// signal they read.
+// The read API: one spelling for every slice read. The never-null hooks fall back to a
+// module-level EMPTY — a per-render `?? []` hands every memo downstream a fresh array identity, so nothing can gate on it; useIntervalsOrNull is the deliberate exception (that null IS the signal the calendar sections read).
 const EMPTY_TASKS: TaskRecord[] = [];
 const EMPTY_NEXT_UP: TaskRecord[] = [];
 const EMPTY_GOALS: Goal[] = [];

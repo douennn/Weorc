@@ -4,18 +4,11 @@ import { Button, Group, Text } from "@mantine/core";
 import { hideNotification, notifications } from "@mantine/notifications";
 import { SystemService } from "../../bindings/github.com/douennn/weorc/internal/services";
 
-// The SPA's half of the shipped updater (internal/updatecheck). The host
-// runs every check — on launch, and when the Settings row asks — because
-// the JS runtime exposes updater events and no updater call; this module
-// subscribes to the host's events and drives the two user actions back
-// through the same bus. Server mode never configures the updater, so
-// every subscription there stays inert (the e2e suite runs server-tag).
+// The SPA's half of the shipped updater (internal/updatecheck). The host runs every check —
+// launch, and when the Settings row asks — because the JS runtime exposes updater events and no updater call; this module subscribes and drives the two user actions back through the same bus. Server mode never configures the updater, so every subscription there stays inert (e2e runs server-tag).
 
-// Mirrors updatecheck.RecheckEvent/InstallEvent/RestartEvent (Go) — the
-// event-name seam has no generated path. The framework's own
-// User.Install/User.Restart listeners exist only inside a CheckAndInstall
-// session, which the ask-first path never opens, so the consent flow
-// drives these always-on custom events instead.
+// Mirrors updatecheck.RecheckEvent/InstallEvent/RestartEvent (Go) — the event-name seam has no
+// generated path. The framework's User.Install/User.Restart listeners exist only inside a CheckAndInstall session (ask-first never opens one), so the consent flow drives these always-on custom events instead.
 export const RECHECK_EVENT = "weorc:updater:recheck";
 export const INSTALL_EVENT = "weorc:updater:install";
 export const RESTART_EVENT = "weorc:updater:restart";
@@ -48,11 +41,8 @@ export function restartUpdate(): void {
   void Events.Emit(RESTART_EVENT);
 }
 
-/**
- * Reads the consent checkbox. A failed read answers false — ask-first is
- * the safe default, and an unreadable settings row must never switch the
- * host to silent installs.
- */
+/** Reads the consent checkbox. A failed read answers false — ask-first is the safe default, and
+ * an unreadable settings row must never switch the host to silent installs. */
 export async function loadAutoUpdate(): Promise<boolean> {
   try {
     return await SystemService.AutoUpdateEnabled();
@@ -75,9 +65,8 @@ export function startUpdaterWatch(): void {
 
   Events.On(Updater.Events.UpdateAvailable, (e) => {
     const version: string = e.data?.version ?? "a new version";
-    // The host picked the mode at check time: silent mode is already
-    // downloading in the background and announces nothing until ready —
-    // only the ask-first path (the default) prompts here.
+    // The host picked the mode at check time: silent mode is already downloading in the
+    // background and announces nothing until ready — only the ask-first path (the default) prompts here.
     void loadAutoUpdate().then((auto) => {
       if (auto) return;
       useUpdater.getState().set({ available: version });
@@ -147,10 +136,8 @@ export function resetUpdater(): void {
 
 export type SimulatedHostEvent = "available" | "ready" | "error";
 
-// Development-only: replay a host event through the same bus the real
-// ones arrive on, so the flow can be viewed before releases exist. The
-// guard is a build-time constant — production strips this path (the
-// Settings row hides its simulator on the same condition).
+// Development-only: replay a host event through the same bus the real ones arrive on, so the
+// flow can be viewed before releases exist; the guard is a build-time constant — production strips this path (the Settings row hides its simulator on the same condition).
 export function simulateHostEvent(state: SimulatedHostEvent): void {
   if (!import.meta.env.DEV) return;
   const bus = (window as { _wails?: { dispatchWailsEvent?: (e: unknown) => void } })._wails;

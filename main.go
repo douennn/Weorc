@@ -25,17 +25,13 @@ func main() {
 }
 
 func run(w io.Writer, args []string) error {
-	// Signals cancel this ctx so in-flight migrations and seed abort
-	// cleanly; once Run starts, wails owns SIGINT/SIGTERM shutdown (both
-	// Notify registrations coexist).
+	// Signals cancel this ctx so in-flight migrations and seed abort cleanly;
+	// both Notify registrations coexist with wails' own SIGINT/SIGTERM handling.
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	// Seeding is dev-only: seed_dev.go registers the hook, and a production
-	// build compiles no seed_dev.go — so `seed` is not an argument the shipped
-	// binary has (it falls through to the window), and nothing in a release can
-	// wipe a database. Dev builds still answer the
-	// argument, and runSeed refuses without an explicit DB_PATH.
+	// Production builds compile out seed_dev.go: the shipped binary has no `seed`
+	// argument, and runSeed refuses without an explicit DB_PATH — no release wipes.
 	if len(args) > 1 && seedHook != nil {
 		switch args[1] {
 		case "seed", "seed-reset":
@@ -57,11 +53,8 @@ func run(w io.Writer, args []string) error {
 	repo := repository.New(db, logger)
 	svc := services.New(repo, logger)
 
-	// The SPA rides the framework's asset handler: the production file
-	// server over the embed, or the Vite dev proxy under `wails3 dev` (the
-	// HMR path). /wails/* and the server-mode probe are the framework's own
-	// routes — no HTTP surface of ours remains. Quitting (signal or window
-	// close) runs Run's teardown, then the deferred database close below.
+	// Quitting (signal or window close) runs Run's teardown, then the deferred
+	// database close below.
 	return serve(application.BundledAssetFileServer(distFS), logger, boundServices(svc), repo)
 }
 
@@ -69,7 +62,6 @@ func run(w io.Writer, args []string) error {
 // nil, so the seed argument does not exist for a shipped binary.
 var seedHook func(ctx context.Context, reset bool) error
 
-// parseLogLevel maps LOG_LEVEL (behavior config via environment) onto slog.
 func parseLogLevel(v string) slog.Level {
 	var level slog.Level
 	if err := level.UnmarshalText([]byte(strings.TrimSpace(v))); err != nil {

@@ -5,10 +5,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// boundServices assembles the Wails service registrations the frontend
-// calls through generated bindings. It lives in untagged code so the
-// bindings generator sees the NewService calls under every build tag —
-// the window and server serve functions mount this same list.
+// boundServices lives in untagged code so the bindings generator sees the
+// NewService calls under every build tag.
 func boundServices(svc *services.Set) []application.Service {
 	return []application.Service{
 		application.NewService(svc.Tasks),

@@ -2,13 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createDefaultStatus } from "@/lib/statuses";
 import type { Status } from "@/lib/types";
 
-// createDefaultStatus is the client mirror of the server's archive-default
-// rule (lowest-rank live BACKLOG status, non-blocking preferred) — the
-// archive dialog's preselect is exactly what an empty choice resolves to,
-// so a drift here silently re-targets task reassignment. The common path
-// is pinned through SettingsPage's preselect assertion; these pin the
-// ordering policy's branches, especially the one the seed can't produce:
-// a blocking status ranked first.
+// createDefaultStatus is the client mirror of the server's archive-default rule (lowest-rank
+// live BACKLOG, non-blocking preferred) — the preselect is exactly what an empty choice resolves to, so a drift here silently re-targets task reassignment; these pin the ordering branches, especially the one the seed can't produce (a blocking status ranked first).
 
 function status(overrides: Partial<Status> & { id: string; name: string }): Status {
   return { type: "backlog", rank: 1, blocking: false, ...overrides };

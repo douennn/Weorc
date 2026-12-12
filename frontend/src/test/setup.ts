@@ -6,12 +6,8 @@ import { afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { resetBindings } from "./bindingsStub";
-// The shared app classes (app.css) reach jsdom's cascade the way a browser
-// loads them — a style element carrying the real file's contents. Tests that
-// pin a class-based style (the title button's underline offset) would
-// otherwise see nothing: vitest stubs CSS imports by default, `?raw`
-// included, and its module URLs are not file URLs, so the file is read from
-// the package root the npm scripts run from.
+// The shared app classes (app.css) reach jsdom's cascade the way a browser loads them — a
+// style element carrying the real file's contents — because tests that pin a class-based style would otherwise see nothing: vitest stubs CSS imports by default (`?raw` included) and its module URLs are not file URLs, so the file is read from the package root the npm scripts run from.
 const appStyles = document.createElement("style");
 appStyles.textContent = readFileSync("src/app.css", "utf8");
 document.head.appendChild(appStyles);

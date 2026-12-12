@@ -20,10 +20,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-// serve runs the desktop application: the window frames the embedded SPA
-// through the framework's asset handler — the production file server, or
-// the Vite dev proxy under `wails3 dev`, which is what puts HMR in the
-// window. bound registers the app's services for the generated bindings.
 func serve(handler http.Handler, logger *slog.Logger, bound []application.Service, repo *repository.Repository) error {
 	var app *application.App
 	var window *application.WebviewWindow
@@ -32,22 +28,16 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 		Description: "A local-first personal task manager",
 		Logger:      logger,
 		Services:    bound,
-		// Runs on every quit path while Run is still executing, so the
-		// database is open and the window's getters still read live — except
-		// on window close, where the WindowClosing hook below already saved
-		// and saveGeometry's zero-size guard skips this repeat. On signal quit
-		// the hook's emit is async and can lose to teardown, which makes this
-		// the save that lands there.
+		// Runs on every quit path with the database still open; on signal quit the
+		// WindowClosing emit can lose to teardown (zero-size guard skips the repeat).
 		OnShutdown: func() {
 			if window != nil {
 				saveGeometry(logger, repo, window)
 			}
 		},
 		SingleInstance: &application.SingleInstanceOptions{
-			// Keyed to the database path: one window per database, so
-			// distinct databases (dev, e2e temp) run side by side while a
-			// second launch of the same database hands off to the open
-			// window.
+			// Keyed to the database path: distinct databases (dev, e2e temp) run
+			// side by side; a second launch of one DB hands off to its open window.
 			UniqueID: singleInstanceID(),
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
 				if window, ok := app.Window.Get("main"); ok {
@@ -67,10 +57,8 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 		},
 	})
 
-	// The shipped updater: headless (WindowNone) — the SPA renders the
-	// flow from events — checking the signed release manifest on GitHub
-	// Releases for a newer version. A misconfigured updater must never
-	// keep the window from opening.
+	// Headless (the SPA renders the flow from events); a misconfigured
+	// updater must never keep the window from opening.
 	if configureUpdater(logger, app, repo) {
 		go func() {
 			// The page attaches its updater listeners as it loads; check
@@ -85,9 +73,8 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 		Title:  "Weorc",
 		Width:  1000,
 		Height: 618,
-		// Minimum size: below this the layout breaks — a floating frame
-		// can be dragged to nothing (tiling compositors place windows
-		// themselves and ignore this).
+		// Below this the layout breaks, and a floating frame can be dragged to
+		// nothing (tiling compositors place windows themselves and ignore this).
 		MinWidth:  720,
 		MinHeight: 480,
 		URL:       "/",
@@ -116,11 +103,8 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 	return app.Run()
 }
 
-// configureUpdater attaches the shipped updater to the app: the pinned
-// config (internal/updatecheck), the Settings row's re-check listener,
-// the SPA's consent-flow seam (install/restart), and the headless flow
-// behind all of them. false means no checks will run — the app still
-// opens; a broken updater never blocks startup.
+// configureUpdater wires the pinned config, the re-check listener, the consent
+// seam and the headless flow; false means no checks — nothing blocks startup.
 func configureUpdater(logger *slog.Logger, app *application.App, repo *repository.Repository) bool {
 	cfg, err := updatecheck.Config(version.Version)
 	if err != nil {
@@ -134,9 +118,8 @@ func configureUpdater(logger *slog.Logger, app *application.App, repo *repositor
 	app.Event.On(updatecheck.RecheckEvent, func(*application.CustomEvent) {
 		go runUpdateCheck(logger, app, repo)
 	})
-	// The framework's user:install / user:restart listeners exist only
-	// inside a CheckAndInstall session, which the ask-first path never
-	// opens — these custom events are the always-on seam both modes drive.
+	// The framework's install/restart listeners exist only inside a CheckAndInstall
+	// session the ask-first path never opens — these events are the seam both drive.
 	app.Event.On(updatecheck.InstallEvent, func(*application.CustomEvent) {
 		go func() {
 			if err := app.Updater.DownloadAndInstall(context.Background()); err != nil {
@@ -154,11 +137,8 @@ func configureUpdater(logger *slog.Logger, app *application.App, repo *repositor
 	return true
 }
 
-// runUpdateCheck runs one update round in the mode the consent setting
-// picks: CheckAndInstall (silent, background) when opted in, Check-only —
-// which surfaces update-available for the SPA to prompt on — when not.
-// A failed check (no releases yet, offline) is expected noise, not an app
-// error — the SPA toasts only failures the user asked for.
+// runUpdateCheck picks CheckAndInstall vs Check-only from the consent setting;
+// a failed check (no releases yet, offline) is expected noise, not an app error.
 func runUpdateCheck(logger *slog.Logger, app *application.App, repo *repository.Repository) {
 	var err error
 	if autoInstallEnabled(context.Background(), repo) {
@@ -178,11 +158,8 @@ func autoInstallEnabled(ctx context.Context, repo *repository.Repository) bool {
 	return err == nil && updatecheck.Enabled(raw)
 }
 
-// singleInstanceID derives the wails single-instance key from the absolute
-// database path, hashed into one element: D-Bus (Linux) demands dot-separated
-// elements that never start with a digit — the db- prefix guarantees that
-// over hex — and hashing keeps two different paths from ever colliding on
-// one key.
+// singleInstanceID hashes the absolute database path into one element: D-Bus needs
+// dot-separated elements not starting with a digit (db- over hex); no path collisions.
 func singleInstanceID() string {
 	path, err := filepath.Abs(database.DefaultPath())
 	if err != nil {
@@ -205,9 +182,8 @@ type windowGeometry struct {
 	Maximised bool `json:"maximised"`
 }
 
-// loadGeometry reads the persisted frame. A missing or unreadable row is no
-// frame at all — a fresh install has no settings rows, and a corrupt one must
-// not keep the window from opening.
+// loadGeometry reads the persisted frame; a missing or corrupt row is no frame
+// at all — geometry must never keep the window from opening.
 func loadGeometry(logger *slog.Logger, repo *repository.Repository) *windowGeometry {
 	raw, found, err := repo.GetSetting(context.Background(), geometryKey)
 	if err != nil {
@@ -225,14 +201,11 @@ func loadGeometry(logger *slog.Logger, repo *repository.Repository) *windowGeome
 	return &g
 }
 
-// saveGeometry persists the frame on quit — one write per attempt, both quit
-// paths call it. Background context: the write races signal-cancelled
-// contexts during shutdown and must still land.
+// saveGeometry persists the frame on quit (one write per attempt, both paths);
+// background context: the write races signal-cancelled contexts and must land.
 func saveGeometry(logger *slog.Logger, repo *repository.Repository, window *application.WebviewWindow) {
-	// Zero size means the window is already destroyed: the getters fall
-	// through to zero once teardown has run. Both quit paths can reach here
-	// at different stages of teardown, and a dead-window read must never
-	// overwrite the frame a live attempt saved — so read size first and skip.
+	// Zero size means teardown already ran; a dead-window read must never
+	// overwrite the frame a live attempt saved.
 	width, height := window.Width(), window.Height()
 	if width <= 0 || height <= 0 {
 		return

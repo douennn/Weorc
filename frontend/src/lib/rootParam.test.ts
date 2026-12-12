@@ -53,9 +53,8 @@ describe("rootTarget — where a view rooted at this task starts", () => {
   });
 
   it("children read from the records the board draws from", () => {
-    // The child archived away (live records only, archive cascades to the
-    // subtree): the task now behaves as a leaf — exactly when a board
-    // rooted at it would be empty.
+    // The child archived away (live records only, archive cascades to the subtree): the task
+    // now behaves as a leaf — exactly when a board rooted at it would be empty.
     expect(rootTarget("kanban", parent, [parent, leaf])).toBeNull(); // parent has no parent → full world
     expect(rootTarget("kanban", child, [parent, child])).toBe("p"); // child's parent still live
   });

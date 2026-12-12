@@ -23,12 +23,8 @@ interface ConfirmModalProps {
   onConfirm: () => void;
 }
 
-// The house gate: one centered modal that states the consequence, offers
-// Cancel, and names the loss behind a coloured confirm. The gates keep
-// their own state machines at the call site —
-// this component only renders the shape and the footer convention (subtle
-// Cancel, confirm coloured by consequence), so every copy string, testid and
-// close rule lives at the call site.
+// The house gate: one centered modal that states the consequence, offers Cancel, names the
+// loss behind a coloured confirm; the gates keep their own state machines at the call site — this renders only the shape and footer convention, so copy, testids and close rules live at the call site.
 export function ConfirmModal({
   opened,
   onClose,

@@ -1,14 +1,8 @@
-// The app's calendar day is the VIEWER'S local day — the unit every day
-// comparison reads: overdue, due today, capture's "tomorrow", the ladder's
-// first rung. Timestamps stay UTC on the wire, and a stored date renders as
-// stored (localDateLabel's UTC pin), so only "what day is it now" is local.
-// The server ladder reads the same local day off the same machine.
-// Clock faces (grid anchors, scheduled chips, block times) render in the
-// viewer's timezone, and displayed date text follows the browser's language.
+// The app's calendar day is the VIEWER'S local day — the unit every day comparison reads:
+// timestamps stay UTC and a stored date renders as stored (localDateLabel's UTC pin), so only "what day is it now" is local; clock faces render in the viewer's timezone, displayed text follows the browser's language.
 
-/** The browser's own language preference. Intl's `undefined` default
- *  resolves from the OS locale env (LANG), which can disagree with the
- *  language chosen in the browser — date text follows the browser. */
+/** The browser's own language preference. Intl's `undefined` default resolves from the OS
+ *  locale env (LANG), which can disagree with the language chosen in the browser — date text follows the browser. */
 export function browserLocale(): string | undefined {
   return navigator.language || undefined;
 }
@@ -27,17 +21,15 @@ function isoLocal(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
-/** A wire date (YYYY-MM-DD, or an instant's date part) into its numeric
- *  parts. Parsing lives here so every reader of a wire date reads it the
- *  same way; callers keep their own guards and defaults. */
+/** A wire date (YYYY-MM-DD, or an instant's date part) into its numeric parts. Parsing lives
+ *  here so every reader of a wire date reads it the same way; callers keep their own guards and defaults. */
 function dateParts(value: string): [number, number, number] {
   const [y, m, d] = value.split("T")[0].split("-").map(Number);
   return [y, m, d];
 }
 
-/** Add days to a YYYY-MM-DD string — pure calendar arithmetic on the
- *  stored day. No clock reads here: the day after a due date is the same
- *  in every timezone, which is why this one keeps UTC math. */
+/** Add days to a YYYY-MM-DD string — pure calendar arithmetic on the stored day. No clock
+ *  reads here: the day after a due date is the same in every timezone, which is why this one keeps UTC math. */
 export function shiftISO(day: string, days: number): string {
   const [y, m, d] = dateParts(day);
   const dt = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
@@ -64,9 +56,8 @@ export function inTwoWeeksLocal(): string {
   return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14));
 }
 
-// nextMonthLocal: the same calendar day one month ahead, clamped to that
-// month's length (Jan 31 → Feb 28/29 — a real date, never an overflow
-// into the month after).
+// nextMonthLocal: the same calendar day one month ahead, clamped to that month's length
+// (Jan 31 → Feb 28/29 — a real date, never an overflow into the month after).
 export function nextMonthLocal(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -83,11 +74,8 @@ export function nextWeekdayLocal(target: number): string {
   return isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff));
 }
 
-// duePresets: the due-date pickers' quick set — the capture grammar's own
-// relative phrases (parse.ts resolves "today", "tomorrow", "next week"
-// through these same helpers), so a tap and a typed capture speak one
-// vocabulary. Strings, not Dates: both fields bind YYYY-MM-DD and
-// Mantine's preset values are DateStringValue.
+// duePresets: the due-date pickers' quick set — the capture grammar's own relative phrases
+// (parse.ts resolves "today", "tomorrow", "next week" through these same helpers), so a tap and a typed capture speak one vocabulary; strings because both fields bind YYYY-MM-DD.
 export function duePresets(): { value: string; label: string }[] {
   return [
     { value: todayLocal(), label: "Today" },
@@ -98,10 +86,7 @@ export function duePresets(): { value: string; label: string }[] {
   ];
 }
 
-// --- instant display ------------------------------------------------------
-
-/** A wire instant as HH:MM in the viewer's timezone — the clock face for
- *  scheduled blocks. */
+/** A wire instant as HH:MM in the viewer's timezone — the clock face for scheduled blocks. */
 export function localHM(instant: string): string {
   const d = new Date(instant);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -116,9 +101,8 @@ export function fmtDuration(ms: number): string {
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
-// comingCalendarLocal: the coming occurrence of a month-day calendar date
-// (month 1-12) on the viewer's calendar — this year's if not yet past,
-// next year's otherwise.
+// comingCalendarLocal: the coming occurrence of a month-day calendar date on the viewer's
+// calendar — this year's if not yet past, next year's otherwise.
 export function comingCalendarLocal(month: number, day: number): string {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -129,12 +113,8 @@ export function comingCalendarLocal(month: number, day: number): string {
   return isoLocal(new Date(candidate));
 }
 
-// --- date display ----------------------------------------------------------
-
-/** Format a wire date (YYYY-MM-DD or full ISO) in the browser's locale.
- * The wire is a UTC calendar day: the parts are re-assembled as a UTC date
- * and formatted in that zone, so the day number never shifts with the
- * viewer's timezone. */
+/** Format a wire date (YYYY-MM-DD or full ISO) in the browser's locale. The wire is a UTC
+ * calendar day: the parts are re-assembled as a UTC date and formatted in that zone, so the day number never shifts with the viewer's timezone. */
 export function localDateLabel(
   iso: string | undefined | null,
   options?: Intl.DateTimeFormatOptions,
@@ -151,20 +131,17 @@ export function plainDate(iso: string | undefined): string | null {
   return localDateLabel(iso, { month: "numeric", day: "numeric" });
 }
 
-/** An instant's calendar day in short local form ("25 Nov" / "Nov 25") —
- *  the viewer's order on the day they see. No UTC pin: a bucket edge at
- *  local midnight is their day, not the UTC one. */
+/** An instant's calendar day in short local form ("25 Nov" / "Nov 25") — the viewer's order on
+ *  the day they see. No UTC pin: a bucket edge at local midnight is their day, not the UTC one. */
 export function localShortDate(instant: Date): string {
   return new Intl.DateTimeFormat(browserLocale(), { month: "short", day: "numeric" }).format(instant);
 }
 
-/** An instant's short month name ("Dec"), in the browser's language —
- *  the month-granular axis label. Same no-pin rule as localShortDate. */
+/** An instant's short month name ("Dec"), in the browser's language — the month-granular axis
+ *  label. Same no-pin rule as localShortDate. */
 export function localMonthLabel(instant: Date): string {
   return new Intl.DateTimeFormat(browserLocale(), { month: "short" }).format(instant);
 }
-
-// --- due display -----------------------------------------------------------
 
 export interface DueMeta {
   label: string;
@@ -172,10 +149,8 @@ export interface DueMeta {
   today: boolean;
 }
 
-/** Display facts for a date against the injected today (YYYY-MM-DD).
- * Comparison is pure ISO-string ordering — both sides are calendar days,
- * so the caller's clock (the viewer's local day) decides; the label
- * formats on the UTC calendar, matching the wire's stored day. */
+/** Display facts for a date against the injected today (YYYY-MM-DD). Comparison is pure
+ * ISO-string ordering — both sides are calendar days, so the caller's clock decides; the label formats on the UTC calendar, matching the wire's stored day. */
 export function dueMeta(date: string | undefined, today: string): DueMeta | null {
   if (!date) return null;
   const [y, m, d] = dateParts(date);

@@ -14,13 +14,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// serve runs the headless application — the permanent server tag for e2e and
-// remote development: the framework asset server, no window. The Wails
-// probe answers /health — registered ahead of the asset handler — and is
-// the e2e readiness endpoint; the bind defaults to loopback (wails' default;
-// `WAILS_SERVER_HOST` widens it — the `task dev:remote` wrapper does for
-// LAN development). bound registers the app's services for the generated
-// bindings.
+// serve runs the headless application (e2e, remote dev): the probe answers /health
+// as the e2e readiness endpoint; bind defaults to loopback (dev:remote widens it).
 func serve(handler http.Handler, logger *slog.Logger, bound []application.Service, _ *repository.Repository) error {
 	port, err := serverPort()
 	if err != nil {
@@ -47,21 +42,14 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 	return app.Run()
 }
 
-// serverHost resolves the effective bind host the way serverPort resolves
-// the port: wails applies WAILS_SERVER_HOST over ServerOptions.Host (then
-// "localhost"), so resolving both here keeps ServerOptions.Host equal to
-// what wails will actually bind and the startup log cannot hide an
-// all-interfaces exposure — `task dev:remote` sets 0.0.0.0 and the app has
-// no auth, so the address must be visible where it is read.
+// serverHost resolves the host here so ServerOptions.Host equals what wails will
+// actually bind — the log cannot hide dev:remote's 0.0.0.0 exposure (no auth).
 func serverHost() string {
 	return utilities.GetEnvOrDefault("WAILS_SERVER_HOST", "localhost")
 }
 
-// serverPort resolves the effective listen port: wails applies
-// WAILS_SERVER_PORT over ServerOptions.Port (then 8080), so resolving both
-// here keeps ServerOptions.Port equal to what wails will actually serve and
-// the startup log cannot drift from the effective port. Bad values fail
-// fast, as the PORT contract always did.
+// serverPort resolves the port here so ServerOptions.Port equals what wails will
+// actually serve — the log cannot drift, and bad values fail fast.
 func serverPort() (int, error) {
 	raw := os.Getenv("WAILS_SERVER_PORT")
 	name := "WAILS_SERVER_PORT"

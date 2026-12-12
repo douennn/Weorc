@@ -13,7 +13,7 @@ var ErrStatusNotFound = errors.New("status not found")
 // Error-code vocabulary shared by every BadRequestError. Owned here beside the
 // error type so a code is one definition, not a scattered string literal.
 const (
-	CodeNotFound = "not_found"
+	CodeNotFound   = "not_found"
 	CodeValidation = "validation"
 )
 

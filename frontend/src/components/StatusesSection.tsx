@@ -44,13 +44,8 @@ import { HOLD_COLOR, statusColor, themeSwatches } from "@/lib/views";
 import type { Status, StatusType } from "@/lib/types";
 import classes from "./StatusesSection.module.css";
 
-// The statuses section: every status a row on one list. Click a row to
-// edit it inline; "Add status" opens a draft row at the end; the grip
-// reorders (drag it, or focus it and press ↑/↓); the archive dialog moves
-// the status's tasks before the row drops into the collapsed Archived
-// group, where Restore returns it. Failures surface in one of two places:
-// a field's refusal lands on that field in the form; every other failure
-// toasts.
+// The statuses section: every status a row on one list — click to edit inline, the grip
+// reorders (drag or ↑/↓), the archive dialog moves the status's tasks first; a field refusal lands on that field, everything else toasts.
 
 const TYPE_OPTIONS: { value: StatusType; label: string }[] = [
   { value: "backlog", label: "Backlog — not committed" },
@@ -97,9 +92,8 @@ function StatusFormRow({ status, onCancel, onArchive }: StatusFormProps) {
   // The field carries the paint the status will use, so the preview and
   // the picker open on it.
   const colorValue = form.values.color || derived;
-  // Only a real change is written back: the picker restores the value on
-  // blur, and a paint equal to the derived one is Default rather than a
-  // pin — pinning it would stop the status recoloring with its type.
+  // Only a real change is written back: the picker restores the value on blur, and a paint
+  // equal to the derived one is Default rather than a pin — pinning would stop the recoloring with its type.
   const setColor = (value: string) => {
     if (value === colorValue) return;
     // forceUpdate: false keeps form.key("color") stable — a bump remounts
@@ -166,9 +160,8 @@ function StatusFormRow({ status, onCancel, onArchive }: StatusFormProps) {
           )}
           onChange={(value) => {
             form.setFieldValue("type", (value ?? "open") as StatusType);
-            // Leaving a holding-capable lifecycle (Open and Backlog) never
-            // offers the server-refused combo (blocking lives on those two):
-            // the switch clears and stays locked off them.
+            // Leaving a holding-capable lifecycle (Open, Backlog) never offers the
+            // server-refused combo: the switch clears and stays locked off them.
             if (value !== "open" && value !== "backlog" && form.values.blocking) form.setFieldValue("blocking", false);
           }}
         />
@@ -254,8 +247,8 @@ interface LiveStatusRowProps {
   reordering: boolean;
 }
 
-// The live row's plumbing: the dnd-kit pair, its drag-local states, and
-// the grip's keyboard reorder. The overlay's face renders with none of it.
+// The live row's plumbing: the dnd-kit pair, its drag-local states, and the grip's keyboard
+// reorder. The overlay's face renders with none of it (static content only).
 interface StatusRowDrag {
   rowRef: (el: HTMLDivElement | null) => void;
   over: boolean;
@@ -267,8 +260,8 @@ interface StatusRowDrag {
   onMoveBy: (id: string, delta: number) => void;
 }
 
-// StatusRowFace: LiveStatusRow's presentational half, the overlay's copy — a same-id
-// copy renders silently inert since dnd-kit 5.0.0: dead listeners, default role=button/tabIndex=0.
+// StatusRowFace: LiveStatusRow's presentational half — no hooks live here, because a copy
+// under the same draggable id inside the overlay renders inert (the overlay renders this while LiveStatusRow owns the hook).
 function StatusRowFace({ status, onEdit, drag }: { status: Status; onEdit?: () => void; drag?: StatusRowDrag }) {
   const moveBy = drag?.onMoveBy;
   return (
@@ -326,18 +319,12 @@ function StatusRowFace({ status, onEdit, drag }: { status: Status; onEdit?: () =
   );
 }
 
-// LiveStatusRow: one reorderable row — the dnd-kit pair (droppable row,
-// draggable grip with an 8px activation, handle-only like the tree and
-// board). The hooks live here because dnd-kit registers through them; the
-// parent owns the DndContext and the reorder policy.
+// LiveStatusRow: one reorderable row — the hooks live here because dnd-kit registers through
+// them; the parent owns the DndContext and the reorder policy (8px activation, handle-only).
 function LiveStatusRow({ status, onEdit, onMoveBy, reordering }: LiveStatusRowProps) {
   const { setNodeRef, isOver } = useDroppable({ id: status.id });
-  // Deliberately keeps dnd-kit's defaults (role="button", tabIndex: 0):
-  // this grip answers ArrowUp/ArrowDown, so its tab stop is NOT inert — it
-  // is the one handle a keyboard user can operate, unlike the tree and board
-  // grips (which take a presentation role and leave the tab order).
-  // Disabled while a reorder runs — the press is refused visibly:
-  // against a stale list a second press would post the same order.
+  // Deliberately keeps dnd-kit's defaults (role="button", tabIndex: 0): this grip answers
+  // ArrowUp/ArrowDown, so its tab stop is NOT inert — the one handle a keyboard user can operate, unlike the tree and board grips.
   const { setNodeRef: setGripRef, listeners, attributes, isDragging } = useDraggable({ id: status.id, disabled: reordering });
   return (
     <StatusRowFace
@@ -366,8 +353,8 @@ export function StatusesSection() {
   const [creating, setCreating] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<Status | null>(null);
-  // The row lifted whole: rect + grip→row correction read from the activator
-  // event at drag start (dnd-kit's own rect ref is still null in the handler).
+  // The row lifted whole: dnd-kit's own rect ref is still null inside the handler, so both
+  // rects (row and grip→row correction) are read from the activator event — the seam the board drags through.
   const [dragOverlay, setDragOverlay] = useState<{
     status: Status;
     width: number;
@@ -375,12 +362,8 @@ export function StatusesSection() {
     correction: { x: number; y: number };
   } | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  // One reorder in flight: the store only holds the new order after the
-  // server answers and the status world refreshes, so a gesture inside that
-  // window computes from a stale list and posts the SAME order — the second
-  // arrow press was swallowed silently and the announcement lied about it.
-  // The grip is disabled meanwhile, so the refusal is
-  // visible instead of silent.
+  // One reorder in flight: the store only holds the new order after the server answers, so a
+  // gesture inside that window computes from a stale list and posts the SAME order — the grip is disabled so the refusal is visible instead of silent.
   const [reordering, setReordering] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
 

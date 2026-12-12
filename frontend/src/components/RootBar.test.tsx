@@ -5,10 +5,8 @@ import { MantineProvider } from "@mantine/core";
 import { RootBar } from "@/components/RootBar";
 import type { TaskRecord } from "@/lib/types";
 
-// RootBar is the view's root state and the way out of each. Its rooted
-// branch is the ancestor trail: the flat bar
-// it replaced could only name the current root, so stepping up a deep
-// subtree meant exiting it entirely. These pin all three states.
+// RootBar is the view's root state and the way out of each. Its rooted branch is the ancestor
+// trail: the flat bar it replaced could only name the current root, so stepping up a deep subtree meant exiting it entirely. These pin all three states.
 
 function record(overrides: Partial<TaskRecord> & { id: string; title: string }): TaskRecord {
   return {
@@ -49,9 +47,8 @@ describe("RootBar", () => {
     const onRoot = vi.fn();
     renderBar({ onRoot });
 
-    // No ancestors above the full tree, so Home is the whole trail. It is
-    // not inert: it is what unroots the view, so it stays clickable even
-    // when there is nothing to clear.
+    // No ancestors above the full tree, so Home is the whole trail. It is not inert: it is
+    // what unroots the view, so it stays clickable even when there is nothing to clear.
     expect(screen.getByTestId("breadcrumb-nav")).toBeInTheDocument();
     expect(screen.getByTestId("breadcrumb-home")).toBeInTheDocument();
     expect(screen.queryByTestId("breadcrumb-root")).toBeNull();

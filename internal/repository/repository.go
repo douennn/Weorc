@@ -1,16 +1,5 @@
-// Package repository owns every SQL statement in the app and the logic
-// that operates on it: the task tree (roll-up reads, mutations, the mutation
-// envelope, ladder ordering, position math), goals, work notes, the task
-// log, the statuses/sizes catalog, and the key-value settings. The bound
-// services call repository methods directly — error classification and
-// refusal mapping live in internal/services, SQL and the domain logic on it
-// live here; no HTTP handler sits on the path.
-//
-// Portability invariant (the database-swap seam): method signatures carry
-// the models package's domain types only — ids, records, typed errors.
-// Placeholder style, PRAGMA config, driver types, and SQLite-flavored SQL
-// (recursive CTEs, INSERT OR IGNORE) stay inside this package. A future
-// database swap rewrites these files and database.NewDatabase only.
+// Package repository: method signatures carry models types only — SQLite-flavored SQL,
+// PRAGMAs and driver types stay here; a database swap rewrites these files and database.NewDatabase only.
 package repository
 
 import (
@@ -28,9 +17,8 @@ import (
 type Repository struct {
 	db     *sql.DB
 	logger *slog.Logger
-	// now is the clock seam: unexported,
-	// defaulted in New — the in-package tests inject advancing fakes without
-	// widening the exported constructor.
+	// now is the unexported clock seam: in-package tests inject advancing fakes
+	// without widening the exported constructor.
 	now func() string
 }
 
@@ -39,18 +27,16 @@ func New(db *sql.DB, logger *slog.Logger) *Repository {
 	return &Repository{db: db, logger: logger, now: utilities.NowISO}
 }
 
-// dbtx is the executor seam: the statement subset that both the pool and
-// *sql.Tx satisfy. Composite writes thread a *sql.Tx through their helpers
-// so every statement of one logical write runs on the same connection (the
-// pool is a single writer — a pool read from inside a tx would deadlock it).
+// dbtx is the executor seam (pool and *sql.Tx). Composite writes thread one *sql.Tx
+// through their helpers — a pool read from inside a tx would deadlock the single writer.
 type dbtx interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// Field names the validation envelope reports — the wire's field
-// vocabulary in one place (a typo would silently split the error contract).
+// Field names the validation envelope reports — the wire's field vocabulary in one
+// place (a typo would silently split the error contract).
 const (
 	fieldParentID = "parent_id"
 	fieldBeforeID = "before_id"
@@ -63,8 +49,7 @@ const (
 	fieldOrder    = "order"
 	fieldReassign = "reassign_to"
 	// fieldCompletedAt names the explicit completion instant the PATCH accepts
-	// (the undo replay's restore path); it validates like every other wire
-	// field in the refusal contract.
+	// (the undo replay's restore path); it validates like every other wire field.
 	fieldCompletedAt = "completed_at"
 )
 
@@ -91,16 +76,8 @@ func boolInt(v bool) int {
 	return 0
 }
 
-// hasPresentFields reports whether any field of a PATCH request struct is
-// set, reading presence off the struct's shape instead of a hand-kept field
-// list: every PATCH field is a pointer and nil means absent (JSON null
-// decodes to nil, identical to an absent field, so the pointer IS the
-// presence signal). skipTags names json tags excluded from the check
-// (archive rides alone under its own rule). The struct is therefore the
-// single source of truth — a field joins the contract the moment it joins
-// the type. A non-pointer field fails fast: JSON cannot distinguish its
-// zero from its absence, so the pointer convention is load-bearing for the
-// empty-patch refusal.
+// hasPresentFields reports whether any PATCH field is set: every field is a pointer and
+// nil means absent (JSON null decodes to nil — the pointer IS presence); non-pointers fail fast.
 func hasPresentFields(req any, skipTags ...string) bool {
 	skip := make(map[string]bool, len(skipTags))
 	for _, tag := range skipTags {

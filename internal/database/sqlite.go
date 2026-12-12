@@ -14,18 +14,14 @@ import (
 
 const sqliteDriverName = "sqlite"
 
-// dsnPragmas applies the behavior config via the explicit _pragma=name(value)
-// form: WAL journal, busy timeout to absorb checkpoint contention, NORMAL
-// synchronous, and enforced foreign keys.
+// The busy timeout absorbs checkpoint contention from the serialized writer.
 const dsnPragmas = "?_pragma=busy_timeout(5000)" +
 	"&_pragma=journal_mode(WAL)" +
 	"&_pragma=synchronous(NORMAL)" +
 	"&_pragma=foreign_keys(1)"
 
-// DefaultPath returns the database file path from the environment (DB_PATH),
-// or the per-user data file (XDG data home, else ~/.local/share) when unset.
-// A home-relative default keeps a bare binary run from any working
-// directory on one database.
+// DefaultPath returns DB_PATH or the per-user data file (XDG data home, else
+// ~/.local/share); the home-relative default keeps a bare binary on one database.
 func DefaultPath() string {
 	if path := os.Getenv("DB_PATH"); path != "" {
 		return path
@@ -37,9 +33,8 @@ func DefaultPath() string {
 	return "weorc.db"
 }
 
-// defaultDataFile returns the per-user database file, honoring XDG_DATA_HOME
-// (which must be absolute per the spec; a relative value is ignored). Empty
-// when no home directory can be resolved.
+// defaultDataFile returns the per-user database file: a relative XDG_DATA_HOME is
+// ignored (it must be absolute); empty when no home directory resolves.
 func defaultDataFile() string {
 	if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" && filepath.IsAbs(xdg) {
 		return filepath.Join(xdg, "weorc", "weorc.db")
@@ -51,10 +46,8 @@ func defaultDataFile() string {
 	return filepath.Join(home, ".local", "share", "weorc", "weorc.db")
 }
 
-// NewDatabase opens the SQLite database at path with the pragmas, verifies
-// the connection, and applies the versioned migrations — all before the HTTP
-// listener opens. Callers get the raw *sql.DB: repository methods and test
-// fixtures both cross this seam.
+// NewDatabase opens SQLite with the pragmas and applies migrations before the HTTP
+// listener opens; callers get the raw *sql.DB — repository methods and fixtures cross it.
 func NewDatabase(ctx context.Context, logger *slog.Logger, path string) (*sql.DB, error) {
 	// The default path lives in a per-user data directory that does not exist
 	// on a fresh machine; a no-op when the directory is already there.
@@ -86,7 +79,6 @@ func NewDatabase(ctx context.Context, logger *slog.Logger, path string) (*sql.DB
 		return nil, fmt.Errorf("failed to connect to database: %w", err)
 	}
 
-	// Apply versioned migrations before the HTTP listener opens.
 	if err := ApplyMigrations(ctx, db); err != nil {
 		closeErr := db.Close()
 		if closeErr != nil {
