@@ -35,6 +35,16 @@ export function typeLabel(type: StatusType): string {
   }
 }
 
+// mayHold: only these two lifecycles may carry the blocking flag — the server refuses the combo everywhere else.
+export function mayHold(type: StatusType): boolean {
+  return type === "open" || type === "backlog";
+}
+
+// completesTask: a done pick IS the completion act, not a move onto a done column.
+export function completesTask(status: Pick<Status, "type"> | undefined): boolean {
+  return status?.type === "done";
+}
+
 // createDefaultStatus: the archive dialog's opening reassign pick — the client mirror of the
 // server's default landing status rule (lowest-rank live backlog status, non-blocking preferred), so the preselect is exactly what an empty choice resolves to.
 export function createDefaultStatus(statuses: Status[]): Status | undefined {

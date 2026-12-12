@@ -3,6 +3,7 @@
 import { createContext, useContext, useRef, useState } from "react";
 import { ApiError, completeTask, createTask, duplicateTask, moveTask, updateTask } from "@/lib/api";
 import { classifyCompletionError, resolveIndent, resolveOutdent, resolveTreeDrop } from "@/lib/actions";
+import { completesTask } from "@/lib/statuses";
 import { useAppStore, useGoals, useStatuses, useTasks } from "@/lib/store";
 import { goalNameByID } from "@/lib/views";
 import { editValuesToUpdateRequest } from "@/lib/updateFields";
@@ -228,7 +229,7 @@ export function useTaskActionsState() {
     const statusChanged = values.status_id !== task.status_id;
     // A status_id reaches the form only through a pick from this same catalog or a rebind of a
     // record it lists — so nothing rides the plain PATCH as done without the completion first: the invariant the stamp depends on.
-    const donePick = statusChanged && statuses.find((s) => s.id === values.status_id)?.type === "done";
+    const donePick = statusChanged && completesTask(statuses.find((s) => s.id === values.status_id));
 
     const body = editValuesToUpdateRequest(values, (id) => nameByID.get(id));
     if (!statusChanged || donePick) delete body.status_id;

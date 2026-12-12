@@ -38,7 +38,7 @@ import { ArchiveDialog } from "@/components/ArchiveStatusDialog";
 import { DragOverlayShell } from "@/components/DragOverlayShell";
 import { StatusDot, StatusTooltip } from "@/components/StatusDot";
 import { showErrorToast, showFailure, showSuccessToast } from "@/lib/notify";
-import { statusActions, typeLabel } from "@/lib/statuses";
+import { mayHold, statusActions, typeLabel } from "@/lib/statuses";
 import { useArchivedStatuses, useStatuses, useTasks } from "@/lib/store";
 import { HOLD_COLOR, statusColor, themeSwatches } from "@/lib/views";
 import type { Status, StatusType } from "@/lib/types";
@@ -159,10 +159,11 @@ function StatusFormRow({ status, onCancel, onArchive }: StatusFormProps) {
             <span data-testid={`status-type-option-${option.value}`}>{option.label}</span>
           )}
           onChange={(value) => {
-            form.setFieldValue("type", (value ?? "open") as StatusType);
+            const type = (value ?? "open") as StatusType;
+            form.setFieldValue("type", type);
             // Leaving a holding-capable lifecycle (Open, Backlog) never offers the
             // server-refused combo: the switch clears and stays locked off them.
-            if (value !== "open" && value !== "backlog" && form.values.blocking) form.setFieldValue("blocking", false);
+            if (!mayHold(type) && form.values.blocking) form.setFieldValue("blocking", false);
           }}
         />
       </Group>
@@ -203,7 +204,7 @@ function StatusFormRow({ status, onCancel, onArchive }: StatusFormProps) {
         label="Holds subtree"
         description="Descendants show the Blocked chip and stay out of Next-up."
         size="sm"
-        disabled={form.values.type !== "open" && form.values.type !== "backlog"}
+        disabled={!mayHold(form.values.type)}
         data-testid="status-blocking"
         checked={form.values.blocking}
         onChange={(event) => form.setFieldValue("blocking", event.currentTarget.checked)}

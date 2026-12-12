@@ -13,7 +13,7 @@ import { StatusColumnActions } from "@/components/StatusColumnActions";
 import { DragOverlayShell } from "@/components/DragOverlayShell";
 import { DueEditor, GoalsEditor, PriorityEditor, SizeEditor, StatusEditor } from "@/components/CellEditors";
 import { showErrorToast } from "@/lib/notify";
-import { statusActions } from "@/lib/statuses";
+import { completesTask, statusActions } from "@/lib/statuses";
 import {
   childrenNodes,
   findNode,
@@ -336,7 +336,7 @@ interface ColumnLaneProps extends ColumnProps {
 }
 
 // The lane's markup — KanbanColumn's presentational half: the overlay renders this, never
-// the hook-calling KanbanColumn, because a copy under the same draggable id renders inert.
+// the hook-calling half — since dnd-kit 5.0.0 a same-id copy renders silently inert (dead listeners, default role/tabIndex), not undefined.
 function ColumnLane({ column, cards, filtering, board, actions, over, drag, dragOverlay }: ColumnLaneProps) {
   const [value, setValue] = useState("");
   // The header's "+" becomes the input — one affordance in two states,
@@ -554,7 +554,7 @@ const CardFace = forwardRef<HTMLDivElement, CardFaceProps>(function CardFace(
             <StatusEditor
               task={task}
               statuses={board.statuses}
-              onPick={(s) => (s.type === "done" ? actions.onComplete(task, s.id) : actions.onMoveStatus(task, s.id))}
+              onPick={(s) => (completesTask(s) ? actions.onComplete(task, s.id) : actions.onMoveStatus(task, s.id))}
               testid={`kanban-status-${task.id}`}
             />
           )}

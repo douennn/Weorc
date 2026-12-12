@@ -1,5 +1,6 @@
 import type { Goal, Status, TaskRecord } from "@/lib/types";
 import { buildTree, type TreeNode } from "@/lib/tree";
+import { completesTask } from "@/lib/statuses";
 
 // Pure view math for the client-side views — everything derived from the
 // one full-tree load; view switches are instant, no per-view fetches.
@@ -154,7 +155,7 @@ type KanbanDrop =
 
 export function resolveKanbanDrop(task: TaskRecord, column: Status | undefined): KanbanDrop {
   if (!column || column.id === task.status_id) return { kind: "none" };
-  if (column.type === "done") {
+  if (completesTask(column)) {
     // Drag-to-Done IS completion — even for a card that already reads display-done: the act is
     // idempotent server-side (it keeps the instant and lands on the picked column), so the drop routes instead of vanishing.
     return { kind: "complete" };

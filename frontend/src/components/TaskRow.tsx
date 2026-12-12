@@ -6,6 +6,7 @@ import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 import type { ColumnDef, ColumnId, ProtoRow } from "@/lib/table";
 import { ownTerminal, sizeLetterFor, TRAILING_FRAME } from "@/lib/table";
 import { dueMeta, plainDate, todayLocal } from "@/lib/day";
+import { completesTask } from "@/lib/statuses";
 import { DueEditor, GoalsEditor, PriorityEditor, SizeEditor, StatusEditor } from "@/components/CellEditors";
 import { BlockersTag, BlockedChip } from "@/components/HoldLabels";
 import { unset } from "@/components/Unset";
@@ -195,7 +196,7 @@ export function TaskRowFace({
           <StatusEditor
             task={task}
             statuses={statuses}
-            onPick={(s) => (s.type === "done" ? actions.onComplete(task, s.id) : actions.onMoveStatus(task, s.id))}
+            onPick={(s) => (completesTask(s) ? actions.onComplete(task, s.id) : actions.onMoveStatus(task, s.id))}
             testid={`task-status-${task.id}`}
           />
         );
