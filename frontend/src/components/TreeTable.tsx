@@ -43,7 +43,7 @@ import {
 } from "@/lib/table";
 import { useViewPrefs } from "@/lib/viewPrefs";
 import { TOP_LEVEL_DROP_ID, type TaskActions } from "@/lib/taskActions";
-import { resolveIndent, resolveOutdent } from "@/lib/actions";
+import { resolveIndent, resolveOutdent, subtreeOf } from "@/lib/actions";
 import TaskRowList, { type TaskRowActions, TaskRowFace } from "@/components/TaskRow";
 import { FirstRun } from "@/components/FirstRun";
 import { InsertBand } from "@/components/InsertBand";
@@ -297,6 +297,24 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   const onCollapseAll = useCallback(() => setCollapse(new Set(parentIds)), [parentIds]);
   const onExpandAll = useCallback(() => setCollapse(new Set()), []);
 
+  // The root button also unfolds the rooted subtree — a root picked from a folded row would
+  // otherwise render as a single line; folds outside the new root keep their state.
+  const rootHere = useCallback(
+    (task: TaskRecord) => {
+      onRootHere(task);
+      setCollapse((prev) => {
+        let next = prev;
+        for (const id of subtreeOf(task.id, records)) {
+          if (!next.has(id)) continue;
+          if (next === prev) next = new Set(prev);
+          next.delete(id);
+        }
+        return next;
+      });
+    },
+    [onRootHere, records],
+  );
+
   const onSort = useCallback((key: SortKey) => setSort((s) => cycleSort(s, key)), []);
   const onClearSort = useCallback(() => setSort(null), []);
   const onToggleColumn = useCallback(
@@ -333,9 +351,9 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
       onSetGoals: (task, goalNames) => actionsRef.current.setGoals(task, goalNames),
       onAddChildOpen: (task) => actionsRef.current.openAddChild(task),
       onEditDetails: (task) => actionsRef.current.editDetails(task),
-      onRootHere,
+      onRootHere: rootHere,
     }),
-    [records, onRootHere],
+    [records, rootHere],
   );
 
   function onDragStart(event: DragStartEvent) {

@@ -11,9 +11,8 @@ export function classifyCompletionError(err: unknown): "open_children" | "error"
   return "error";
 }
 
-// subtreeOf: the task id plus every descendant — the client-side guard that
-// keeps a parent out of its own subtree (the server validates independently).
-function subtreeOf(id: string, records: TaskRecord[]): Set<string> {
+// subtreeOf: the task id plus every descendant.
+export function subtreeOf(id: string, records: TaskRecord[]): Set<string> {
   const out = new Set([id]);
   let grew = true;
   while (grew) {
@@ -59,7 +58,7 @@ export function resolveTreeDrop(
   }
   const target = records.find((r) => r.id === overID);
   if (!target || target.id === dragged.id) return null;
-  if (subtreeOf(dragged.id, records).has(target.id)) return null; // cycle guard
+  if (subtreeOf(dragged.id, records).has(target.id)) return null; // cycle guard (the server validates independently)
   return { parent_id: target.id };
 }
 

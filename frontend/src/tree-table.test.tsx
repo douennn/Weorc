@@ -1597,6 +1597,37 @@ describe("TreeTable — rooted views", () => {
     expect(screen.getByTestId("breadcrumb-root")).toHaveTextContent("Kitchen reno");
   });
 
+  it("the root button unfolds the rooted subtree and leaves folds outside it alone", async () => {
+    const user = userEvent.setup();
+    stubBindings(
+      treeStubs([
+        record({ id: "p", title: "Kitchen reno", position: "0000000010" }),
+        record({ id: "c", title: "Pick tile samples", parent_id: "p", position: "0000000020" }),
+        record({ id: "g", title: "Grout lines", parent_id: "c", position: "0000000030" }),
+        record({ id: "x", title: "Side project", position: "0000000040" }),
+        record({ id: "y", title: "Side task", parent_id: "x", position: "0000000050" }),
+      ]),
+    );
+
+    renderWithRouter(routes, ["/tree"]);
+    await screen.findByText("Kitchen reno");
+
+    // Fold both levels of the subtree and the bystander branch.
+    await user.click(screen.getByTestId("collapse-toggle-c"));
+    await user.click(screen.getByTestId("collapse-toggle-p"));
+    await user.click(screen.getByTestId("collapse-toggle-x"));
+    expect(titles()).toEqual(["Kitchen reno", "Side project"]);
+
+    await user.click(screen.getByTestId("row-root-p"));
+
+    // Every fold under the new root opens — the rooted view is not a single line.
+    await waitFor(() => expect(titles()).toEqual(["Kitchen reno", "Pick tile samples", "Grout lines"]));
+
+    // Home restores the full world with the bystander's fold intact.
+    await user.click(screen.getByTestId("breadcrumb-home"));
+    await waitFor(() => expect(titles()).toEqual(["Kitchen reno", "Pick tile samples", "Grout lines", "Side project"]));
+  });
+
   it("Back to full tree clears the param and restores the whole world", async () => {
     const user = userEvent.setup();
     stubWorld();
