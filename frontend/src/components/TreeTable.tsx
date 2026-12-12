@@ -297,23 +297,40 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   const onCollapseAll = useCallback(() => setCollapse(new Set(parentIds)), [parentIds]);
   const onExpandAll = useCallback(() => setCollapse(new Set()), []);
 
-  // The root button also unfolds the rooted subtree — a root picked from a folded row would
-  // otherwise render as a single line; folds outside the new root keep their state.
+  // The root button's unfold waits for the URL's root to land: clearing collapse first paints
+  // the old world expanded before the view swaps, which reads as a jump.
+  const unfold = useCallback((ids: Set<string>) => {
+    setCollapse((prev) => {
+      let next = prev;
+      for (const id of ids) {
+        if (!next.has(id)) continue;
+        if (next === prev) next = new Set(prev);
+        next.delete(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const pendingUnfold = useRef<{ root: string; ids: Set<string> } | null>(null);
+
   const rootHere = useCallback(
     (task: TaskRecord) => {
+      const ids = subtreeOf(task.id, records);
+      // Already the root — no navigation is coming, so the folds open in place.
+      if (task.id === rootId) return unfold(ids);
+      pendingUnfold.current = { root: task.id, ids };
       onRootHere(task);
-      setCollapse((prev) => {
-        let next = prev;
-        for (const id of subtreeOf(task.id, records)) {
-          if (!next.has(id)) continue;
-          if (next === prev) next = new Set(prev);
-          next.delete(id);
-        }
-        return next;
-      });
     },
-    [onRootHere, records],
+    [onRootHere, records, rootId, unfold],
   );
+
+  // Runs before the rooted frame paints, so the rooted view commits expanded in one paint.
+  useLayoutEffect(() => {
+    const pending = pendingUnfold.current;
+    if (!pending) return;
+    pendingUnfold.current = null;
+    if (pending.root === rootId) unfold(pending.ids);
+  }, [rootId, unfold]);
 
   const onSort = useCallback((key: SortKey) => setSort((s) => cycleSort(s, key)), []);
   const onClearSort = useCallback(() => setSort(null), []);

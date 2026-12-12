@@ -1,7 +1,5 @@
-// The app's locale: one explicit BCP-47 tag. The stored pref wins; the default is
-// navigator.language — in the shipped webviews that is the process/OS locale
-// (WebKitGTK setlocale, WebView2's accept-lang chain), never the lang attribute.
-// An unparsable stored tag renders from the default and is left untouched.
+// The app's locale: one BCP-47 pref tag. The default is navigator.language — the process/OS
+// locale in both shipped webviews, never the lang attribute.
 
 import { create } from "zustand";
 import { safeStorage } from "@/lib/prefsStorage";
@@ -47,7 +45,7 @@ export function localeName(tag: string): string {
  *  named and sorted by the app's own collation. */
 export function localeOptions(): { value: string; label: string }[] {
   const tags = [...LOCALE_TAGS];
-  for (const candidate of [locale(), defaultLocale()]) {
+  for (const candidate of [localeTag(), defaultLocale()]) {
     if (!tags.includes(candidate)) tags.push(candidate);
   }
   return tags
@@ -93,14 +91,13 @@ export const useLocaleStore = create<LocaleStore>()((set) => ({
 
 // The plain-function read for formatters outside React — the same value the
 // store publishes to components.
-export function locale(): string {
+export function localeTag(): string {
   return useLocaleStore.getState().locale;
 }
 
 // The pref's week first day as 0=Sunday..6=Saturday (Intl reports 1=Monday..7=Sunday).
-// weekInfo shipped as an accessor (JSC 2021, V8 99) before becoming getWeekInfo()
-// (V8 130, JSC 2025), so both forms are read; Monday is the fallback of record.
-export function weekStartDay(tag: string = locale()): 0 | 1 | 2 | 3 | 4 | 5 | 6 {
+// weekInfo exists in two API forms across the shipped runtimes — both are read; Monday falls back.
+export function weekStartDay(tag: string = localeTag()): 0 | 1 | 2 | 3 | 4 | 5 | 6 {
   try {
     const intlTag = new Intl.Locale(tag) as Intl.Locale & {
       getWeekInfo?: () => { firstDay: number };
@@ -118,7 +115,7 @@ export function weekStartDay(tag: string = locale()): 0 | 1 | 2 | 3 | 4 | 5 | 6 
 useLocaleStore.subscribe((state, prev) => {
   if (state.locale !== prev.locale) document.documentElement.lang = state.locale;
 });
-document.documentElement.lang = locale();
+document.documentElement.lang = localeTag();
 
 // One collator for the pref's tag, rebuilt only when the tag changes — the sort
 // comparators call this per row, so ambient localeCompare is off the table.
@@ -126,7 +123,7 @@ let collatorTag: string | null = null;
 let collatorInstance: Intl.Collator | null = null;
 
 export function collator(): Intl.Collator {
-  const tag = locale();
+  const tag = localeTag();
   if (!collatorInstance || collatorTag !== tag) {
     collatorInstance = new Intl.Collator(tag);
     collatorTag = tag;

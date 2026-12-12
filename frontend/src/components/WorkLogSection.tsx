@@ -13,7 +13,7 @@ import "@fullcalendar/react/themes/monarch/palettes/blue.css";
 import styles from "./WorkLogSection.module.css";
 import { createWorkLog } from "@/lib/api";
 import { fmtDuration } from "@/lib/day";
-import { locale, weekStartDay } from "@/lib/locale";
+import { localeTag, weekStartDay } from "@/lib/locale";
 import { useIntervalWrites } from "@/lib/intervalWrites";
 import { useIntervalsOrNull } from "@/lib/store";
 import { IntervalEventContent } from "@/components/IntervalEventContent";
@@ -129,9 +129,7 @@ export function WorkLogSection({ taskID }: WorkLogSectionProps) {
           plugins={[timeGridPlugin, interactionPlugin, themeMonarch]}
           initialView="timeGridDay"
           timeZone="local"
-          // The grid's own chrome follows the locale pref — en-gb data is loaded;
-          // other languages fall back to the built-in English.
-          locale={locale()}
+          locale={localeTag()}
           locales={LOCALES}
           firstDay={weekStartDay()}
           scrollTime={scrollTime}

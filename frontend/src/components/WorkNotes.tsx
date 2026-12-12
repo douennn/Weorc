@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, Group, Loader, Stack, Text, Textarea } from "@mantine/core";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { createWorkNote, deleteWorkNote, listWorkNotes, updateWorkNote } from "@/lib/api";
-import { locale } from "@/lib/locale";
+import { localeTag } from "@/lib/locale";
 import { showErrorToast } from "@/lib/notify";
 import { useSuccessTick } from "@/lib/successTick";
 import type { WorkNote } from "@/lib/types";
@@ -136,10 +136,11 @@ export function WorkNotes({ taskID }: WorkNotesProps) {
   };
 
   const stamp = (note: WorkNote): string => {
+    const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" };
     const created = new Date(note.created_at);
-    const base = created.toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const base = created.toLocaleString(localeTag(), opts);
     if (note.updated_at === note.created_at) return base;
-    const edited = new Date(note.updated_at).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const edited = new Date(note.updated_at).toLocaleString(localeTag(), opts);
     return `${base} · edited ${edited}`;
   };
 

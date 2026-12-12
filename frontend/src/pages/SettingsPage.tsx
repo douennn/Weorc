@@ -47,7 +47,7 @@ function LocaleSection() {
 }
 
 // The settings surface in two columns — task style left, application right (sizes and daily
-// capacity ride the statuses seam later). Not a rooted view: nothing here reads ?root=. The updates row is the version line plus the one control over the shipped updater's flow: check, install when a release was found, restart when it is staged.
+// capacity ride the statuses seam later). Not a rooted view: nothing here reads ?root=.
 export default function SettingsPage() {
   const [version, setVersion] = useState<string | null>(null);
   const [auto, setAuto] = useState<boolean | null>(null);

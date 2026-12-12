@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { comingCalendarLocal, dueMeta, duePresets, inTwoWeeksLocal, localDateLabel, localHM, localShortDate, nextMonthLocal, nextWeekLocal, nextWeekdayLocal, todayLocal, tomorrowLocal } from "./day";
-import { loadLocale, locale, resetLocale, useLocaleStore } from "./locale";
+import { loadLocale, localeTag, resetLocale, useLocaleStore } from "./locale";
 
 // The app's calendar day is the VIEWER'S local day — capture and review must agree on it.
 // These tests pin the local convention independently (expectations from the same local arithmetic, not the module's helpers); the cases only a NON-UTC machine can tell apart live in day.tz.test.ts — on a UTC box nothing here would notice a clock swap.
@@ -116,7 +116,7 @@ describe("dueMeta", () => {
   });
 
   it("formats the label on the UTC calendar", () => {
-    expect(dueMeta("2026-10-12", TODAY)?.label).toBe(new Date(Date.UTC(2026, 9, 12)).toLocaleDateString(locale(), { month: "short", day: "numeric", timeZone: "UTC" }));
+    expect(dueMeta("2026-10-12", TODAY)?.label).toBe(new Date(Date.UTC(2026, 9, 12)).toLocaleDateString(localeTag(), { month: "short", day: "numeric", timeZone: "UTC" }));
   });
 });
 

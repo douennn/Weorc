@@ -4,6 +4,7 @@ import { MantineProvider } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import userEvent from "@testing-library/user-event";
 import { WorkLogSection } from "@/components/WorkLogSection";
+import { localeTag } from "@/lib/locale";
 import { resetStore, useAppStore } from "@/lib/store";
 import { stubBindings } from "@/test/bindingsStub";
 import type { WorkLogEntry } from "@/lib/types";
@@ -319,7 +320,7 @@ describe("WorkLogSection — centred open", () => {
 
       expect(fcProps().scrollTime).toBe(centredAnchor(Date.now(), true));
       expect(fcProps().timeZone).toBe("local"); // the anchor is a local clock time
-      expect(fcProps().locale).toBe(navigator.language); // chrome follows the browser
+      expect(fcProps().locale).toBe(localeTag()); // chrome follows the locale pref
       expect(fcProps().nowIndicator).toBe(true);
       expect(fcProps().slotMinTime).toBe("-08:00:00");
       // The overnight runways: scrollTime can't scroll past slotMax nor before slotMin, so the

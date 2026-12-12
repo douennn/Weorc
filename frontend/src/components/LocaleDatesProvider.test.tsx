@@ -39,6 +39,17 @@ describe("LocaleDatesProvider", () => {
     expect(screen.getByTestId("first-day")).toHaveTextContent("1");
   });
 
+  it("names the calendar chrome in the pref's language", async () => {
+    const user = userEvent.setup();
+    useLocaleStore.setState({ locale: "de-DE" });
+    renderPicker();
+
+    await user.click(screen.getByLabelText("Due"));
+    // Month title via dayjs ("MMMM YYYY") — German only if the provider passes the pref's
+    // locale and dayjs has the language registered.
+    expect(await screen.findByText(/Dezember \d{4}/)).toBeInTheDocument();
+  });
+
   it("the open grid re-derives its week start when the pref changes", async () => {
     const user = userEvent.setup();
     useLocaleStore.setState({ locale: "en-US" });
