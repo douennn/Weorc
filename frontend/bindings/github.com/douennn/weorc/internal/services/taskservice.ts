@@ -74,9 +74,8 @@ export function DuplicateTask(id: string, req: models$0.DuplicateTaskRequest): $
 }
 
 /**
- * ListLogEntriesInRange serves the intervals overlapping a window across
- * every live task — the schedule grid's read. from/to are ISO-8601 UTC
- * instants on the half-open [from, to); either may be omitted (unbounded).
+ * ListLogEntriesInRange serves the schedule grid's read: half-open [from, to) over every
+ * live task; either bound may be omitted (unbounded).
  */
 export function ListLogEntriesInRange($from: string, to: string): $CancellablePromise<models$0.WorkLogEntry[]> {
     return $Call.ByID(3878141111, $from, to).then(($result: any) => {
@@ -111,9 +110,8 @@ export function MoveTask(id: string, req: models$0.MoveRequest): $CancellablePro
 }
 
 /**
- * NextUp serves the ladder: actionable tasks in
- * overdue → priority desc → due asc → size-points asc order, the
- * undated/unprioritised tail in tree-position order.
+ * NextUp serves the ladder: actionable tasks in overdue → priority desc → due asc →
+ * size-points asc order, the undated/unprioritised tail in tree-position order.
  */
 export function NextUp(): $CancellablePromise<models$0.TaskRecord[]> {
     return $Call.ByID(2962037895).then(($result: any) => {
