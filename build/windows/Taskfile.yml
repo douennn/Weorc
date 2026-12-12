@@ -4,12 +4,8 @@ includes:
   common: ../Taskfile.yml
 
 vars:
-  # Signing configuration - edit these values for your project
-  # SIGN_CERTIFICATE: "path/to/certificate.pfx"
-  # SIGN_THUMBPRINT: "certificate-thumbprint"  # Alternative to SIGN_CERTIFICATE
-  # TIMESTAMP_SERVER: "http://timestamp.digicert.com"
-  #
-  # Password is stored securely in system keychain. Run: wails3 setup signing
+  # The template's example signing vars are inert here; the certificate password lives in the
+  # system keychain — configure signing via `wails3 setup signing`.
 
 
 tasks:
@@ -166,7 +162,6 @@ tasks:
       INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
       ARCH: '{{.ARCH | default ARCH}}'
     cmds:
-      # The NSIS OutFile is bin/<project>-<arch>-installer.exe (project.nsi:75)
-      # — the same name release.yml uploads and the only installer file the
-      # build ever writes, so it is what the signer must point at.
+      # The NSIS OutFile is bin/<project>-<arch>-installer.exe — the same name release.yml
+      # uploads and the only installer file the build ever writes, so it is what the signer must point at.
       - wails3 tool sign --input "{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}-installer.exe" {{if .SIGN_CERTIFICATE}}--certificate "{{.SIGN_CERTIFICATE}}"{{end}} {{if .SIGN_THUMBPRINT}}--thumbprint "{{.SIGN_THUMBPRINT}}"{{end}} {{if .TIMESTAMP_SERVER}}--timestamp "{{.TIMESTAMP_SERVER}}"{{end}}

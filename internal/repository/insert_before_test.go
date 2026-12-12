@@ -54,9 +54,8 @@ func requireBeforeRefusal(t *testing.T, err error, what string) {
 	}
 }
 
-// The insertion point (before_id): the parent is implied by the sibling,
-// the key is the midpoint in front of it, and every bad input refuses on
-// the before_id field.
+// The insertion point (before_id): the parent is implied by the sibling, the key is the
+// midpoint in front of it, and every bad input refuses on the before_id field.
 func TestCreateBeforeInsertsAtThePoint(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -140,9 +139,8 @@ func TestCreateBeforeInsertsAtThePoint(t *testing.T) {
 	})
 }
 
-// Halving one gap 61+ times would need a fraction deeper than the
-// format allows. The write refuses — the format guard's whole job is that
-// an exhausted gap never produces a key the format would reject.
+// Halving one gap 61+ times would need a fraction deeper than the format allows; the write
+// refuses — the guard's job is that an exhausted gap never produces an invalid key.
 func TestCreateBeforeExhaustsTheGapRatherThanAnInvalidKey(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)

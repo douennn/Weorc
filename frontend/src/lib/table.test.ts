@@ -26,8 +26,6 @@ import {
 import { buildTree } from "./tree";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 
-// ---- fixtures -------------------------------------------------------------
-
 function record(overrides: Partial<TaskRecord> & { id: string; title: string }): TaskRecord {
   return {
     status_id: "todo",
@@ -89,8 +87,6 @@ function flatten(tasks: TaskRecord[], opts: Partial<Parameters<typeof flattenVis
 
 const ids = (rows: { task: TaskRecord }[]) => rows.map((r) => r.task.id);
 
-// ---- flattenVisible: structure -------------------------------------------
-
 describe("flattenVisible — structure", () => {
   it("emits depth, hasChildren, and expanded for the default view", () => {
     const rows = flatten([
@@ -124,8 +120,6 @@ describe("flattenVisible — structure", () => {
   });
 });
 
-// ---- search ---------------------------------------------------------------
-
 describe("flattenVisible — search", () => {
   const tasks = [
     record({ id: "p", title: "Kitchen reno" }),
@@ -151,8 +145,6 @@ describe("flattenVisible — search", () => {
     expect(matchesQuery(record({ id: "x", title: "Anything" }), "  ")).toBe(true);
   });
 });
-
-// ---- filters --------------------------------------------------------------
 
 describe("flattenVisible — filters", () => {
   const tasks = [
@@ -297,8 +289,6 @@ describe("flattenVisible — filters", () => {
   });
 });
 
-// ---- sort -----------------------------------------------------------------
-
 describe("compareTasks / flatten sort", () => {
   const sort = (key: SortState["key"], dir: SortState["dir"] = "asc"): SortState => ({ key, dir });
 
@@ -360,9 +350,8 @@ describe("compareTasks / flatten sort", () => {
     expect(sizeLetterFor(100, catalog)).toBe("XL"); // clamps high
     expect(sizeLetterFor(5, [])).toBeNull(); // no catalog, no invented letter
 
-    // The micro-slot: with XS=1 in the catalog a one-point sum lands XS
-    // (the default catalog's fifth size; the sum is never0 — an unsized
-    // subtree reads NULL, not zero).
+    // The micro-slot: with XS=1 in the catalog a one-point sum lands XS (the default catalog's
+    // fifth size; the sum is never 0 — an unsized subtree reads NULL, not zero).
     const withXS = [{ id: "xs", name: "XS", points: 1 }, ...catalog];
     expect(sizeLetterFor(1, withXS)).toBe("XS");
     expect(sizeLetterFor(2, withXS)).toBe("S");
@@ -375,10 +364,6 @@ describe("compareTasks / flatten sort", () => {
     expect(cycleSort({ key: "title", dir: "desc" }, "due")).toEqual({ key: "due", dir: "asc" });
   });
 });
-
-// ---- due display ----------------------------------------------------------
-
-// ---- columns --------------------------------------------------------------
 
 describe("column config", () => {
   it("defaults to the eight columns in canonical order", () => {
@@ -415,8 +400,6 @@ describe("column config", () => {
     expect(DEFAULT_FILTERS.showCompleted).toBe(true);
   });
 });
-
-// ---- combined scenarios ----------------------------------------------------
 
 describe("flattenVisible — combined", () => {
   it("query + content filter + sort stack: only matches under the filter, sorted, force-expanded", () => {
@@ -468,9 +451,8 @@ describe("column widths (resize math)", () => {
 
   it("minTableWidth: frames + effective widths, flex at its estimate, floor MIN_TABLE_WIDTH", () => {
     const columns = [titleDef, statusDef];
-    // Both frames, at the real defaults: the leading column's 158px and the
-    // shared TRAILING_FRAME. Restating either here is how a test starts
-    // describing a different table than the one that ships.
+    // Both frames, at the real defaults: the leading column's 158px and the shared
+    // TRAILING_FRAME; restating either here is how a test starts describing a different table.
     const frames = 158 + TRAILING_FRAME;
     // title flexes (260 estimate), status fixed: 260 + 132 + frames, under
     // the scroll floor.
@@ -484,10 +466,8 @@ describe("column widths (resize math)", () => {
     expect(minColumnWidth("status")).toBeGreaterThan(0);
   });
 
-  // planColumnWidths is the resize-neighbour fix: the browser gives any
-  // surplus between the table width and the colgroup sum to every column,
-  // so the widths must sum EXACTLY. Fixed columns hold their width and the
-  // flex ones split the remainder — a drag on one column can't move another.
+  // planColumnWidths is the resize-neighbour fix: the browser gives any surplus between the
+  // table width and the colgroup sum to every column, so the widths must sum EXACTLY; fixed columns hold and flex ones split the remainder — a drag on one column can't move another.
   describe("planColumnWidths — the sum always equals the table width", () => {
     const priorityDef = COLUMN_DEFS.find((c) => c.id === "priority")!;
     const goalsDef = COLUMN_DEFS.find((c) => c.id === "goals")!;
@@ -498,10 +478,8 @@ describe("column widths (resize math)", () => {
 
     it("fixed columns hold; flex columns absorb the remainder, rounding to an exact sum", () => {
       const columns = [titleDef, statusDef, priorityDef, goalsDef];
-      // tableWidth is the WHOLE table — frames included — the way the
-      // component builds it (fixedSum + leading + trailing + flex minimums).
-      // planColumnWidths returns only the field columns, so it sums to
-      // tableWidth minus the frames.
+      // tableWidth is the WHOLE table — frames included, the way the component builds it —
+      // while planColumnWidths returns only the field columns, so it sums to tableWidth minus the frames.
       const FRAMES = 96 + TRAILING_FRAME;
       const tableWidth = FRAMES + 132 + 92 + 260 + 160;
       const plan = planColumnWidths(columns, {}, tableWidth, LEADING);

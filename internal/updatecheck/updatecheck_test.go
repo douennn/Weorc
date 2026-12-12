@@ -7,9 +7,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater"
 )
 
-// The shipped updater's contract: the version it compares manifests
-// against, the one manifest URL it checks, the pinned trust root, and
-// the headless window mode the SPA's event flow depends on.
+// Pins the shipped updater's contract: the version it compares manifests against, the one
+// manifest URL it checks, the pinned trust root, and the headless window the SPA's flow depends on.
 func TestConfig(t *testing.T) {
 	cfg, err := Config("0.0.1")
 	if err != nil {

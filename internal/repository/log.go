@@ -14,12 +14,8 @@ import (
 	"github.com/douennn/weorc/internal/utilities"
 )
 
-// Work Log: a task's time — planned up front or recorded after the fact
-// (planned = logged: a schedule block IS an entry). NO timer ever —
-// entries are written freely, editable and deletable outright — PURE TIME:
-// no per-entry note; the task's Work Notes journal owns prose (calendar =
-// when, journal = what). Entries never ride the mutation envelope (they
-// mutate no task row), so every handler answers with the entry itself.
+// Work Log: a task's time, planned up front or recorded after the fact (planned = logged:
+// a schedule block IS an entry). No timer, pure time — the journal owns prose; entries never ride the envelope.
 
 const (
 	// logMaxDuration refuses entries longer than 24h — a forgotten log,
@@ -27,7 +23,6 @@ const (
 	logMaxDuration = 24 * time.Hour
 )
 
-// parseLogInstant validates a wire instant against the canonical format.
 func parseLogInstant(value, field string) (time.Time, error) {
 	t, err := time.Parse(utilities.TimeFormat, value)
 	if err != nil {
@@ -36,22 +31,8 @@ func parseLogInstant(value, field string) (time.Time, error) {
 	return t, nil
 }
 
-// normalizeLogEntry validates the interval against the contract: both
-// instants required, end > start, ≤ 24h, the task exists, and no
-// overlap with another entry on the task (you cannot work one
-// task twice at once — the invariant is enforced at the server, not just
-// the grid). Future intervals are legal — planning IS logging. excludeID
-// skips one entry (update rewrites itself).
-//
-// It runs on the CALLER's executor, so the check and the write share one
-// transaction. As separate statements the pair is check-then-write: two
-// writers can both pass the overlap test before either inserts and both
-// land (the pool's single connection serializes statements, not the pair),
-// and the loser would then be invisible to a rule the grid enforces.
-// The transaction covers this process's writers only — the app is the
-// database's sole writer — so a second process sharing the database file
-// can still surface a busy/snapshot error the invariant cannot prevent;
-// that failure is the caller's to retry or report.
+// normalizeLogEntry validates the interval (both instants, end > start, ≤24h, no overlap;
+// excludeID skips one entry) on the caller's executor so check and write share one tx — the pool serializes statements, not the pair.
 func (r *Repository) normalizeLogEntry(ctx context.Context, e dbtx, taskID, excludeID, startAt, endAt string) (start, end time.Time, err error) {
 	start, err = parseLogInstant(startAt, "start_at")
 	if err != nil {
@@ -67,10 +48,8 @@ func (r *Repository) normalizeLogEntry(ctx context.Context, e dbtx, taskID, excl
 	if end.Sub(start) > logMaxDuration {
 		return time.Time{}, time.Time{}, &models.BadRequestError{Code: models.CodeValidation, Message: "an entry cannot exceed 24h", Field: "end_at"}
 	}
-	// The task must exist — and any date is loggable against it,
-	// including one before its creation (back-fill: the work happened
-	// first, the task record after). Unlike Work Notes, archived tasks
-	// ACCEPT writes (you remember Friday's hour after archiving).
+	// The task must exist — any date is loggable against it (back-fill: work happened
+	// first, the record after); unlike Work Notes, archived tasks ACCEPT writes.
 	var exists int
 	err = e.QueryRowContext(ctx, "SELECT 1 FROM tasks WHERE id = ?", taskID).Scan(&exists)
 	switch {
@@ -126,12 +105,8 @@ ORDER BY start_at DESC, id DESC`, taskID)
 	return entries, rows.Err()
 }
 
-// ListLogEntriesInRange returns the intervals overlapping the
-// half-open window [from, to) across every LIVE task — the schedule
-// grid's read (the per-task list above stays the modal's, archived
-// history included). from/to are wire instants; an empty bound is
-// unbounded (the store's load-all reads the whole log). Ordered
-// start-ascending — the grid's natural order.
+// ListLogEntriesInRange returns the intervals overlapping the half-open window [from, to)
+// across LIVE tasks (the per-task list stays the modal's, archived included); empty bound = unbounded; start-ascending.
 func (r *Repository) ListLogEntriesInRange(ctx context.Context, fromAt, toAt string) ([]models.WorkLogEntry, error) {
 	conds := []string{"t.archived_at IS NULL"}
 	var args []any
@@ -151,9 +126,8 @@ func (r *Repository) ListLogEntriesInRange(ctx context.Context, fromAt, toAt str
 		conds = append(conds, "l.start_at < ?")
 		args = append(args, to.UTC().Format(utilities.TimeFormat))
 	}
-	// The WHERE fragments are compile-time literals (bounds append "= ?"
-	// clauses; no interpolation) — the fmt.Sprintf shape matches goals.go's
-	// dynamic-write precedent.
+	// The WHERE fragments are compile-time literals — bounds append "= ?" clauses,
+	// no interpolation.
 	query := fmt.Sprintf(`
 SELECT l.id, l.task_id, l.start_at, l.end_at, l.created_at, l.updated_at
 FROM task_log l JOIN tasks t ON t.id = l.task_id
@@ -178,9 +152,8 @@ ORDER BY l.start_at ASC, l.id ASC`, strings.Join(conds, " AND "))
 // CreateLogEntry appends an interval to the task's log. The task must
 // exist and may be archived (backdating into archived work).
 func (r *Repository) CreateLogEntry(ctx context.Context, taskID, startAt, endAt string) (models.WorkLogEntry, error) {
-	// One tx: the overlap check and the insert are one unit, so the second
-	// writer's check runs only after the first one's commit — both writers
-	// passing the check and both inserting is what the rule forbids.
+	// One tx: the overlap check and the insert are one unit — the second writer's check
+	// runs only after the first one's commit (both passing and inserting is what's forbidden).
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return models.WorkLogEntry{}, fmt.Errorf("begin log entry: %w", err)

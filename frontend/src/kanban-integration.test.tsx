@@ -10,12 +10,8 @@ import { useTaskActions } from "@/lib/taskActions";
 import { useAppStore } from "@/lib/store";
 import type { MutationResponse, Status, TaskRecord } from "@/lib/types";
 
-// Board integration over the real route table: the page's root mutation
-// lands in the URL, the sweep-conflict refusal opens the prompt through the
-// same handler drag-to-Done uses, and a status write is undoable through
-// the chrome hotkey. The bindings run a small stateful board backend
-// (writes mutate the list the reads serve, so the reconcile converge is
-// honest); notify is mocked so reconcile edges stay quiet.
+// Board integration over the real route table: the page's root mutation lands in the URL, the
+// sweep-conflict refusal opens the prompt through the same handler drag-to-Done uses, and a status write is undoable through the chrome hotkey; the bindings run a small stateful board backend (writes mutate the list the reads serve) and notify is mocked.
 const { showErrorToastMock } = vi.hoisted(() => ({ showErrorToastMock: vi.fn() }));
 vi.mock("@/lib/notify", () => ({ showErrorToast: showErrorToastMock }));
 
@@ -88,9 +84,8 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-// The write seam both undo tests drive: the adapter's moveStatus — the
-// same intent the drag resolves to (the drag itself is browser-verified
-// dnd-kit, covered by the e2e board spec).
+// The write seam both undo tests drive: the adapter's moveStatus — the same intent the drag
+// resolves to (the drag itself is browser-verified dnd-kit, covered by the e2e board spec).
 function moveStatusViaAdapter(taskID: string, statusID: string) {
   const { result } = renderHook(() => useTaskActions(), { wrapper: ActionsWrapper });
   const task = useAppStore.getState().tasks!.find((t) => t.id === taskID)!;
@@ -144,10 +139,8 @@ describe("kanban rooting", () => {
   });
 });
 
-// Completion is drag-only on the board (no checkbox); the drag→complete
-// routing is the pure resolveKanbanDrop (views.test), the refusal→sweep
-// path is the adapter's (task-actions.test), and the server's completion
-// write is backend-tested.
+// Completion is drag-only on the board (no checkbox); the drag→complete routing is the pure
+// resolveKanbanDrop (views.test), the refusal→sweep path is the adapter's (task-actions.test), and the server's completion write is backend-tested.
 
 describe("kanban toolbar", () => {
   it("search narrows the board from the toolbar", async () => {

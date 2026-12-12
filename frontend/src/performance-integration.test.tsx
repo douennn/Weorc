@@ -1,7 +1,5 @@
-// Performance integration over the real route table: the shell layout
-// bootstraps the store from the stubbed bindings, the page renders from
-// those slices with no calls of its own, and the scope (goal, window,
-// root) is the URL.
+// Performance integration over the real route table: the shell layout bootstraps the store
+// from the stubbed bindings, the page renders from those slices with no calls of its own, and the scope (goal, window, root) is the URL.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -79,9 +77,8 @@ describe("performance route", () => {
 
     await user.click(screen.getByTestId("focus-open"));
     await user.click(screen.getByTestId("focus-goal-g1"));
-    // The pick travels through the URL, so the recomputed read follows it
-    // asynchronously. The single task carries no goal — open now drops to
-    // zero under the filter.
+    // The pick travels through the URL, so the recomputed read follows it asynchronously; the
+    // single task carries no goal — open now drops to zero under the filter.
     await waitFor(() => expect(screen.getByTestId("stat-open-now")).toHaveTextContent("0"));
     await waitFor(() => expect(router.state.location.search).toContain("goal=g1"));
     // The trigger wears the goal it is filtering by.

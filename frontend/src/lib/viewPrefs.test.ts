@@ -87,11 +87,8 @@ describe("useViewPrefs — one home", () => {
 
     act(() => first.result.current.setColumns({ ...DEFAULT_COLUMN_PREFS, title: false }));
 
-    // The second caller sees the write. Two components over independent
-    // snapshots would diverge silently and overwrite each
-    // other's key on their first write — the failure this store exists to
-    // prevent, invisible until a second view
-    // wants persisted filters.
+    // The second caller sees the write. Two components over independent snapshots would diverge
+    // silently and overwrite each other's key on first write — the failure this store exists to prevent, invisible until a second view wants persisted filters.
     expect(first.result.current.prefs.columns.title).toBe(false);
     expect(second.result.current.prefs.columns.title).toBe(false);
     // ...and storage carries it for the next mount.

@@ -3,12 +3,8 @@ import { Button, Divider, Popover, Stack, Text, TextInput } from "@mantine/core"
 import { matchesText } from "@/lib/table";
 import type { Goal, TaskRecord } from "@/lib/types";
 
-// Focus: the toolbar's one scope control — the two selectors the page used
-// to spread across it, stacked in one dropdown, goals first then the task
-// that roots the read. Every pick writes through the page (the URL owns
-// both values) and closes the dropdown: each section is single-select, so
-// one click is the whole answer. Charts carry no rows to root from and the
-// RootBar above can only exit and step — this is the way in.
+// Focus: the toolbar's one scope control — the two selectors stacked in one dropdown (goals
+// first, then the rooting task); every pick writes through the page (the URL owns both values) and closes it — one click is the whole answer; the way in, since charts carry no rows and the RootBar can only exit and step.
 interface FocusPopoverProps {
   records: TaskRecord[];
   goals: Goal[];
@@ -116,9 +112,8 @@ export function FocusPopover({ records, goals, rootId, goalId, onGoalChange, onR
               color="gray"
               justify="flex-start"
               styles={optionStyles}
-              // The scroll container is a fixed-height flex column: without
-              // this the rows flex-shrink to fit it and squash together
-              // instead of scrolling.
+              // The scroll container is a fixed-height flex column: without this the rows
+              // flex-shrink to fit it and squash together instead of scrolling.
               style={{ flexShrink: 0 }}
               data-testid="root-target-full"
               onClick={() => {

@@ -7,10 +7,8 @@ import { WorkNotes } from "@/components/WorkNotes";
 import { stubBindings } from "@/test/bindingsStub";
 import type { WorkNote } from "@/lib/types";
 
-// WorkNotes contract: read per
-// task, newest-first render, add (trimmed non-empty), in-place edit showing
-// the edited stamp, outright delete. Only the bindings module is stubbed —
-// the real component drives the real api client.
+// WorkNotes contract: read per task, newest-first, add trimmed non-empty, in-place edit
+// showing the edited stamp, outright delete; only the bindings module is stubbed — the real component drives the real api client.
 
 let notes: WorkNote[];
 

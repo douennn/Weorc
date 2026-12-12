@@ -5,7 +5,7 @@ import { useForm } from "@mantine/form";
 import { IconArrowDown, IconLayoutKanban, IconListTree } from "@tabler/icons-react";
 import { WorkLogSection } from "@/components/WorkLogSection";
 import { WorkNotes } from "@/components/WorkNotes";
-import { StatusDot, TaskStatusDot } from "@/components/StatusDot";
+import { StatusDot, StatusTooltip, TaskStatusDot } from "@/components/StatusDot";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { UndoRedoButtons } from "@/components/UndoRedoButtons";
 import { duePresets, localDateLabel } from "@/lib/day";
@@ -18,12 +18,8 @@ import type { EditTaskValues, Goal, Size, Status, TaskRecord } from "@/lib/types
 
 interface EditTaskModalProps {
   task: TaskRecord;
-  /** The parent record — resolved by the host (records live at its
-   * layer); null/absent for a root task. Drives the parent-copy buttons:
-   * the parent's own priority/due/goals shown beside the field's input
-   * while they differ from what the form holds, with a one-shot copy that
-   * fills the FIELD — save-gated like every other field, so Save commits
-   * the copy and Cancel drops it. */
+  /** The parent record — resolved by the host; null/absent for a root task. Drives the
+   * parent-copy buttons: a one-shot copy that fills the FIELD, save-gated like every field (Save commits, Cancel drops). */
   parent?: TaskRecord | null;
   /** The status catalog — every status is pickable (all are own-able). */
   statuses: Status[];
@@ -36,10 +32,8 @@ interface EditTaskModalProps {
   onSave: (values: EditTaskValues) => Promise<void>;
 }
 
-// The form's view of the task's fields — THE one spelling of the form's
-// shape: the initial bind builds from it, and sameFormContent/rebindDelta
-// below fold over its keys, so a field added here is gated and rebound by
-// construction (no list to extend).
+// The form's view of the task's fields — THE one spelling of the form's shape: a field
+// added here is gated and rebound by construction (no list to extend).
 const initialFromTask = (task: TaskRecord) => ({
   title: task.title,
   description: task.description ?? "",
@@ -52,46 +46,11 @@ const initialFromTask = (task: TaskRecord) => ({
 
 type FormShape = ReturnType<typeof initialFromTask>;
 
-// EditTaskModal: the deep edit — Mantine useForm, on-blur validation, inline
-// errors (deep edit is a modal, never a route).
-// Everything the row gestures don't cover: title, status, description,
-// priority, the due date, goal tags, size — plus the Work Notes journal and the
-// Work Log calendar, whose writes are immediate (never gated on Save).
-// The status selector is save-gated like the other fields: the pick binds
-// the form, Save writes it (the adapter routes a done pick through the
-// sweep-aware complete), Cancel discards it.
-// All field inputs share one size (sm) so the form reads as one system;
-// the description keeps its larger writing surface. Dates are Mantine
-// DatePickerInput, which binds YYYY-MM-DD strings directly (DateStringValue
-// is a string), so the form's string state and the save contract stay
-// plain strings.
-// Actions live in the MODAL HEADER (top bar) — the placement rule's
-// toolbar-class branch: a modal whose actions
-// go beyond cancel/confirm gets the header, page-toolbar style; simple
-// forms confirm in a centered footer. This one carries Undo/Redo (the
-// session-wide stacks — same seam as the page pair), the Tree/Kanban
-// root jumps, then Cancel/Save. A jump leaves only when the
-// form is clean; a dirty form asks first (the ask modal below — a dirty
-// jump must not drop typed edits silently). Save is type=submit wired to
-// the form via the HTML form attribute — the header is outside the <form>
-// element.
-// Layout: at 88vh, two equal field columns (10) + a wider scheduler
-// column (4 of 14); the description — the large input — spans both field
-// columns. The left region scrolls as one;
-// the scheduler fills the height. Stacks to one column below md.
-// The title autofocuses — the row-title click lands here.
-// (EditTaskValues lives in lib/types — the write module consumes it and lib
-// never imports components.)
+// EditTaskModal: the deep edit — Mantine useForm, on-blur validation, inline errors. Actions
+// live in the modal header (the placement rule's toolbar-class branch): a dirty jump must not drop typed edits silently; Save is type=submit via the form attribute — the header sits outside the <form>.
 
-// ParentCopyButton: the parent's value AS the copy button, riding beside the
-// input on its own line (the field's label stays above) — display and copy are
-// one element where a dimmed value beside a separate Copy button used to sit
-// under the input. The value carries no prefix: the down arrow says where it
-// comes from (the parent sits above in the tree) and the button's title/aria
-// spells the whole sentence. The split is a fixed 70/30 against the input (the
-// sibling flexes into the rest): the pair reads as one form line, and the value
-// truncates inside it — a parent's goal list runs long (the full value rides
-// the title).
+// ParentCopyButton: the parent's value AS the copy button — display and copy are one element
+// (no prefix; the down arrow says where it comes from); the fixed 70/30 split reads as one form line with the input.
 function ParentCopyButton({
   value,
   onCopy,
@@ -108,9 +67,8 @@ function ParentCopyButton({
   return (
     <Group gap={6} wrap="nowrap" style={{ flex: "0 0 30%" }} data-testid={testid}>
       <Button
-        // yellow/light = the repo's attention idiom (the stale-root alert's
-        // colour+variant): a suggestion worth noticing, not a filled block
-        // shouting over the inputs it sits beside.
+        // yellow/light = the repo's attention idiom: a suggestion worth noticing, not a filled
+        // block shouting over the inputs it sits beside.
         variant="light"
         color="yellow"
         // sm = 2.25rem — the exact height of the sm inputs it sits beside,
@@ -134,32 +92,21 @@ function sameGoals(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i]);
 }
 
-// fieldEq: the shape's equality — goals compare order-wise (a reordered
-// but identical tag set is not a content change); everything else is value
-// equality. The key check is the one special case both folds inherit.
+// fieldEq: the shape's equality — goals compare order-wise (a reordered but identical tag
+// set is not a content change); the key check is the one special case both folds inherit.
 function fieldEq(key: keyof FormShape, a: FormShape[keyof FormShape], b: FormShape[keyof FormShape]): boolean {
   if (key === "goals") return sameGoals(a as string[], b as string[]);
   return a === b;
 }
 
-// sameFormContent: the dirty-jump gate — the rebind fires on a CONTENT
-// change only: the post-write reconcile refetches every record, so
-// reference churn with identical content has nothing to rebind (rebinding
-// would clobber captured edits after a save that failed post-landing).
-// Folds over the shape's keys, so the gate covers every form field by
-// construction.
+// sameFormContent: the dirty-jump gate — the rebind fires on a CONTENT change only:
+// reference churn with identical content has nothing to rebind (rebinding would clobber captured edits after a save that failed post-landing).
 function sameFormContent(a: FormShape, b: FormShape): boolean {
   return (Object.keys(a) as Array<keyof FormShape>).every((key) => fieldEq(key, a[key], b[key]));
 }
 
-// rebindDelta: the fields the rebind writes — the live record moved the
-// field since prev AND live disagrees with what the form shows. Per field:
-// a moved field follows live (undo wins over a stale form); a form-only
-// edit is kept (the unlanded fields of a failed save are exactly that —
-// the retry needs them); live == form needs no write at all, and the
-// caller skips an empty delta, because setValues would remount the keyed
-// inputs and drop focus for nothing. Folds over the shape's keys with the
-// shared equality, so every form field is rebound by construction.
+// rebindDelta: the fields the rebind writes — a moved field follows live (undo wins over a
+// stale form), a form-only edit is kept (the retry needs a failed save's unlanded fields); an empty delta is skipped — setValues would remount the keyed inputs and drop focus.
 function rebindDelta(prev: FormShape, live: FormShape, form: FormShape): Partial<FormShape> {
   const delta: Partial<FormShape> = {};
   for (const key of Object.keys(prev) as Array<keyof FormShape>) {
@@ -192,16 +139,8 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
     validateInputOnBlur: true,
   });
 
-  // Undo/redo replaying under the open modal changes the live task: rebind,
-  // or Save writes the pre-undo values back — an uncontrolled form never
-  // re-reads initialValues, and reset() would restore the ORIGINAL
-  // snapshot (the very values undo replaced). The null check skips the
-  // mount run: the inputs already bind, and re-setting them would churn focus.
-  // The rebind writes only the fields rebindDelta marks — no busy deferral
-  // is needed: the done-first completion lands on a status the form already
-  // shows (no write), and an in-flight write captured its values at submit,
-  // so nothing mid-save can be corrupted by writing live's moved fields.
-  // Reference churn with unchanged content moves no field either.
+  // Undo/redo under the open modal changes the live task: an uncontrolled form never
+  // re-reads initialValues and reset() would restore the ORIGINAL snapshot (the values undo replaced) — so the effect rebinds only the fields rebindDelta marks; the null check skips the mount run.
   const prevForm = useRef<FormShape | null>(null);
   const { setValues, values } = form;
   const [busy, setBusy] = useState(false);
@@ -214,30 +153,24 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
     prevForm.current = next;
   }, [task, values, setValues]);
 
-  // The title takes focus on open and keeps it: a modal opened from the row
-  // menu loses the race to that menu's late focus return (10ms, after the
-  // autofocus pass) — the refocus seam re-takes it once that has settled.
+  // The title takes focus on open and keeps it: a modal opened from the row menu loses the
+  // race to that menu's late focus return (10ms after the autofocus pass) — the refocus seam re-takes it once that settles.
   const titleRef = useRef<HTMLInputElement>(null);
   useRefocusOnOpen(titleRef);
 
-  // The pending jump: null = no ask open. The ask overlays the modal (the
-  // sweep-prompt-over-modal mount), so Escape/outside-click cancel IT, not
-  // the edit modal — Mantine listens for Escape per open modal on window,
-  // hence closeOnEscape on the modal below is gated while this is set.
+  // The pending jump: the ask overlays the modal, so Escape/outside-click cancel IT — Mantine
+  // listens for Escape per open modal on window, hence closeOnEscape is gated while this is set.
   const [pendingJump, setPendingJump] = useState<RootView | null>(null);
 
-  // Ungated jump: leaving matters for same-route navigation too — editTarget
-  // is page-hook state, so /tree → /tree?root=x keeps the page (and this
-  // modal) mounted; onClose is what actually closes it.
+  // Ungated jump: same-route navigation (/tree → /tree?root=x) keeps the page and this modal
+  // mounted; onClose is what actually closes it.
   const jump = (view: RootView) => {
     onClose();
     onJump(view);
   };
 
-  // The gate: dirty = the form differs from the LIVE record — the rebind's
-  // own comparison (sameFormContent), not Mantine's isDirty: its dirty
-  // snapshot is only taken at initialize/resetDirty, so the undo-rebind's
-  // setValues would leave a pristine-but-rebound form reading dirty.
+  // The gate: dirty = the rebind's own comparison (sameFormContent), not Mantine's isDirty:
+  // its snapshot is only taken at initialize/resetDirty, so the undo-rebind's setValues would leave a pristine-but-rebound form reading dirty.
   const requestJump = (view: RootView) => {
     if (!sameFormContent(initialFromTask(task), form.values)) {
       setPendingJump(view);
@@ -253,23 +186,13 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
     if (view) jump(view);
   };
 
-  // The status selector's dot tracks the FORM's pick — a pick shows its
-  // colour before Save lands it (the row's task rule over the bound id).
-  // useWatchValue, not form.values: getInputProps writes picks with
-  // forceUpdate:false, so an uncontrolled pick re-renders nothing on its
-  // own (the first one only slips through because it flips the field's
-  // dirty flag) — the subscription is what repaints the dot every time.
+  // The status selector's dot tracks the FORM's pick: useWatchValue, not form.values —
+  // getInputProps writes picks with forceUpdate:false, so an uncontrolled pick re-renders nothing on its own; the subscription is what repaints the dot.
   const pickedID = form.useWatchValue("status_id");
   const pickedStatus = statuses.find((s) => s.id === pickedID);
 
-  // The parent suggestion bands. Watched, not read at render: an
-  // uncontrolled form re-renders nothing on its own (the status dot's
-  // seam), and the comparison is against what the FORM holds — a pick
-  // that matches the parent silences the hint, and the copy itself clears
-  // it. Each offer is the parent's value BESIDE ITS INPUT (the
-  // ParentCopyButton above, riding the field's inputContainer). The copy
-  // fills the field (save-gated like every other field), so the dirty
-  // gate, undo rebind, and Save contract all carry it unchanged.
+  // The parent suggestion bands: watched, not read at render (an uncontrolled form
+  // re-renders nothing); compared against what the FORM holds (a pick matching the parent silences the hint), and the copy is save-gated so the dirty gate, undo rebind, and Save contract carry it.
   const watchedPriority = form.useWatchValue("priority");
   const watchedDue = form.useWatchValue("due_date");
   const watchedGoals = form.useWatchValue("goals");
@@ -282,15 +205,13 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
     parentPriority !== null &&
     (watchedPriority === null || watchedPriority === "" || Number(watchedPriority) !== parentPriority);
   const offerDue = parentDue !== "" && parentDue !== watchedDue;
-  // Goals compare as SETS, not order-wise (sameGoals' fold is for content
-  // equality): a reordered but identical tag set is not a difference to
-  // close, and an empty parent has nothing to offer.
+  // Goals compare as SETS (a reordered but identical tag set is not a difference to close);
+  // an empty parent has nothing to offer.
   const offerGoals =
     parentGoalIDs.length > 0 &&
     !(watchedGoals.length === parentGoalIDs.length && parentGoalIDs.every((id) => watchedGoals.includes(id)));
-  // The warn: a form date LATER than the parent's is a violation the line
-  // under the field names (ISO dates compare lexicographically). Annotate
-  // only — the rule is warn, never refuse, so Save always goes through.
+  // The warn: a form date LATER than the parent's is a violation the line under the field
+  // names (ISO dates compare lexicographically); warn, never refuse — Save always goes through.
   const dueIsLater = parentDue !== "" && watchedDue !== "" && watchedDue > parentDue;
   const copyPriority = () => {
     if (parentPriority !== undefined && parentPriority !== null) form.setFieldValue("priority", String(parentPriority));
@@ -338,11 +259,8 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
         }
         centered
         size="92%"
-        // Full-height columns: the body is a fixed viewport-relative box and
-        // never scrolls as a whole — each column scrolls itself, and the
-        // scheduler column gets the full height to show more of the day.
-        // The title wrapper must stretch, or the action group sits next to
-        // the title text instead of at the right edge.
+        // Full-height columns: the body never scrolls as a whole — each column scrolls itself,
+        // the scheduler gets the full height; the title wrapper must stretch or the action group sits next to the title text.
         styles={{
           title: { flex: 1, minWidth: 0 },
           header: {
@@ -381,11 +299,8 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
           })}
           className="fill-column"
         >
-          {/* 14-col grid: the field region takes 10 (split into two equal
-              inner columns), the scheduler takes 4. The left region scrolls
-              as one — so long content never pushes the modal past its
-              height. The inner/col classes clamp the flex line (which sizes
-              to content and would overflow the modal) — see the module. */}
+          {/* 14-col grid: the field region takes 10 (two equal inner columns), the scheduler 4;
+              the left region scrolls as one so long content never pushes the modal past its height; the inner/col classes clamp the overflowing flex line. */}
           <Grid
             columns={14}
             style={{ flex: 1, minHeight: 0 }}
@@ -409,29 +324,28 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                       />
                       <Select
                         label="Status"
-                        // The placeholder is the task's own status name:
-                      // it shows only when the bound id isn't in the
-                      // catalog (the input renders empty) — exactly where
-                      // naming the current status matters.
+                        // The placeholder is the task's own status name: it shows only when the
+                        // bound id isn't in the catalog (the input renders empty) — exactly where naming it matters.
                       placeholder={task.status_name}
                         size="sm"
                         key={form.key("status_id")}
                         {...form.getInputProps("status_id")}
                         data={statuses.map((s) => ({ value: s.id, label: s.name }))}
-                        // The cell editor's dot vocabulary, both halves: the
-                        // trigger dot is the task rule (the status's colour,
-                        // held overriding to orange — StatusEditor's
-                        // trigger); the options carry statusColor (done
-                        // green, blocking orange, work blue).
+                        // The dot vocabulary both halves: the trigger dot is the task rule (the
+                        // status's colour, held overriding to orange); the options carry statusColor (custom hex wins, else done green, blocking orange, work blue).
                         leftSection={
-                          <TaskStatusDot
-                            status={pickedStatus}
-                            held={task.blocked || Boolean(pickedStatus?.blocking)}
-                          />
+                          <StatusTooltip status={pickedStatus}>
+                            <TaskStatusDot
+                              status={pickedStatus}
+                              held={task.blocked || Boolean(pickedStatus?.blocking)}
+                            />
+                          </StatusTooltip>
                         }
                         renderOption={({ option }) => (
                           <Group gap={6} wrap="nowrap" data-testid={`edit-status-option-${option.value}`}>
-                            <StatusDot color={statusColor(statuses.find((s) => s.id === option.value))} />
+                            <StatusTooltip status={statuses.find((s) => s.id === option.value)}>
+                              <StatusDot color={statusColor(statuses.find((s) => s.id === option.value))} />
+                            </StatusTooltip>
                             {option.label}
                           </Group>
                         )}
@@ -557,16 +471,14 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                   </Text>
                 )}
 
-                {/* The journal, at the bottom, spanning both columns. Its
-                    buttons are Mantine's default type="button", so they never
-                    submit the task form (the note writes are their own seams). */}
+                {/* The journal, at the bottom, spanning both columns. Its buttons are Mantine's
+                    default type="button", so they never submit the task form (note writes are their own seams). */}
                 <WorkNotes taskID={task.id} />
               </Stack>
             </Grid.Col>
 
-            {/* The scheduler column — full modal height, the day grid fills
-                it end to end. The log's controls ride outside form semantics
-                (FullCalendar) or default to type="button". */}
+            {/* The scheduler column — full modal height; the log's controls ride outside form
+                semantics (FullCalendar) or default to type="button". */}
             <Grid.Col
               span={{ base: 14, md: 4 }}
               style={{ minHeight: 0, display: "flex", flexDirection: "column" }}

@@ -1,11 +1,5 @@
--- XS: the micro-task slot — "five minutes or less" (reply to an email,
--- book a meeting) is its mental use case. The size vocabulary stays
--- letter-only: no time language ships, because a visible "5min" is the
--- first step to a hidden letter→hours mapping — the unitless boundary,
--- drawn deliberately.
--- A committed migration file is never edited — this ships the fifth
--- default beside 00001's four.
---
+-- XS: the micro-task slot. The size vocabulary stays letter-only — a visible "5min" is
+-- the first step to a hidden letter→hours mapping. New file: committed migrations never edited.
 -- +goose Up
 INSERT INTO sizes (id, name, points) VALUES ('01JS0000000000000000000000', 'XS', 1);
 

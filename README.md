@@ -41,6 +41,14 @@ Weorc ships with installers:
 
 Download, install, launch.
 
+## Language & region
+
+Date formats, week start, and sort order follow the language chosen in
+**Settings → Language** (default: your OS language); UI text is English. Spell-check dictionaries are chosen outside the app: the Linux
+build ships with spell checking disabled, and WebView2 on Windows follows
+the Windows display language while ignoring the page's `lang` attribute.
+To change the dictionary language, change the OS language.
+
 ## Contributing
 
 Building from source — prerequisites, dev loops, the test suites, and

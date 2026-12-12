@@ -8,21 +8,11 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// Next-up: the ladder — the targeted query behind
-// Home's first section. Ready set = "everything open": own type open
-// (in-progress work APPEARS), not held by an own blocking status, and not
-// blocked by a blocking-status ancestor. Cancelled and done both drop out
-// through their type. Order: overdue → priority desc → due asc →
-// size-points asc, with the undated/unprioritised tail in tree-position
-// order — nothing hides until it's late.
+// Next-up: the ladder. Ready = own type open, not own-held, not blocked by a blocking
+// ancestor; overdue → priority → due → points → tree position — nothing hides until late.
 
-// NextUp returns the actionable tasks in ladder order. Today is the
-// VIEWER's calendar day: this process and the window share a machine (the
-// single-user desktop posture), so the machine's local date is their day —
-// the same clock the SPA's due badges, filters and capture grammar read
-// (frontend/src/lib/day.ts). Timestamps stay UTC; only day comparisons are
-// local. A browser on another machine (server mode) reads the ladder against
-// this host's day — accepted.
+// NextUp returns the actionable tasks in ladder order. Today is the viewer's local
+// calendar day (the window shares this machine; timestamps stay UTC, days local — server mode: this host's day).
 func (r *Repository) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
 	records, err := r.ListTasks(ctx)
 	if err != nil {
@@ -40,10 +30,8 @@ func (r *Repository) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
 	todayStr := time.Now().Format("2006-01-02")
 	ready := []models.TaskRecord{}
 	for _, rec := range records {
-		// Everything open: own type open (facts ride the record — the ladder
-		// never re-queries statuses), not held by an own blocking status
-		// (Held — the own-hold exclusion), and not blocked by a blocking-
-		// status ancestor. Done and cancelled drop through their type.
+		// Everything open: own type open (facts ride the record — the ladder never
+		// re-queries statuses), not own-held, not blocked by a blocking ancestor.
 		if rec.StatusType != statusTypeOpen || rec.Held || rec.Blocked {
 			continue
 		}
@@ -57,14 +45,11 @@ func (r *Repository) NextUp(ctx context.Context) ([]models.TaskRecord, error) {
 	return ready, nil
 }
 
-// nextUpLess: the ladder comparator. Overdue leads (a task due today leads
-// naturally); then priority desc = lower number first (p1 leads); nil
-// priority/due/points sort after set values; the final tiebreak is
-// depth-first tree position.
+// nextUpLess: overdue leads; priority desc (lower first); nils sort after set values;
+// the final tiebreak is depth-first tree position.
 func nextUpLess(a, b models.TaskRecord, todayStr string, dfsIndex map[string]int) bool {
-	// Overdue = a set, non-empty due before today. Empty strings never read
-	// overdue ("" sorts before every date lexicographically — legacy cleared
-	// rows could exist before the write seam enforced NULL-on-clear).
+	// Overdue = a set, non-empty due before today. Empty strings never read overdue
+	// ("" sorts first; legacy rows could predate the NULL-on-clear seam).
 	aOverdue := a.DueDate != nil && *a.DueDate != "" && *a.DueDate < todayStr
 	bOverdue := b.DueDate != nil && *b.DueDate != "" && *b.DueDate < todayStr
 	if aOverdue != bOverdue {

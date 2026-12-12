@@ -43,21 +43,16 @@ linters:
 
   exclusions:
     paths:
-      # Go source vendored inside npm packages (e.g. flatted's golang port) —
-      # dependency code, not ours; the module walk from the repo root reaches
-      # it now that lint runs there.
+      # Go source vendored inside npm packages (e.g. flatted's golang port) is dependency code,
+      # not ours; the module walk from the repo root reaches it now that lint runs there.
       - frontend/node_modules/
-    # common-false-positives = gosec G103/G204/G304 false-positive rules
-    # (checked against the v2.15.0 preset source). The `comments` preset is
-    # deliberately NOT enabled: its staticcheck ST rules duplicate the
-    # checks-disable above, and its other rules target revive (not enabled).
+    # common-false-positives = gosec G103/G204/G304 false-positive rules (checked against the
+    # v2.15.0 preset source); the `comments` preset is deliberately NOT enabled — its staticcheck ST rules duplicate the checks-disable above and its other rules target revive (not enabled).
     presets:
       - common-false-positives
     rules:
-      # Test files: style/complexity/security linters on fixtures are noise.
-      # gocognit/contextcheck on tests: the repo's explicit-subtest convention
-      # puts many subtests in one func, and fixture helpers legitimately build
-      # their own contexts.
+      # Test files: style/complexity/security linters on fixtures are noise — the repo's
+      # explicit-subtest convention puts many subtests in one func, and fixture helpers legitimately build their own contexts.
       - linters:
           - goconst
           - gosec
@@ -65,9 +60,8 @@ linters:
           - gocognit
           - contextcheck
         path: _test\.go
-      # errcheck: a deferred Close()/Setenv has nowhere useful to send its
-      # error — cleanup paths are best-effort by design. Test w.Write bodies
-      # are fixed strings into a recorder; their errors carry no signal.
+      # errcheck: a deferred Close()/Setenv has nowhere useful to send its error — cleanup
+      # paths are best-effort by design; test w.Write bodies are fixed strings into a recorder whose errors carry no signal.
       - linters:
           - errcheck
         text: "Error return value of .(db.Close|os.Setenv|rows.Close|resp.Body.Close|w.Write)"

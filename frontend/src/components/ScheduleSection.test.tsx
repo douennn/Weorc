@@ -4,16 +4,13 @@ import { MantineProvider } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import userEvent from "@testing-library/user-event";
 import { ScheduleSection } from "@/components/ScheduleSection";
+import { localeTag } from "@/lib/locale";
 import { resetStore, useAppStore } from "@/lib/store";
 import { stubBindings } from "@/test/bindingsStub";
 import type { TaskRecord, WorkLogEntry } from "@/lib/types";
 
-// Time-Blocking Schedule contract: the grid renders live tasks' intervals
-// with task titles (joined client-side — no label column), FullCalendar's
-// Draggable binds to the Next-up source, receives persist + re-key,
-// drag/resize rewrite through revert-on-refusal, click → × deletes, Σ and
-// the empty copy answer the visible window. Every write lands through the
-// store's history-recording action. FullCalendar is mocked at the seam.
+// Time-Blocking Schedule contract: the grid renders live tasks' intervals (titles joined
+// client-side), receives persist + re-key, drag/resize revert on refusal, click → × deletes; every write lands through the store's history-recording action. FullCalendar is mocked at the seam.
 
 const { draggableMock } = vi.hoisted(() => ({ draggableMock: vi.fn() }));
 
@@ -243,9 +240,8 @@ describe("ScheduleSection", () => {
   });
 
   it("a receive without an end falls back to the default block duration", async () => {
-    // The live spike caught it: FullCalendar's external receive can carry a
-    // null end even with defaultTimedEventDuration set (the drag-meta does
-    // not inherit it) — the handler must still persist a full block.
+    // The live spike caught it: FullCalendar's external receive can carry a null end even
+    // with defaultTimedEventDuration set (the drag-meta does not inherit it) — the handler must still persist a full block.
     seed([record({ id: "t1", title: "Task one" })], []);
     stubBindings({
       CreateLogEntry: (_taskId: string, start: string, end: string) => ({
@@ -276,9 +272,9 @@ describe("ScheduleSection", () => {
     expect(schedProps().nowIndicator).toBe(true);
     // The grid runs the viewer's clock — clock faces are local now.
     expect(schedProps().timeZone).toBe("local");
-    // …and the grid's own chrome follows the browser's language, with
+    // …and the grid's own chrome follows the locale pref, with
     // the matching locale data loaded (otherwise it falls back to en).
-    expect(schedProps().locale).toBe(navigator.language);
+    expect(schedProps().locale).toBe(localeTag());
     expect(schedProps().locales).toEqual([expect.objectContaining({ code: "en-gb" })]);
 
     // The full 00:00 day stays scrollable; day view runs 8h past midnight

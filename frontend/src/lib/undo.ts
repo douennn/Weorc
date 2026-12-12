@@ -5,28 +5,14 @@ import { showErrorToast } from "@/lib/notify";
 import { useAppStore } from "@/lib/store";
 import type { TaskRecord } from "@/lib/types";
 
-// The sync adapter: the seam between restored snapshots and the
-// Go-side writes that re-create them. Capture is automatic — a write's
-// applyMutation set IS
-// the history entry (partialize wraps `tasks` and `intervals`; limit 50);
-// interval gestures record through applyIntervalChange. Undo/redo write
-// back eagerly through the same bindings calls, then apply the snapshot
-// and converge with the store's suppressed reconcile.
-//
-// Seal-on-switch grouping is absent —
-// undo is session-wide, so a paste's lines are each their own
-// entry and Ctrl+Z walks them back one at a time (the paste-grouping seam
-// is deferred — it lands only if use demands it).
+// The sync adapter: restored snapshots re-created through Go-side writes. Capture is automatic —
+// a write's applyMutation set IS the history entry (partialize wraps tasks+intervals, limit 50); undo/redo write back eagerly then apply the snapshot and converge with the suppressed reconcile; no grouping, so a paste's lines are each their own entry.
 
-// ---------------------------------------------------------------------------
-// Write-back: the wire conventions live in lib/updateFields (the update
-// field table, encoded once — recordToUpdateRequest / differs are imported,
-// not re-spelled here).
-// ---------------------------------------------------------------------------
+// Write-back: the wire conventions live in lib/updateFields (encoded once — recordToUpdateRequest
+// / differs are imported, not re-spelled here).
 
-// Restores run parents-first so the server never moves a row under an
-// still-archived parent. Archive preserves placement server-side, so an
-// unarchive alone restores the snapshot's position — no move needed.
+// Restores run parents-first so the server never moves a row under a still-archived parent.
+// Archive preserves placement server-side, so an unarchive alone restores the snapshot's position — no move needed.
 function depthOf(id: string, byID: Map<string, TaskRecord>): number {
   let depth = 0;
   let current = byID.get(id);
@@ -38,29 +24,8 @@ function depthOf(id: string, byID: Map<string, TaskRecord>): number {
   return depth;
 }
 
-// replay: compute the delta (target = the stack top in the given direction),
-// write it back eagerly, then apply the snapshot and converge. Any write
-// failure aborts with the store untouched — history intact, undo retryable
-// (mid-sequence writes may land server-side; the reconcile refetch
-// converges). The replay itself needs no suppression of its own: the eager
-// write-back never touches the store, and zundo's undo/redo move between
-// stacks without pushing entries.
-//
-// One step replays ONE history entry, so the write
-// count is per entry, not per stack — a five-line paste undoes one line per
-// Ctrl+Z at one write each, and a field change or a move is a single write.
-// The only multi-write step is restore-from-archive, whose count is the
-// archived subtree's size (parents-first); the archive itself is one write,
-// because the cascade happens server-side.
-//
-// Sequential on purpose: parents-first
-// restores, then drift, then archive. Reordering is not the lever even if
-// this ever feels slow — the pool is one serialized connection, so
-// concurrent writes queue at the database anyway and parallelising would
-// overlap only in-process call overhead. Revisit when one step issues more
-// than ~50 writes (an archived subtree past ~50 members) or undo latency is
-// felt; the fix then is a batched method on the Go side, not client
-// parallelism.
+// replay: compute the delta against the stack top, write it back eagerly, then apply the snapshot
+// and converge; any write failure aborts with the store untouched (history intact, undo retryable); one step replays ONE history entry — write count is per entry, not per stack (restore-from-archive the only multi-write step); sequential on purpose — the pool is one serialized connection, so concurrent writes queue anyway (revisit past ~50 writes with a batched Go method, not client parallelism).
 async function replay(direction: "undo" | "redo"): Promise<void> {
   const temporal = useAppStore.temporal;
   const tState = temporal.getState();
@@ -78,9 +43,8 @@ async function replay(direction: "undo" | "redo"): Promise<void> {
       .filter((r) => !cur.has(r.id))
       .sort((a, b) => depthOf(a.id, tgt) - depthOf(b.id, tgt));
     for (const record of restores) {
-      // Archive preserves fields and placement server-side (the write path
-      // early-returns on the archive flag), so the unarchive alone lands
-      // the snapshot — a full-field spread or a move would be ignored no-ops.
+      // Archive preserves fields and placement server-side (the write path early-returns on
+      // the archive flag), so the unarchive alone lands the snapshot — a full-field spread or a move would be ignored no-ops.
       await updateTask(record.id, { archived: false });
     }
     // Live in both, drifted: full-field PATCH, then placement via move.
@@ -91,21 +55,14 @@ async function replay(direction: "undo" | "redo"): Promise<void> {
       const move = placementDrift(live, wanted);
       if (move) await moveTask(id, move);
     }
-    // Present now, absent from the target: the undone write created it → archive.
-    // Runs LAST on purpose: a redo of a dissolve must move the children out
-    // (the drift pass above) before the archive cascades over them.
+    // Present now, absent from the target: the undone write created it → archive. Runs LAST on
+    // purpose: a redo of a dissolve must move the children out (the drift pass) before the archive cascades over them.
     for (const id of cur.keys()) {
       if (!tgt.has(id)) await updateTask(id, { archived: true });
     }
 
-    // Intervals (planned = logged) ride the same three-way delta over the
-    // partialized slice. One asymmetry, documented: interval deletes are
-    // HARD, so an undone delete replays as a create with a fresh ULID —
-    // the snapshot then applies the old id and the trailing suppressed
-    // reconcile repairs it (single-user staleness for one await was
-    // already a non-concern). Task write-backs and interval write-backs
-    // are independent sequences: archived tasks accept log writes, so
-    // either order converges.
+    // Intervals ride the same three-way delta over the partialized slice. One asymmetry:
+    // interval deletes are HARD, so an undone delete replays as a create with a fresh ULID — the snapshot then applies the old id and the trailing reconcile repairs it; task and interval write-backs are independent (archived tasks accept log writes, either order converges).
     const curIntervals = new Map((useAppStore.getState().intervals ?? []).map((e) => [e.id, e]));
     const tgtIntervals = new Map((target.intervals ?? []).map((e) => [e.id, e]));
     for (const [id, live] of curIntervals) {
@@ -125,16 +82,14 @@ async function replay(direction: "undo" | "redo"): Promise<void> {
     return; // eager: store untouched, history intact
   }
 
-  // zundo's undo/redo live on the temporal store's state (the
-  // temporal API is getState().undo()/redo() — the store api has no such
-  // methods). Re-read state so we call the current closures.
+  // zundo's undo/redo live on the temporal store's state (getState().undo()/redo() — the store
+  // api has no such methods), so state is re-read to call the current closures.
   const apply = useAppStore.temporal.getState();
   if (direction === "undo") apply.undo();
   else apply.redo();
 
-  // Converge with the server truth (server-computed fields the snapshot
-  // cannot carry: effort roll-ups, display facts, positions). The store's
-  // reconcile is history-suppressed — the snapshot apply was the entry.
+  // Converge with the server truth (server-computed fields the snapshot cannot carry: effort
+  // roll-ups, display facts, positions); the reconcile is history-suppressed — the snapshot apply was the entry.
   await useAppStore.getState().reconcile();
 }
 
@@ -153,10 +108,8 @@ interface UndoApi {
   redo: () => Promise<void>;
 }
 
-// The caller interface. History
-// flags are reactive via the temporal store's subscription (pastStates are
-// not reactive through plain reads). Module scope: a stable subscribe
-// identity — an inline arrow would re-subscribe on every render.
+// History flags are reactive via the temporal store's subscription (pastStates are not reactive
+// through plain reads); module scope gives a stable subscribe identity — an inline arrow would re-subscribe on every render.
 const subscribeTemporal = (cb: () => void) => useAppStore.temporal.subscribe(cb);
 
 export function useUndo(): UndoApi {

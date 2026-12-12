@@ -6,11 +6,8 @@ import { stubBindings } from "@/test/bindingsStub";
 import { datasetStubs } from "@/test/dataset";
 import { routes } from "@/routes";
 
-// TaskActionsScope's reason to exist, pinned: both modals mount ONCE at
-// the scope (inside AppShell, outliving every page), so an open edit
-// modal survives a view change — the browser back/forward behavior, here a
-// plain nav-link hop. If the host ever moves back into a page, the modal
-// unmounts with it and this test fails.
+// TaskActionsScope's reason to exist, pinned: both modals mount ONCE at the scope (inside
+// AppShell, outliving every page) so an open edit modal survives a view change — if the host ever moves back into a page, the modal unmounts with it and this test fails.
 
 it("an open edit modal survives a view change — the scope outlives every page", async () => {
   const user = userEvent.setup();

@@ -7,11 +7,8 @@ import (
 	"github.com/douennn/weorc/internal/services"
 )
 
-// TestBoundServicesRegistration pins the bindings seam's Go half: exactly
-// the services the frontend imports, in one registration list.
-// bound.go and frontend/bindings are regenerated together (the freshness
-// guard), but nothing fails if a fourth service is added here and never
-// wired into the SPA — or a field dropped — except this shape check.
+// Pins the registration shape: nothing else fails if a fourth service is
+// added here and never wired into the SPA (or a field dropped).
 func TestBoundServicesRegistration(t *testing.T) {
 	// A zero Set is enough: the test pins WHICH services register, not
 	// their wiring (the services' behavior lives in their own suite).

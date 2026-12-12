@@ -2,12 +2,8 @@ import { type ReactNode } from "react";
 import { Button, Stack, Text } from "@mantine/core";
 import { IconListTree } from "@tabler/icons-react";
 
-// FirstRun: the empty first-visit welcome — one invitation instead of
-// a bare dimmed line. The
-// defaults are the task flavor (Home's Next-up, the tree's table body);
-// the goals page overrides them (its CTA opens the create modal, its id
-// stays goals-empty). Once any record exists, each view's ordinary empty
-// copy takes over ("Nothing ready…", "No tasks match.").
+// FirstRun: the empty first-visit welcome — one invitation instead of a bare dimmed line. The
+// defaults are the task flavor (the goals page overrides them); once any record exists, each view's ordinary empty copy takes over.
 interface FirstRunProps {
   icon?: ReactNode;
   title?: string;

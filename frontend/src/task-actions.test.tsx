@@ -11,11 +11,8 @@ import { routes } from "@/routes";
 import type { MutationResponse, TaskRecord } from "@/lib/types";
 import type { RouteObject } from "react-router";
 
-// The task-actions adapter over the real api client:
-// the probe's gestures call the write functions directly, and only the
-// bindings module is
-// stubbed — the stateful backend below mutates its record map so the
-// post-write reconcile converges to service truth, exactly like production.
+// The task-actions adapter over the real api client: the probe's gestures call the write
+// functions directly and only the bindings module is stubbed — the stateful backend mutates its record map so the post-write reconcile converges to service truth, exactly like production.
 
 const { showErrorToastMock } = vi.hoisted(() => ({ showErrorToastMock: vi.fn() }));
 vi.mock("@/lib/notify", () => ({ showErrorToast: showErrorToastMock }));
@@ -33,9 +30,8 @@ interface Wire {
 const keyOf = (w: Wire) => `${w.method}:${String(w.args[0])}`;
 const bodyOf = (w: Wire) => w.args[1] as Record<string, unknown>;
 
-// Stateful backend: writes mutate the map, reads serve it. `refuseFirst`
-// answers the first write with a refusal — the open_children conflict's
-// lifecycle (refuse once, then the sweep lands).
+// Stateful backend: writes mutate the map, reads serve it. `refuseFirst` answers the first
+// write with a refusal — the open_children conflict's lifecycle (refuse once, then the sweep lands).
 function stubBackend(opts: { refuseFirst?: { code: string; message: string; field?: string }; goals?: { id: string; name: string; color: string }[]; statuses?: typeof BOARD_STATUSES } = {}) {
   const records = new Map<string, TaskRecord>([
     ["p", taskStub("p", "Kitchen reno")],
@@ -90,9 +86,8 @@ function stubBackend(opts: { refuseFirst?: { code: string; message: string; fiel
   return { wire };
 }
 
-// The probe: a route patched under `shell` that exposes the adapter's
-// intents as buttons and renders the modal-target state + the store's view
-// of the records (the surgical apply's observable).
+// The probe: a route patched under `shell` that exposes the adapter's intents as buttons and
+// renders the modal-target state + the store's view of the records (the surgical apply's observable).
 function Probe() {
   const actions = useTaskActions();
   const records = useAppStore((s) => s.tasks) ?? [];

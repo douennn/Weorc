@@ -1,5 +1,5 @@
-/* The goals list's own layout — the aggregate hero, then the wide-card
-   grid, with the page's spacing and the card's internal rhythm. */
+/* The goals list's own layout — the aggregate hero, then the wide-card grid, with the page's
+   spacing and the card's internal rhythm. */
 
 .view {
   display: flex;

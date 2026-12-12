@@ -1,7 +1,5 @@
-// The Performance page's data seam: one memo over the store's slices —
-// tasks, intervals, catalog — composed through the pure aggregation.
-// No fetches: bootstrap loaded everything and reconcile keeps it current, so
-// every series here is a live store read.
+// The Performance page's data seam: one memo over the store's slices — tasks, intervals,
+// catalog — composed through the pure aggregation; no fetches: bootstrap loaded everything and reconcile keeps it current, so every series here is a live store read.
 
 import { useMemo } from "react";
 import { useIntervals, useStatuses, useSizes, useTasks } from "@/lib/store";
@@ -52,9 +50,8 @@ export interface PerformanceData {
   forecast: Forecast;
   /** Synthetic future buckets for the burn down's projection tail. */
   future: TaskBucket[];
-  /** The burn down's own series: same window, bucketed at the axis
-   *  selector's granularity (`scale`, or the auto rule while null) —
-   *  volume and time stay on the auto granularity. */
+  /** The burn down's own series: same window, bucketed at the axis selector's granularity
+   *  (`scale`, or the auto rule while null) — volume and time stay on the auto granularity. */
   burnGranularity: Granularity;
   burnBuckets: TaskBucket[];
   burnFuture: TaskBucket[];
@@ -62,9 +59,8 @@ export interface PerformanceData {
    *  granularity (`dueScale`, or the auto rule while null). */
   dueGranularity: Granularity;
   duePlanned: DuePlannedBucket[];
-  /** The five planning metrics. `dueIn7` and the two snapshots ignore the
-   *  window (they read `now`); `trend` is scoped to the window like the
-   *  pace. */
+  /** The five planning metrics. `dueIn7` and the two snapshots ignore the window (they read
+   *  `now`); `trend` is scoped to the window like the pace. */
   dueIn7: DueIn7;
   unscheduled: UnscheduledLoad;
   trend: PaceTrend;
@@ -89,9 +85,8 @@ export function usePerformanceData(
     const granularity = granularityFor(to.diff(from, "day"));
     const burnGranularity = scale ?? granularity;
     const dueGranularity = dueScale ?? granularity;
-    // The root narrows the task set every series reads; the goal filter
-    // then composes inside each aggregation (root AND goal — the scope
-    // rule), and the range stays the time window over both.
+    // The root narrows the task set every series reads; the goal filter then composes inside
+    // each aggregation (root AND goal — the scope rule), and the range stays the time window over both.
     const scoped = rootId ? subtreeRecords(tasks, rootId) : tasks;
     // One bucket pass feeds both the stats and the time chart.
     const time = timeBuckets(scopedEntries(intervals, scoped, goalId), from, to, now);

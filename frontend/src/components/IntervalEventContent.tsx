@@ -2,11 +2,11 @@ import { localHM } from "@/lib/day";
 import type { WorkLogEntry } from "@/lib/types";
 
 interface IntervalEventContentProps {
-  /** The interval this event renders; absent only while a write converges
-   * — the fallback keeps the event's own label visible. */
+  /** The interval this event renders; absent only while a write converges — the fallback
+   * keeps the event's own label visible. */
   entry: WorkLogEntry | undefined;
-  /** The event's label — the task title on the schedule, the duration in
-   * the log (both sections put it on the event when they build `events`). */
+  /** The event's label — the task title on the schedule, the duration in the log (both
+   * sections put it on the event when they build `events`). */
   title: string;
   isSelected: boolean;
   /** Busy gates the delete so two writes never race. */
@@ -17,10 +17,8 @@ interface IntervalEventContentProps {
   deleteAria: string;
 }
 
-// One event renderer behind both calendar sections — they differed only in
-// the label (carried on the event) and the delete button's testid/aria.
-// Compact (under 45 minutes) renders one line; the selected block trades
-// its times for the delete affordance.
+// One event renderer behind both calendar sections (they differed only in the label and the
+// delete button's testid/aria); compact blocks (under 45 minutes) render one line, and the selected block trades its times for the delete affordance.
 export function IntervalEventContent({
   entry,
   title,

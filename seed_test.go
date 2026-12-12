@@ -10,10 +10,8 @@ import (
 	"testing"
 )
 
-// TestSeedRefusesTheDefaultDatabase pins the dev-side guard: with
-// DB_PATH unset, runSeed refuses — and refuses BEFORE
-// NewDatabase, so nothing is created under the per-user default, the one
-// database that holds real data.
+// Pins the dev-side guard: with DB_PATH unset, runSeed refuses BEFORE NewDatabase,
+// so nothing is created under the per-user default — the database holding real data.
 func TestSeedRefusesTheDefaultDatabase(t *testing.T) {
 	// XDG_DATA_HOME is absolute → DefaultPath resolves under the temp home,
 	// so even a broken guard cannot reach the real database from this test.

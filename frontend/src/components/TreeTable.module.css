@@ -1,6 +1,5 @@
-/* The tree table's one stylesheet: a module keeps the classes scoped
-   to the table while TreeTable and
-   ColumnFilters share them (same module, same classes). */
+/* The tree table's one stylesheet: a module keeps the classes scoped to the table while
+   TreeTable and ColumnFilters share them (same module, same classes). */
 
 .sortBtn {
   background: none;
@@ -48,12 +47,8 @@
   width: max-content !important;
 }
 
-/* The column resize grip: a slim strip on the field column's right edge
-   with an ALWAYS-VISIBLE dim indicator line; hover/active lights it in the
-   primary color and thickens it. The header
-   cell is position: sticky (Mantine's sticky header), which anchors the
-   absolute child — never override it with position: relative or the
-   header stops sticking. */
+/* The column resize grip: a slim strip with an ALWAYS-VISIBLE dim indicator. The header cell
+   is position: sticky (Mantine's sticky header), which anchors the absolute child — never override it with position: relative or the header stops sticking. */
 .resizeHandle {
   position: absolute;
   top: 20%;
@@ -84,27 +79,8 @@
   right: 0;
 }
 
-/* The trailing controls rail (⋮ menu + root button). The table overflows
-   horizontally on a narrow viewport, and at the far right of the TABLE
-   these controls scrolled off-screen — so the last column is STICKY to the
-   right edge of the scroll viewport: data columns pass underneath it. On a
-   wide viewport nothing overflows and sticky alone would leave the rail at
-   the table's own right edge, mid-view — the table spans the scrollport
-   instead (TreeTable measures it), so `right: 0` is the VIEW's right edge
-   in both states. Opaque body background: cells would show through it, so
-   data passing underneath slides out under the opaque lane. NO left
-   border — a full-height rule on that edge read as a resize handle down
-   the right side of the tree, and the rail is the view's edge, not a
-   column boundary. The body-ROW hover tint is mirrored (a sticky cell
-   paints over the tr's own background; scoped to tbody — hovering the
-   header must NOT darken the corner). No z-index: a sticky cell paints
-   above non-positioned cells on its own, and the header cell keeps
-   Mantine's sticky-header stacking for the top axis — this adds the right
-   axis. Of the row's states, only opacity reaches the cell — a done row
-   dims as a whole because opacity groups the tr's entire rendering; the
-   fill paints do NOT reach it (the sticky cell is positioned and paints
-   over them), which is why the drop state mirrors the fill on the cell
-   below. */
+/* The trailing controls rail: STICKY to the scrollport's right edge because the table
+   overflows on a narrow viewport (data passes underneath, the opaque body background hides them); NO left border — a full-height rule read as a resize handle; the drop state mirrors the fill below because the sticky cell paints over the tr's fills. */
 .trailingCell {
   position: sticky;
   right: 0;
@@ -112,34 +88,19 @@
 }
 
 tbody tr:hover > .trailingCell {
-  /* The row's OWN highlight tokens, not a guessed one: Mantine paints the
-     hovered tr with --tr-hover-bg (= --table-highlight-on-hover-color or
-     --table-hover-color: gray-1 light / dark-5 dark) — --mantine-color-
-     default-hover is a DIFFERENT shade, which made the rail's hover tint
-     drift from the row's. Both vars inherit into the cell,
-     so this stays exact in both color schemes and under theme overrides. */
+  /* The row's OWN highlight tokens, not a guessed one: Mantine paints the hovered tr with
+     --tr-hover-bg — --mantine-color-default-hover is a DIFFERENT shade (which made the rail's hover tint drift); both vars inherit, so this stays exact under theme overrides. */
   background: var(--tr-hover-bg, var(--table-hover-color));
 }
 
-/* The ready tint mirrors onto the rail for the same reason the drop tint
-   does: the sticky cell's opaque fill paints over the tr's own background,
-   which would end the row short of its own menu button. After the hover
-   mirror — the row's inline fill wins under the pointer (an inline
-   background beats Mantine's hover rule on the tr), so the rail must too;
-   the drop rule below outranks both on specificity, so a drop over a ready
-   row still reads as the drop. */
+/* The ready tint mirrors onto the rail: the sticky cell's opaque fill paints over the tr's
+   own background (which would end the row short of its menu button), and after the hover mirror the row's inline fill wins under the pointer so the rail must too (the drop rule below outranks both). */
 tbody tr[data-ready] > .trailingCell {
   background-color: var(--mantine-color-green-0);
 }
 
-/* The drop state paints in the row's own pass: the tint rides the tr's
-   inline background (TaskRow) and the accent bar is an inset shadow on
-   the leading cell — both snap to the pixel grid WITH the row, so the
-   bar can never ride a pixel off it (an overlay box snaps independently
-   per engine and lands a pixel apart on desktop). The sticky rail cell
-   is positioned and paints over the tr's fill, so it mirrors the tint;
-   it needs no right-edge band — the tint ends at the row's end, and the
-   scrollport's scrollbar lane keeps the thumb clear of that edge. */
+/* The drop state paints in the row's own pass: the tint rides the tr's inline background and
+   the accent bar is an inset shadow — both snap to the pixel grid WITH the row (an overlay box snaps independently per engine); the sticky rail mirrors the tint because it paints over the tr's fill. */
 tbody tr[data-drop-over] > td:first-child {
   box-shadow: inset 4px 0 0 0 var(--mantine-primary-color-6);
 }
@@ -148,16 +109,8 @@ tbody tr[data-drop-over] > td:last-child {
   background-color: var(--mantine-primary-color-1);
 }
 
-/* The tree scrollport's scrollbars. WebKitGTK (the desktop shell) draws
-   OVERLAY scrollbars: zero layout width (offsetWidth == clientWidth,
-   measured) with the thumb floating over the content at the scrollport's
-   right edge — precisely where the drop state's tint ends, so on
-   desktop the row's end sits ON the scrollbar; the browser
-   reserves a classic lane and the band lands clear of it. scrollbar-width
-   and scrollbar-gutter are ignored by this WebKit; styling the scrollbar
-   pseudo forces a space-taking track (measured: clientWidth drops by the
-   declared width). Scoped to the tree scrollport — the surface whose drop
-   tint reaches the edge. */
+/* WebKitGTK (the desktop shell) draws OVERLAY scrollbars: zero layout width, the thumb
+   floating where the drop state's tint ends — on desktop the row's end sits ON the scrollbar while a classic lane lands the band clear; scrollbar-width/gutter are ignored by this WebKit, and styling the pseudo forces a space-taking track (measured). */
 [data-tree-scroll]::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -179,10 +132,8 @@ tbody tr[data-drop-over] > td:last-child {
   background-clip: padding-box;
 }
 
-/* The landing cue: the row the insertion band just created flashes blue
-   and fades — 0.7s ease-out: the cue's other half (the band's pill darkens
-   while it plays). The animation wins over the row's inline background
-   while it plays; a done/ready row's tint returns with it. */
+/* The landing cue: the row the insertion band just created flashes blue and fades (0.7s
+   ease-out) — the cue's other half is the band's pill darkening while it plays; the animation wins over the row's inline background, a done/ready tint returning with it. */
 @keyframes insert-flash {
   from {
     background-color: rgba(37, 99, 235, 0.3);

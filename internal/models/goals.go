@@ -9,9 +9,8 @@ type Goal struct {
 	Notes string `json:"notes,omitempty"`
 }
 
-// CreateGoalRequest is the create-goal payload. The name is the goal's
-// identity for capture (#tag recognition is exact-name), so live names are
-// unique — the service re-validates.
+// CreateGoalRequest: the name is the goal's identity for capture (#tag recognition
+// is exact-name), so live names are unique — the service re-validates.
 type CreateGoalRequest struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`

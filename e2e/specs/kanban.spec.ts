@@ -1,21 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { capture, openApp, pointerDrag } from "./helpers";
 
-// The board's write surface. The existing board specs pin the seeded
-// columns and the hold labels; this one pins what the board OWNS: cards
-// are absolute live leaves (a parent is never a card), status changes ride
-// a real dnd-kit drag, drag-to-Done is the complete route, and the root
-// button round-trips the world through the URL into the tree and back.
-//
-// The page mounts a SweepPromptModal defensively, but no board gesture can
-// ever reach it: a card has zero live descendants by construction
-// (flattenLeaves + the server's live-only open-children walk), so
-// drag-to-Done completes without a prompt — test 2 pins that negative.
-// The sweep contract itself lives in tree.spec's status-cell flow.
-//
-// Titles carry a per-run suffix and a per-attempt counter (the shared DB
-// outlives a retry); the seeded status ids are canonical, so the column
-// and status testids are stable.
+// The board's write surface: this spec pins what the board OWNS — cards are absolute live
+// leaves (a parent is never a card), status changes ride a real dnd-kit drag, drag-to-Done is the complete route, the root button round-trips the URL. No gesture can reach the defensively-mounted sweep prompt (a card has zero live descendants by construction — the sweep contract lives in tree.spec); titles carry a per-run suffix plus per-attempt counter (the shared DB outlives a retry), seeded status ids are canonical so testids are stable.
 
 const RUN = Date.now().toString(36);
 let attemptNo = 0;
@@ -32,9 +19,8 @@ const card = (title: string) => `[data-testid="kanban-card"][data-title="${title
 const inColumn = (statusId: string, title: string) =>
   `[data-testid="kanban-column-${statusId}"] ${card(title)}`;
 
-// Create a card through its column's "+" — the one affordance assertion
-// this spec makes about creation is the status preset (the card lands in
-// the column that minted it).
+// Create a card through its column's "+" — the one affordance assertion this spec makes about
+// creation is the status preset (the card lands in the column that minted it).
 async function addViaPlus(page: Page, statusId: string, title: string) {
   await page.getByTestId(`kanban-add-button-${statusId}`).click();
   const input = page.getByTestId(`kanban-add-input-${statusId}`);
@@ -53,7 +39,7 @@ test("card status changes ride a real drag — move, undo seam, reload persisten
   // A real grip drag to another column moves the status (whole-card
   // source, rectIntersection against the column).
   const cardEl = page.locator(card(title));
-  await pointerDrag(page, cardEl, page.getByTestId(`kanban-column-${DOING}`));
+  await pointerDrag(page, cardEl, page.getByTestId(`kanban-column-${DOING}`), "kanban-card-drag-overlay");
   await expect(page.locator(inColumn(DOING, title))).toBeVisible();
   await expect(page.locator(inColumn(TODO, title))).toHaveCount(0);
 
@@ -65,7 +51,7 @@ test("card status changes ride a real drag — move, undo seam, reload persisten
 
   // Re-do the move, then prove it on the server: a hard reload re-reads
   // the dataset, and the card is still in its new column.
-  await pointerDrag(page, cardEl, page.getByTestId(`kanban-column-${DOING}`));
+  await pointerDrag(page, cardEl, page.getByTestId(`kanban-column-${DOING}`), "kanban-card-drag-overlay");
   await expect(page.locator(inColumn(DOING, title))).toBeVisible();
   await page.reload();
   await expect(page.locator(inColumn(DOING, title))).toBeVisible();
@@ -78,11 +64,9 @@ test("drag-to-Done completes the card — the complete route, prompt-free by con
   const title = TITLE();
   await addViaPlus(page, TODO, title);
 
-  // Dropping on the Done column routes to completion, not to a status
-  // move — and no sweep prompt can intervene: a card is a live leaf, so
-  // the server's open-children refusal has nothing to find. The prompt
-  // mounting on this page is defensive code, proven absent here.
-  await pointerDrag(page, page.locator(card(title)), page.getByTestId(`kanban-column-${DONE}`));
+  // Dropping on the Done column routes to completion, not to a status move — and no sweep
+  // prompt can intervene: a card is a live leaf, so the server's open-children refusal has nothing to find; the prompt mounting on this page is defensive code, proven absent here.
+  await pointerDrag(page, page.locator(card(title)), page.getByTestId(`kanban-column-${DONE}`), "kanban-card-drag-overlay");
   await expect(page.locator(card(title))).toHaveAttribute("data-done", "true");
   await expect(page.locator(inColumn(DONE, title))).toBeVisible();
   await expect(page.getByTestId("sweep-prompt")).toHaveCount(0);

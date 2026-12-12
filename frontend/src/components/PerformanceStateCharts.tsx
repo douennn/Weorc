@@ -1,7 +1,5 @@
-// The Performance page's state band: the points-weighted workload bar and
-// the freshness age buckets. Pure presentational — the contracts live in
-// lib/performance.ts. Segment colors follow the accent gate: no blue
-// outside the whitelisted semantic sites.
+// The Performance page's state band: the points-weighted workload bar and the freshness age
+// buckets. Pure presentational — the contracts live in lib/performance.ts; segment colors follow the accent gate: no blue outside the whitelisted semantic sites.
 
 import { Text } from "@mantine/core";
 import { FRESHNESS_LABELS, type FreshnessBuckets, type WorkloadSegment } from "@/lib/performance";

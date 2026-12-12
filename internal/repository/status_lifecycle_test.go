@@ -7,10 +7,8 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// The status model: type ∈ open|done|
-// cancelled + the blocking flag. Cancelled is terminal-but-not-done
-// everywhere except the completion record (completed_at, performance
-// counts); own-held work leaves the ladder through its own blocking flag.
+// The status model: cancelled is terminal-but-not-done everywhere except completed_at and
+// performance counts; own-held work leaves the ladder through its own blocking flag.
 
 func TestCancelledIsTerminalButNotDone(t *testing.T) {
 	ctx := context.Background()
@@ -48,7 +46,7 @@ func TestCancelledIsTerminalButNotDone(t *testing.T) {
 	})
 
 	t.Run("the roll-up resolves through cancelled children", func(t *testing.T) {
-		root, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Mixed root"})
+		root, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Mixed root", StatusID: idStatusTodo})
 		if err != nil {
 			t.Fatalf("create root: %v", err)
 		}
@@ -73,7 +71,7 @@ func TestCancelledIsTerminalButNotDone(t *testing.T) {
 
 		// One open child makes the subtree active again — the parent falls
 		// back to its own status (there is no doing name to resolve).
-		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Still open", ParentID: root.Task.ID}); err != nil {
+		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Still open", StatusID: idStatusTodo, ParentID: root.Task.ID}); err != nil {
 			t.Fatalf("create open child: %v", err)
 		}
 		display, resolved = displayFact(t, ctx, repo, root.Task.ID)
@@ -108,7 +106,7 @@ func TestCancelledIsTerminalButNotDone(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create held: %v", err)
 		}
-		openTask, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Ladder-open"})
+		openTask, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Ladder-open", StatusID: idStatusTodo})
 		if err != nil {
 			t.Fatalf("create open: %v", err)
 		}
@@ -210,6 +208,68 @@ func TestCancelledIsTerminalButNotDone(t *testing.T) {
 		got := recordByID(t, ctx, repo, doneChild.Task.ID)
 		if got.StatusType != "done" || got.CompletedAt == nil || *got.CompletedAt != *doneStamp {
 			t.Fatalf("done child = type %q completed_at %v, want done and the original stamp %v", got.StatusType, got.CompletedAt, *doneStamp)
+		}
+	})
+}
+
+// The backlog type: parked work — out of the ladder, unfinished everywhere
+// else (untriaged, sweepable), and the capture target.
+func TestBacklogIsParkedWork(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestTasks(t)
+
+	t.Run("a bare capture lands parked: backlog type, untriaged, out of the ladder", func(t *testing.T) {
+		parked, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Parked capture"})
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		if parked.Task.StatusID != idStatusBacklog {
+			t.Fatalf("default status = %q, want the capture target %q", parked.Task.StatusID, idStatusBacklog)
+		}
+		rec := recordByID(t, ctx, repo, parked.Task.ID)
+		if rec.StatusType != "backlog" {
+			t.Fatalf("type = %q, want backlog", rec.StatusType)
+		}
+		if !rec.InInbox {
+			t.Fatal("a bare parked capture is still untriaged — parking is not triage")
+		}
+		ready, err := repo.NextUp(ctx)
+		if err != nil {
+			t.Fatalf("next-up: %v", err)
+		}
+		for _, rec := range ready {
+			if rec.ID == parked.Task.ID {
+				t.Fatal("backlog work must stay out of the ladder")
+			}
+		}
+	})
+
+	t.Run("the sweep closes backlog children with the parent", func(t *testing.T) {
+		root, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Sweeping root", StatusID: idStatusTodo})
+		if err != nil {
+			t.Fatalf("create root: %v", err)
+		}
+		parkedChild, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "Parked child", ParentID: root.Task.ID})
+		if err != nil {
+			t.Fatalf("create child: %v", err)
+		}
+		if parkedChild.Task.StatusID != idStatusBacklog {
+			t.Fatalf("child status = %q, want the capture target", parkedChild.Task.StatusID)
+		}
+
+		resp, err := repo.CompleteTask(ctx, root.Task.ID, models.CompleteRequest{Sweep: true})
+		if err != nil {
+			t.Fatalf("sweep: %v", err)
+		}
+		if len(resp.Swept) != 1 || resp.Swept[0].ID != parkedChild.Task.ID {
+			ids := make([]string, len(resp.Swept))
+			for i, s := range resp.Swept {
+				ids[i] = s.ID
+			}
+			t.Fatalf("swept = %v, want the parked child only", ids)
+		}
+		if got := recordByID(t, ctx, repo, parkedChild.Task.ID); got.StatusType != "done" {
+			t.Fatalf("parked child type = %q, want done — parked work closes with the parent", got.StatusType)
 		}
 	})
 }

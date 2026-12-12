@@ -5,25 +5,8 @@ import { TaskActionsContext, useTaskActionsState } from "@/lib/taskActions";
 import { EditTaskModalHost } from "@/components/EditTaskModalHost";
 import { SweepPromptModal } from "@/components/SweepPromptModal";
 
-// The task-write adapter's one home: created once, provided to every page, and
-// the mount point for the two modals it drives.
-//
-// Both modals must mount wherever a completion can happen — miss the
-// sweep prompt on a surface and a parent's complete silently does nothing.
-// Mounting them here makes the invariant structural: there is one
-// prompt and one adapter-driven edit host, and a fifth view gets both by
-// rendering inside this scope.
-//
-// Modal lifetime: an open modal SURVIVES a
-// view change (this scope outlives every page), so a browser back/forward
-// with the edit dialog open keeps the typed edits, and the sweep
-// prompt's waiter is answered by the user rather than orphaned by an unmount.
-// Mantine's Modal renders in a portal, so mounting here does not move either
-// dialog visually.
-//
-// GoalReviewView is deliberately NOT covered: it opens its deep-edit modal
-// from its own surface-local state (its test renders it bare, by design), and
-// its Back arrow is a deliberate exit rather than an incidental navigation.
+// The task-write adapter's one home and the mount point for the two modals it drives. Both
+// must mount wherever a completion can happen — miss the sweep prompt on a surface and a parent's complete silently does nothing; an open modal SURVIVES a view change (back/forward keeps typed edits, the sweep waiter answered); GoalReviewView is deliberately NOT covered (surface-local state by design).
 export function TaskActionsScope({ children }: { children: ReactNode }) {
   const actions = useTaskActionsState();
   const navigate = useNavigate();

@@ -6,9 +6,8 @@ import (
 	"errors"
 )
 
-// GetSetting reads one settings row. found is false when the key is absent —
-// a missing setting is a normal state (a fresh install carries no rows), not
-// an error.
+// GetSetting reads one settings row; a missing key is a normal state (a fresh
+// install carries no rows), not an error — found=false.
 func (r *Repository) GetSetting(ctx context.Context, key string) (value string, found bool, err error) {
 	err = r.db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", key).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {

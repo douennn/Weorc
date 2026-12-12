@@ -5,13 +5,8 @@ import { showErrorToast } from "@/lib/notify";
 // How long the check holds before the button returns to its label.
 const TICK_MS = 2000;
 
-// The success affordance for a button that stays on screen after its write
-// lands: the action reports its own outcome (it owns its failure toasts),
-// and a landed one swaps the button to a green check for a beat — the
-// difference between "landed" and "nothing happened yet". A throw the
-// action didn't catch surfaces as its toast and reads as failure.
-// Surfaces that close on success (modals, the status row) don't tick —
-// closing is their feedback.
+// The success affordance for a button that stays on screen after its write lands: the action
+// reports its own outcome (it owns its failure toasts), and a landed one swaps the button to a green check for a beat — the difference between "landed" and "nothing happened yet"; a throw the action didn't catch surfaces as its toast; surfaces that close on success don't tick — closing is their feedback.
 export function useSuccessTick() {
   const [ticking, setTicking] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

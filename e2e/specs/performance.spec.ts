@@ -1,12 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { capture, openApp, row } from "./helpers";
+import { capture, captureAndPromote, openApp, row } from "./helpers";
 
-// The Performance view over the real wire. PerformanceView.test.tsx and
-// performance-integration.test.tsx pin the rendering, the preset, the
-// zoom, and the goal filter over stubbed stores — this file adds what
-// only the server can prove: stats computed from real records, surviving
-// a reload. The window and goal are URL state now, so the reload below
-// restores the window the preset wrote.
+// The Performance view over the real wire. PerformanceView.test.tsx and performance-integration
+// pin rendering/preset/zoom/goal filter over stubbed stores — this file adds what only the server can prove (stats from real records, surviving a reload); window and goal are URL state, so the reload restores the window the preset wrote.
 
 const RUN = Date.now().toString(36);
 let attemptNo = 0;
@@ -48,9 +44,8 @@ test("the toolbar's Focus control roots the view through the URL", async ({ page
 test("the Focus control's task list keeps its row height — it scrolls instead of compressing", async ({ page }) => {
   await openApp(page);
 
-  // Enough tasks that the list has to scroll: the height cap belongs to
-  // the list, never to its rows — a flex list that shrinks to fit squashes
-  // every option into a jammed stack.
+  // Enough tasks that the list has to scroll: the height cap belongs to the list, never to its
+  // rows — a flex list that shrinks to fit squashes every option into a jammed stack.
   const bulk = Array.from({ length: 9 }, (_, i) => `E2E focus row ${RUN}-${i}`).join("\n");
   await capture(page, bulk);
 
@@ -72,21 +67,19 @@ test("the Focus control's task list keeps its row height — it scrolls instead 
 test("real records drive the stats: capture lands, completion counts, both survive a reload", async ({ page }) => {
   await openApp(page);
 
-  // --- An open task the stats must see (the store's slices are fed by
-  // the real bindings, not fixtures). Home's ladder rows are
-  // next-up-row; the tree's are task-row.
+  // --- An open task the stats must see (the store's slices are fed by the real bindings, not
+  // fixtures). Home's ladder rows are next-up-row; the tree's are task-row.
   const title = TASK();
   await capture(page, title);
+  await captureAndPromote(page, title);
   await expect(page.locator(`[data-testid="next-up-row"][data-title="${title}"]`)).toBeVisible();
 
   await page.getByTestId("nav-performance").click();
   await expect(page.getByTestId("page-performance")).toBeVisible();
   await expect(page.getByTestId("stat-open-now")).not.toHaveText("0");
 
-  // --- A control changing the display: the 90-day preset crosses the
-  // six-week line, so the view switches to weekly buckets (the note is
-  // the visible tell). The window is URL state, so a reload restores it
-  // instead of the plain 30-day default.
+  // --- A control changing the display: the 90-day preset crosses the six-week line, so the
+  // view switches to weekly buckets (the note is the visible tell); the window is URL state, so a reload restores it instead of the plain 30-day default.
   await page.getByLabel("Date range").click();
   await page.getByRole("button", { name: "Last 90 days" }).click();
   await expect(page.getByText("Weekly buckets — the window is longer than six weeks.")).toBeVisible();
@@ -95,9 +88,8 @@ test("real records drive the stats: capture lands, completion counts, both survi
   await expect(page.getByTestId("page-performance")).toBeVisible();
   await expect(page.getByText("Weekly buckets — the window is longer than six weeks.")).toBeVisible();
 
-  // --- The zoom affordance over a real chart: a title promotes its
-  // panel, Back to grid restores the hero. Chart titles carry their
-  // expand label as aria-label, not a testid.
+  // --- The zoom affordance over a real chart: a title promotes its panel, Back to grid
+  // restores the hero. Chart titles carry their expand label as aria-label, not a testid.
   await page.getByLabel("expand-volume").click();
   await expect(page.getByText("Volume — created vs completed")).toBeVisible();
   await page.getByRole("button", { name: "Back to grid" }).click();
@@ -114,9 +106,8 @@ test("real records drive the stats: capture lands, completion counts, both survi
   await page.getByTestId("nav-performance").click();
   await expect(page.getByTestId("stat-completed")).not.toHaveText("0");
 
-  // --- A hard reload re-reads the server: the completion persists. The
-  // window went back to its default on the way in (only ?root= rides the
-  // sidebar switcher), so the weekly note is gone.
+  // --- A hard reload re-reads the server: the completion persists; the window went back to
+  // its default on the way in (only ?root= rides the sidebar switcher), so the weekly note is gone.
   await page.reload();
   await expect(page.getByTestId("page-performance")).toBeVisible();
   await expect(page.getByTestId("stat-completed")).not.toHaveText("0");

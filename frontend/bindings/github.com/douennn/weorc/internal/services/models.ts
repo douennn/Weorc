@@ -160,11 +160,8 @@ export class NoteResult {
 }
 
 /**
- * Refusal is an expected API outcome — not-found, conflict, or validation —
- * carried as a value so bindings clients branch on it instead of catching a
- * rejection. It mirrors the frontend's refusal envelope {code, message,
- * field}; Go errors stay reserved for infrastructure failures, which
- * reject the bindings promise.
+ * Refusal is an expected API outcome carried as a value so bindings clients branch instead
+ * of catching a rejection; Go errors stay reserved for infrastructure, which reject the bindings promise.
  */
 export class Refusal {
     "code": string;
@@ -227,9 +224,8 @@ export class ReorderResult {
 }
 
 /**
- * StatusLists is the status read: the live half feeds the kanban's
- * columns (work states, ranked — never hardcoded names), the archived
- * half the settings surface's Restore group.
+ * StatusLists is the status read: the live half feeds the kanban's columns (ranked work
+ * states, never hardcoded names), the archived half the settings surface's Restore group.
  */
 export class StatusLists {
     "statuses": models$0.Status[];
@@ -295,9 +291,8 @@ export class StatusResult {
 }
 
 /**
- * TaskMutationResult is a task write's answer: the mutation response
- * (task + recomputed ancestors + swept), or the refusal when the write
- * was expected-but-rejected. Shared by the five task writes — one shape.
+ * TaskMutationResult is a task write's answer: the mutation response or the refusal when
+ * the write was expected-but-rejected. Shared by the five task writes — one shape.
  */
 export class TaskMutationResult {
     "task": models$0.MutationResponse;

@@ -1,10 +1,8 @@
 import { ApiError } from "@/lib/api";
 import type { MoveTaskRequest, TaskRecord } from "@/lib/types";
 
-// The task-actions module's pure intent-resolution core: what the user's
-// gestures MEAN, resolved from records alone — no React, no queries. The
-// thin adapter (lib/taskActions.ts) wires these to the store-direct write
-// path; the views keep their DnD contexts and route drop semantics here.
+// The task-actions module's pure intent-resolution core: what the user's gestures MEAN,
+// resolved from records alone — no React, no queries. The thin adapter (lib/taskActions.ts) wires these to the store-direct write path; the views keep their DnD contexts and route drop semantics here.
 
 // classifyCompletionError: the sweep-or-cancel routing — the open_children
 // conflict opens the prompt; everything else is a toast.
@@ -13,9 +11,8 @@ export function classifyCompletionError(err: unknown): "open_children" | "error"
   return "error";
 }
 
-// subtreeOf: the task id plus every descendant — the client-side guard that
-// keeps a parent out of its own subtree (the server validates independently).
-function subtreeOf(id: string, records: TaskRecord[]): Set<string> {
+// subtreeOf: the task id plus every descendant.
+export function subtreeOf(id: string, records: TaskRecord[]): Set<string> {
   const out = new Set([id]);
   let grew = true;
   while (grew) {
@@ -45,9 +42,8 @@ export function resolveOutdent(task: TaskRecord, records: TaskRecord[]): MoveTas
   return { parent_id: parent.parent_id ?? null };
 }
 
-// resolveTreeDrop: what a tree drop means — under the target row, out to top
-// level via the drop strip, or nothing (self, own descendant, empty drop).
-// The views own the DnD contexts; they hand the resolved gesture here.
+// resolveTreeDrop: what a tree drop means — under the target row, out to top level via the drop
+// strip, or nothing (self, own descendant, empty drop); the views own the DnD contexts and hand the resolved gesture here.
 export function resolveTreeDrop(
   draggedID: string,
   overID: string | null,
@@ -62,7 +58,7 @@ export function resolveTreeDrop(
   }
   const target = records.find((r) => r.id === overID);
   if (!target || target.id === dragged.id) return null;
-  if (subtreeOf(dragged.id, records).has(target.id)) return null; // cycle guard
+  if (subtreeOf(dragged.id, records).has(target.id)) return null; // cycle guard (the server validates independently)
   return { parent_id: target.id };
 }
 

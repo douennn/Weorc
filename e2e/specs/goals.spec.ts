@@ -1,23 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { openApp } from "./helpers";
 
-// Per-attempt note text: the review's Save enables only when the draft is
-// dirty — a fixed sentence collides with the value a previous run already
-// persisted (the button stays disabled on the accumulated volume).
+// Per-attempt note text: the review's Save enables only when the draft is dirty — a fixed
+// sentence collides with the value a previous run already persisted (the button stays disabled on the accumulated volume).
 const RUN = Date.now().toString(36);
 let attemptNo = 0;
 
-// Goals journey, real backend: create a goal through the header, capture a
-// tagged subtree (tab-nested, #tag resolving against the goal just created),
-// complete one child through the tree's status cell, then walk the review:
-// hierarchy (the open ancestor as context above the completed member), the
-// review input with an explicit save, and back to the list.
-//
-// Shape notes: the untagged parent stays context because one child remains
-// open (display-done rolls up — all-done ancestors would read as members,
-// and the count on the card would move with it). The specs share one volume
-// per run — and Playwright retries reuse it — so creation steps are guarded:
-// the assertions state the converged end state, not a first-attempt-only one.
+// Goals journey, real backend: create a goal, capture a tagged subtree (#tag against the goal
+// just created), complete one child through the tree's status cell, then walk the review and back. The untagged parent stays context because one child remains open (display-done rolls up — all-done ancestors read as members, moving the count); one volume across retries, so creation is guarded and assertions state the converged end state.
 
 test("goals: create, review the hierarchy, write the review, back to the list", async ({ page }) => {
   await openApp(page);
@@ -25,9 +15,8 @@ test("goals: create, review the hierarchy, write the review, back to the list", 
   await page.getByTestId("nav-goals").click();
   await expect(page.getByTestId("page-goals")).toBeVisible();
 
-  // Create the goal — guarded for convergent retries. The empty state is
-  // a fresh-volume fact: other specs' fixture goals may already occupy
-  // the list, so it is only asserted when nothing else did.
+  // Create the goal — guarded for convergent retries. The empty state is a fresh-volume fact:
+  // other specs' fixture goals may already occupy the list, so it is only asserted when nothing else did.
   const card = page.locator('[data-goal="Garden"]');
   if (!(await card.isVisible())) {
     if ((await page.locator("[data-goal]").count()) === 0) {
@@ -39,10 +28,8 @@ test("goals: create, review the hierarchy, write the review, back to the list", 
     await expect(card).toBeVisible();
   }
 
-  // Capture the subtree from the sticky composer (global chrome, so this
-  // runs on the tree): multi-line goes through the will-create summary and
-  // its explicit confirm. Wait for the table before counting rows — a guard
-  // that races the render would capture twice.
+  // Capture the subtree from the sticky composer (global chrome, so this runs on the tree):
+  // multi-line goes through the will-create summary and its explicit confirm; wait for the table before counting rows — a guard racing the render would capture twice.
   await page.getByTestId("nav-tree").click();
   await expect(page.getByTestId("task-row").first()).toBeVisible();
   const childRow = page.getByTestId("task-row").filter({ hasText: "Sow tomatoes" });
@@ -54,9 +41,8 @@ test("goals: create, review the hierarchy, write the review, back to the list", 
     await expect(childRow).toBeVisible();
   }
 
-  // Complete the tagged child through the status cell (a leaf — no sweep).
-  // Picking Done on an already-done row is the adapter's guarded no-op, so a
-  // retry converges instead of failing.
+  // Complete the tagged child through the status cell (a leaf — no sweep); picking Done on an
+  // already-done row is the adapter's guarded no-op, so a retry converges instead of failing.
   await childRow.getByRole("button", { name: "Status of Sow tomatoes" }).click();
   await page.getByRole("menuitem", { name: "Done", exact: true }).click();
 
@@ -71,16 +57,14 @@ test("goals: create, review the hierarchy, write the review, back to the list", 
   await expect(page).toHaveURL(/\/goals\?goal=/);
   await expect(page.getByTestId("goal-review-badge")).toHaveText("Garden");
 
-  // The completed set as hierarchy: the untagged ancestor as context (its
-  // other child is open, so it does not roll up to done), the completed
-  // member indented under it; the open tagged sibling prunes away.
+  // The completed set as hierarchy: the untagged ancestor as context (its other child is open,
+  // so it does not roll up to done), the completed member indented under it; the open tagged sibling prunes away.
   await expect(page.getByTestId("goal-context-row")).toContainText("Garden overhaul");
   await expect(page.getByTestId("goal-completed-row")).toContainText("Sow tomatoes");
   await expect(page.getByText("Leave beds fallow")).toHaveCount(0);
 
-  // The review is the page's point: write it, save it explicitly — the gate
-  // closes only when the landed write comes back refreshed. Minted per
-  // attempt so the draft is always dirty, even against an accumulated DB.
+  // The review is the page's point: write it, save it explicitly — the gate closes only when
+  // the landed write comes back refreshed; minted per attempt so the draft is dirty even against an accumulated DB.
   const note = `Value add: fresh tomatoes ${RUN}-${++attemptNo}. Lessons: sow earlier.`;
   await page.getByTestId("goal-notes-input").fill(note);
   await page.getByTestId("goal-notes-save").click();

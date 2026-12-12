@@ -13,9 +13,8 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
-// ApplyMigrations applies the versioned migrations (schema + static defaults).
-// Applied automatically at startup: a fresh database cannot function without
-// them; an existing database rolls forward on upgrade.
+// ApplyMigrations applies the versioned migrations (schema + static defaults) at
+// startup: a fresh database cannot function without them; an existing one rolls forward.
 func ApplyMigrations(ctx context.Context, db *sql.DB) error {
 	sub, err := fs.Sub(migrationsFS, "migrations")
 	if err != nil {

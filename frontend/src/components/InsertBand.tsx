@@ -5,30 +5,13 @@ import type { ProtoRow } from "@/lib/table";
 import type { TaskActions } from "@/lib/taskActions";
 import type { TaskRecord } from "@/lib/types";
 
-// The insertion band: the hover highlight that creates a task at a point in
-// the tree. Geometry is measured from the live rows on every pointer move
-// (collapse, filter can never strand a band; a scroll drops the band
-// instead of chasing the rows — it re-arms on the next pointer move); ids
-// and titles come from the rows themselves — the DOM is layout truth, the
-// records are wire truth, and neither is derived from the other.
-//
-// Two acts, one sliding pill. The band's zones run left to right: the
-// child rule's own span (the scrollport's middle) means Add Child (first
-// child of the row above the seam, landing on the seam), the outside means
-// Add Task (top level of the view, landing at the seam). A boundary whose
-// task act cannot land there — the row below is not view-top-level —
-// offers the child act alone; silence beats a row that would appear
-// somewhere you did not point. Each act wears its own hue at one scale
-// depth (Mantine blue-8 / orange-8): the task act on an 80%-wide rule
-// clamped clear of the rail's lane, the child act on a shorter centred
-// rule.
+// The insertion band: the hover highlight that creates a task at a point in the tree.
+// Geometry is measured from the live rows on every pointer move — collapse/filter can never strand a band, a scroll drops it and re-arms next move; the DOM is layout truth, the records wire truth, neither derived from the other; a boundary whose task act cannot land offers the child act alone (silence beats a row where you did not point).
 
 const SEAM_REACH = 9; // px each side of a row boundary that still arms it
 const TAIL_REACH = 24; // px above the last row's bottom that means "the tail"
-// The child rule spans CHILD_SPAN of the band on each side of the centre
-// (30% → the middle 40%), and its trigger zone is exactly that span —
-// pointing anywhere on the visible line means "add child". One constant
-// draws the rule and arms the picker, so they cannot drift apart.
+// The child rule spans CHILD_SPAN of the band on each side of the centre, and its trigger
+// zone is exactly that span — one constant draws the rule and arms the picker, so they cannot drift apart.
 const CHILD_SPAN = 0.3;
 
 /** The act's look: base hue, the darker cue the pill wears while the
@@ -50,9 +33,8 @@ type Act = "child" | "task";
 interface ChildTarget {
   /** The parent the child lands under — also the modal's copy subject. */
   parent: TaskRecord;
-  /** The parent's first child when it has one: the create rides before_id
-   *  (mutually exclusive with parent_id) so the new row lands first, on
-   *  the seam. Absent → parent_id appends the parent's only child. */
+  /** The parent's first child when it has one: the create rides before_id (mutually
+   * exclusive with parent_id) so the new row lands first, on the seam; absent → parent_id appends. */
   beforeID?: string;
 }
 
@@ -98,12 +80,8 @@ function sameArmed(a: ArmedBand | null, b: ArmedBand | null): boolean {
   );
 }
 
-/** The expensive half of a refresh, measured once and reused: the row
- * elements, their rects and the id map. Valid only while the scroll
- * position, the viewport and the row set are the ones it was measured
- * against — a scroll drops it (and hides the band); a resize, a DOM change
- * inside the scrollport, or a new `rows` array each have a listener that
- * drops it. */
+/** The expensive half of a refresh, measured once and reused: valid only while the scroll
+ * position, viewport and row set are the ones it was measured against — a scroll drops it (hiding the band); a resize, a DOM change, or a new `rows` array each have a listener that drops it. */
 interface BandLayout {
   rows: ProtoRow[];
   rowEls: HTMLElement[];
@@ -154,9 +132,8 @@ export function InsertBand({
   // the rows, and by a new `rows` array.
   const layout = useRef<BandLayout | null>(null);
 
-  // Each parent's first child in sibling order (position, ULID tiebreak —
-  // lib/tree's rule): the child act's before_id target, hidden children
-  // included.
+  // Each parent's first child in sibling order (position, ULID tiebreak — lib/tree's rule),
+  // hidden children included: the child act's before_id target.
   const firstChild = useMemo(() => {
     const map = new Map<string, TaskRecord>();
     for (const r of records) {
@@ -171,9 +148,8 @@ export function InsertBand({
 
   const refresh = useCallback(() => {
     const arm = (next: ArmedBand | null) => {
-      // Same boundary and act → nothing to redraw, so no state write: a
-      // hover parked on a seam stops re-rendering the band on every
-      // pointermove.
+      // Same boundary and act → nothing to redraw, so no state write: a hover parked on a
+      // seam stops re-rendering the band on every pointermove.
       if (sameArmed(armedRef.current, next)) return;
       armedRef.current = next;
       setArmed(next);
@@ -191,12 +167,8 @@ export function InsertBand({
       return;
     }
 
-    // The expensive half — one layout read per row — is measured once and
-    // reused. The row elements, their rects and the id map only change when
-    // something that can move them fires (a scroll, a resize, a DOM change
-    // inside the scrollport, or a new `rows` array), and each of those
-    // drops the cache. Only the scrollport's own rect above is read on every
-    // refresh: one read, and it is what keeps the pointer-in-band test live.
+    // The expensive half — one layout read per row — is measured once and reused: the row
+    // elements, rects and id map only change when something that can move them fires (each drops the cache); only the scrollport's rect is read per refresh, keeping the pointer-in-band test live.
     let measured = layout.current;
     if (!measured || measured.rows !== rows) {
       const fresh = [...scroll.querySelectorAll("tbody tr[data-id]")] as HTMLElement[];
@@ -223,11 +195,8 @@ export function InsertBand({
     // rooted one — the level a parentless create renders at.
     const inViewTop = (r: TaskRecord) => (rootId === null ? !r.parent_id : r.parent_id === rootId);
 
-    // The act the pointer's x picks — only where both acts exist; a lone
-    // act answers everywhere on the band. The centre is the scrollport's
-    // left/right midpoint (what the eye calls centre of the screen), and
-    // the child zone is the child rule's own span, so the visible line and
-    // the trigger are the same width.
+    // The act the pointer's x picks — the centre is the scrollport's midpoint (what the eye
+    // calls centre of the screen), and the child zone is the child rule's own span, so the visible line and the trigger are the same width.
     const centre = (sc.left + sc.right) / 2;
     const childReach = ((sc.right - sc.left) * (1 - 2 * CHILD_SPAN)) / 2;
     const actFor = (t: InsertTarget): Act =>
@@ -240,9 +209,8 @@ export function InsertBand({
           : "task";
 
     if (rowEls.length === 0) {
-      // Empty tree: the task language only — there is no row to parent a
-      // child. Depth 0, so the landing x is the leading frame's width plus
-      // the cell padding.
+      // Empty tree: the task language only — no row can parent a child. Depth 0, so the
+      // landing x is the leading frame's width plus the cell padding.
       const col = scroll.querySelector("colgroup col") as HTMLTableColElement | null;
       const leading = col ? parseFloat(col.style.width || "0") : 96;
       const target: InsertTarget = {
@@ -261,10 +229,8 @@ export function InsertBand({
     const lastRow = rowAt(lastEl);
 
     if (p.y >= last.bottom - TAIL_REACH && lastRow) {
-      // Both acts land on the tail line: the task appends to the view's top
-      // level (the bottom of the whole tree is this line), the child lands
-      // first under the last row. In a rooted view the top level is the
-      // root's children — appending there is the bottom of the view.
+      // Both acts land on the tail line: the task appends to the view's top level (in a rooted
+      // view that is the root's children), the child lands first under the last row.
       const target: InsertTarget = {
         kind: "tail",
         y: last.bottom,
@@ -277,9 +243,8 @@ export function InsertBand({
       return;
     }
 
-    // The head — above the first row, the tail's mirror, task act only.
-    // inViewTop also keeps a rooted view silent: its first row is the root
-    // itself, and a parentless row there would land outside the view.
+    // The head — the tail's mirror, task act only; inViewTop keeps a rooted view silent: its
+    // first row is the root itself, and a parentless row there would land outside the view.
     if (Math.abs(p.y - rects[0]!.top) <= SEAM_REACH && inViewTop(rows[0]!.task)) {
       const target: InsertTarget = {
         kind: "head",
@@ -298,9 +263,8 @@ export function InsertBand({
       const above = rowAt(rowEls[i]!);
       const below = rowAt(rowEls[i + 1]!);
       if (!above || !below) continue;
-      // The child act is always there — the row above can always take one.
-      // The task act needs the row below at the view's top level: a
-      // parentless row cannot render inside a subtree.
+      // The child act is always there — the row above can always take one; the task act needs
+      // the row below at the view's top level: a parentless row cannot render inside a subtree.
       const target: InsertTarget = {
         kind: "seam",
         y: boundary,
@@ -313,8 +277,7 @@ export function InsertBand({
       return;
     }
 
-    // Sticky: the pointer may sit inside the band's own box (±SEAM_REACH —
-    // 18px tall for every shape, not a whole row), and the band must
+    // Sticky: the pointer may sit inside the band's own box (±SEAM_REACH), and the band must
     // survive that move or it unmounts before the click can land.
     const keep = armedRef.current;
     if (keep && keep.target.kind === "seam") {
@@ -329,14 +292,12 @@ export function InsertBand({
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
       pointer.current = { x: e.clientX, y: e.clientY };
-      // Synchronous on purpose: the suite asserts the band immediately after
-      // a move, and with the cached layout this path costs one layout read
-      // (the scrollport above) rather than one per row.
+      // Synchronous on purpose: the suite asserts the band immediately after a move, and with
+      // the cached layout this path costs one layout read (the scrollport) rather than one per row.
       refresh();
     };
-    // Coalesced behind one frame: a reconcile can mutate the scrollport's
-    // DOM many times per tick, and each of those would otherwise re-walk
-    // every row.
+    // Coalesced behind one frame: a reconcile can mutate the scrollport's DOM many times per
+    // tick, and each would otherwise re-walk every row.
     let frame = 0;
     const invalidate = () => {
       layout.current = null;
@@ -346,12 +307,8 @@ export function InsertBand({
         refresh();
       });
     };
-    // Scrolling DROPS the band instead of chasing the rows. The chase cost
-    // rode every scroll frame — a full row-rect re-measure plus the fixed
-    // band's reposition and glow repaint — and a band glued to a seam the
-    // rows slid under is a hover target the pointer never aimed at (and a
-    // wheel target sitting outside the scrollport's DOM). The next pointer
-    // move re-arms it against the settled geometry.
+    // Scrolling DROPS the band instead of chasing the rows: the chase cost rode every scroll
+    // frame, and a band glued to a seam the rows slid under is a target the pointer never aimed at; the next move re-arms it.
     const hideOnScroll = () => {
       layout.current = null;
       if (armedRef.current === null) return;
@@ -383,10 +340,8 @@ export function InsertBand({
   // band only renders while armed, which is exactly when it's set.
   const look = armed ? ACT_LOOK[armed.act] : ACT_LOOK.task;
 
-  // The modal's save: one create carrying the act's wire target. The second
-  // button keeps the fresh record on the wire's path — insertAt hands it to
-  // the deep-edit modal itself (thenEdit), so nothing here reads a store the
-  // caller's render hasn't caught up with yet.
+  // The modal's save: one create carrying the act's wire target. The second button keeps the
+  // fresh record on the wire's path — insertAt hands it to the deep-edit modal itself, so nothing here reads a store the caller's render hasn't caught up with.
   const save = async (title: string, thenEdit: boolean): Promise<boolean> => {
     if (!open) return false;
     const child = open.act === "child" ? open.target.child : undefined;
@@ -408,12 +363,8 @@ export function InsertBand({
 
   return (
     <>
-      {/* The armed band: the container is the hit target, the visuals live
-          inside it, so a 1.6px rule is still clickable. Portaled INTO the
-          scrollport: a fixed overlay whose DOM sits outside the scroller
-          resolves a wheel through the page's ancestor chain instead of the
-          table's — the scroll gesture dies wherever the band is armed,
-          engine-dependently. */}
+      {/* The armed band: the container is the hit target (a 1.6px rule is still clickable),
+          portaled INTO the scrollport — outside it the wheel resolves through the page's ancestor chain, killing the scroll gesture where the band is armed. */}
       {armed && sc && scroll && !open && createPortal(
         <div
           data-testid="insert-band"
@@ -436,10 +387,8 @@ export function InsertBand({
             cursor: "pointer",
           }}
         >
-          {/* The rule: the task act spans 80% of the band, centred — the
-              right inset clamped to the rail lane (68px) + 12px margin so
-              it clears the rail at every scrollport width. The child act
-              is the shorter centred span; it never reaches the lane. */}
+          {/* The rule: the task act spans 80% centred — the right inset clamped to the rail
+              lane (68px) + 12px margin so it clears the rail at every width; the child act is the shorter centred span, never reaching the lane. */}
           <div
             style={{
               position: "absolute",
@@ -453,10 +402,8 @@ export function InsertBand({
               transition: "height .08s, box-shadow .08s, opacity .08s",
             }}
           />
-          {/* The pill's home follows the act: the child's centre of the
-              band, the task's depth indent (capped clear of the lane — 164
-              = lane 68 + the pill's ~96). It wears the act's cue shade
-              while the row it created flashes. */}
+          {/* The pill's home follows the act: the child's centre of the band, the task's depth
+              indent (capped clear of the lane — 164 = lane 68 + the pill's ~96); it wears the act's cue shade while the row it created flashes. */}
           <div
             style={{
               position: "absolute",
@@ -489,10 +436,8 @@ export function InsertBand({
         scroll,
       )}
 
-      {/* The title prompt — the row-menu flow's modal with the insertion
-          copy. A refused save returns false: the modal stays open for retry.
-          The copy rides the act: the child flow keeps the row-menu's subject
-          line, the task flow keeps the band's own. */}
+      {/* The title prompt — the row-menu flow's modal with the insertion copy. A refused save
+          returns false: the modal stays open for retry; the copy rides the act (child keeps the row-menu's subject line, task keeps the band's own). */}
       {open && open.act === "child" && open.target.child && (
         <AddChildModal
           key={`${open.target.id}:child`}

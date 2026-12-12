@@ -20,9 +20,8 @@ import * as models$0 from "../models/models.js";
 import * as $models from "./models.js";
 
 /**
- * ArchiveStatus soft-deletes the status after moving its tasks to
- * reassignTo ("" = the create-default target). The last-of-type guards
- * arrive as refusals.
+ * ArchiveStatus soft-deletes the status after moving its tasks to reassignTo ("" = the
+ * create-default target); the last-of-type guards arrive as refusals.
  */
 export function ArchiveStatus(id: string, reassignTo: string): $CancellablePromise<$models.ArchiveResult> {
     return $Call.ByID(839125417, id, reassignTo).then(($result: any) => {
@@ -76,8 +75,8 @@ export function RestoreStatus(id: string): $CancellablePromise<$models.StatusRes
 }
 
 /**
- * UpdateStatus applies a partial update (rename, retype, toggle
- * blocking); a type flip carries the completed_at maintenance with it.
+ * UpdateStatus applies a partial update; a type flip carries the completed_at maintenance
+ * with it.
  */
 export function UpdateStatus(id: string, req: models$0.UpdateStatusRequest): $CancellablePromise<$models.StatusResult> {
     return $Call.ByID(670510400, id, req).then(($result: any) => {

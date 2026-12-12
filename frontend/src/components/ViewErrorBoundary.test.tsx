@@ -9,12 +9,8 @@ import { datasetStubs } from "@/test/dataset";
 import { routes } from "@/routes";
 import ViewErrorBoundary from "@/components/ViewErrorBoundary";
 
-// The view-level boundary's contract: the fallback renders WHERE THE VIEW
-// WOULD BE — the shell (sidebar, capture bar, nav) must survive, because
-// that chrome is the recovery. Distinguished from the root boundary on
-// purpose: this screen says the VIEW failed (no "Something went wrong.",
-// no Try-again link — navigation is the retry), and a route response
-// shows its status rather than the root's 404 copy.
+// The view-level boundary's contract: the fallback renders WHERE THE VIEW WOULD BE — the shell
+// must survive because that chrome is the recovery; distinguished from the root boundary: this screen says the VIEW failed (navigation is the retry) and a route response shows its status.
 
 // One route's Component swapped for a thrower, everything else — the real
 // RootLayout, AppShell, loader, sibling views — untouched.
@@ -45,9 +41,8 @@ it("a throwing view leaves the shell standing — fallback in place, navigation 
   // …the dev stack rides here for the same reason it rides at the root.
   expect(screen.getByTestId("error-stack")).toHaveTextContent("view exploded");
 
-  // …and the shell survives: sidebar, capture bar, every nav link. This is
-  // the component's whole reason to exist — the root boundary would have
-  // replaced all of it.
+  // …and the shell survives: sidebar, capture bar, every nav link. This is the component's
+  // whole reason to exist — the root boundary would have replaced all of it.
   expect(screen.getByTestId("app-shell")).toBeInTheDocument();
   expect(screen.getByTestId("quick-add-textarea")).toBeInTheDocument();
   expect(screen.getByTestId("nav-home")).toBeInTheDocument();
@@ -66,11 +61,8 @@ it("a throwing view leaves the shell standing — fallback in place, navigation 
 it("a route response shows its status as the cause — the root's 404 copy stays root's", async () => {
   stubBindings(datasetStubs);
 
-  // The proven shape (RootErrorBoundary.test's): a loader-only child
-  // under a boundary-carrying parent. Views have no loaders today — this
-  // pins the defensive Response branch of the cause logic, not a live
-  // path; the shell-survives claim is the first test's (a component
-  // throw, which is what view boundaries actually catch).
+  // The proven shape (RootErrorBoundary.test's): a loader-only child under a boundary-carrying
+  // parent — views have no loaders today, so this pins the defensive Response branch, not a live path (the shell-survives claim is the first test's).
   const tree: RouteObject[] = [
     {
       path: "/",

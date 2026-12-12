@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { safeStorage } from "@/lib/prefsStorage";
 
-// safeStorage exists for one reason: degrading to session-only state
-// instead of crashing when localStorage is missing (bare test envs) or
-// refuses access (private-mode quota/SecurityError). The happy path runs
-// under every viewPrefs test; these pin the degrade contract itself.
+// safeStorage exists for one reason: degrading to session-only state instead of crashing when
+// localStorage is missing (bare test envs) or refuses access (private-mode quota/SecurityError); the happy path runs under every viewPrefs test, these pin the degrade contract itself.
 
 describe("safeStorage", () => {
   afterEach(() => {
@@ -21,9 +19,8 @@ describe("safeStorage", () => {
   });
 
   it("returns null when touching localStorage throws", () => {
-    // Private-mode / SecurityError shape: the getter itself blows up.
-    // Restored inline — unstubAllGlobals only undoes stubGlobal, not a
-    // defineProperty, and a poisoned getter would outlive this test.
+    // Private-mode / SecurityError shape: the getter itself blows up. Restored inline —
+    // unstubAllGlobals only undoes stubGlobal, not a defineProperty, and a poisoned getter would outlive this test.
     const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
     try {
       Object.defineProperty(globalThis, "localStorage", {

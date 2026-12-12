@@ -88,15 +88,11 @@ func TestNextUpLess(t *testing.T) {
 	})
 }
 
-// TestNextUpReadsTheViewersLocalDay pins the ladder's day against a fixed
-// NON-UTC zone. This machine and CI run UTC, where a UTC-based ladder day
-// and the local day read the same — no test on a UTC box can tell them apart —
-// so the zone is chosen to differ from UTC at this instant, and each of the
-// two assertions catches a UTC reading in one of the two zone directions.
+// Pins the ladder's day against a fixed non-UTC zone: on a UTC box a UTC-based day and
+// the local day read the same, so no test there can tell them apart — the zone must differ.
 func TestNextUpReadsTheViewersLocalDay(t *testing.T) {
-	// Ahead of UTC from 10:00 on (local date = UTC date + 1), behind it
-	// before then (local date = UTC date − 1): one of the two always makes
-	// the days differ, so the rules can never agree inside this test.
+	// One of the two zone directions always makes the local and UTC days differ,
+	// so the rules can never agree inside this test.
 	offset := -12 * 3600
 	if time.Now().UTC().Hour() >= 10 {
 		offset = 14 * 3600
@@ -115,11 +111,11 @@ func TestNextUpReadsTheViewersLocalDay(t *testing.T) {
 
 	t.Run("a task due the viewer's yesterday leads a p1 that is undated", func(t *testing.T) {
 		repo := setupTestTasks(t)
-		yesterday, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "due yesterday", DueDate: localDay(-1)})
+		yesterday, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "due yesterday", StatusID: idStatusTodo, DueDate: localDay(-1)})
 		if err != nil {
 			t.Fatalf("create overdue: %v", err)
 		}
-		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "p1 undated", Priority: intPtr(1)}); err != nil {
+		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "p1 undated", StatusID: idStatusTodo, Priority: intPtr(1)}); err != nil {
 			t.Fatalf("create p1: %v", err)
 		}
 		ladder, err := repo.NextUp(ctx)
@@ -135,10 +131,10 @@ func TestNextUpReadsTheViewersLocalDay(t *testing.T) {
 
 	t.Run("a p1 that is undated leads a task due the viewer's today", func(t *testing.T) {
 		repo := setupTestTasks(t)
-		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "due today", DueDate: localDay(0)}); err != nil {
+		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "due today", StatusID: idStatusTodo, DueDate: localDay(0)}); err != nil {
 			t.Fatalf("create due today: %v", err)
 		}
-		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "p1 undated", Priority: intPtr(1)}); err != nil {
+		if _, err := repo.CreateTask(ctx, models.CreateTaskRequest{Title: "p1 undated", StatusID: idStatusTodo, Priority: intPtr(1)}); err != nil {
 			t.Fatalf("create p1: %v", err)
 		}
 		ladder, err := repo.NextUp(ctx)

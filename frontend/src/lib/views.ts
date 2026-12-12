@@ -1,5 +1,6 @@
 import type { Goal, Status, TaskRecord } from "@/lib/types";
 import { buildTree, type TreeNode } from "@/lib/tree";
+import { completesTask } from "@/lib/statuses";
 
 // Pure view math for the client-side views — everything derived from the
 // one full-tree load; view switches are instant, no per-view fetches.
@@ -10,21 +11,36 @@ export function boardColumns(statuses: Status[]): Status[] {
   return [...statuses].sort((a, b) => a.rank - b.rank);
 }
 
-export function statusColor(status: Status | undefined): string {
-  if (!status) return "gray";
-  if (status.type === "done") return "green";
-  if (status.type === "cancelled") return "gray";
-  if (status.blocking) return "orange";
-  return "blue";
+// The derived palette in hex — the theme's …-6 steps, which the status migration seeds as the
+// built-ins' colors (so a seeded status and a Default one paint the same); hex not the scale name because only a hex survives every reader (the dot paints it raw, the picker parses it).
+export const HOLD_COLOR = "#fd7e14";
+
+// statusColor: the dot/header paint. The status's own color (a custom hex) wins everywhere — the
+// derived palette is the fallback (done green, cancelled gray, hold orange, backlog violet, open blue); partial on purpose: callers holding only the fields that decide the paint pass those.
+export function statusColor(status: Partial<Status> | undefined): string {
+  if (!status) return "#868e96";
+  if (status.color) return status.color;
+  if (status.type === "done") return "#40c057";
+  if (status.type === "cancelled") return "#868e96";
+  if (status.blocking) return HOLD_COLOR;
+  if (status.type === "backlog") return "#7950f2";
+  return "#228be6";
 }
 
 export function statusIndex(statuses: Status[]): Map<string, Status> {
   return new Map(statuses.map((s) => [s.id, s]));
 }
 
-// goalNameByID: id → name lookup. A goal picker selects ids while the wire
-// spells goals by NAME, so every surface crossing that seam resolves names
-// through this one map.
+// themeSwatches: the ColorInput's swatch row — the …-6 step of every theme scale, the exact step
+// the dots paint with, so a pick is always a color the rest of the app can render; a scale short of ten contributes nothing.
+export function themeSwatches(colors: Record<string, readonly unknown[]>): string[] {
+  return Object.values(colors)
+    .map((scale) => scale[6])
+    .filter((hex): hex is string => typeof hex === "string");
+}
+
+// goalNameByID: id → name lookup. A goal picker selects ids while the wire spells goals by NAME,
+// so every surface crossing that seam resolves names through this one map.
 export function goalNameByID(goals: Goal[]): Map<string, string> {
   return new Map(goals.map((g) => [g.id, g.name]));
 }
@@ -38,21 +54,16 @@ export function findNode(nodes: TreeNode[], id: string): TreeNode | undefined {
   return undefined;
 }
 
-// worldNodes: what a rooted view draws from. The tree view shows the root
-// node itself (you can still complete and edit it); an unknown root falls
-// back to the full tree.
+// worldNodes: what a rooted view draws from. The tree view shows the root node itself (you can
+// still complete and edit it); an unknown root falls back to the full tree.
 export function worldNodes(tree: TreeNode[], rootId: string | null): TreeNode[] {
   if (!rootId) return tree;
   const node = findNode(tree, rootId);
   return node ? [node] : tree;
 }
 
-// rootState: everything the rooted view needs to render, derived from the
-// URL and the one full-tree load. `resolving` is the truth about the root
-// — a URL that names a task the load doesn't contain (archived, deleted,
-// stale) is NOT a root, so the caller renders the full world and says why,
-// rather than silently disagreeing with its own address bar.
-// The walk goes parent links up, root-inclusive and top-level-first.
+// rootState: everything the rooted view needs to render, derived from the URL and the one
+// full-tree load. `resolving` is the truth about the root — a URL naming a task the load doesn't contain (archived, deleted, stale) is NOT a root, so the caller renders the full world and says why (the walk goes parent links up, root-inclusive, top-level-first).
 export function rootState(records: TaskRecord[], rootId: string | null): {
   path: TaskRecord[];
   resolving: boolean;
@@ -76,10 +87,8 @@ export function rootState(records: TaskRecord[], rootId: string | null): {
   return { path, resolving: true };
 }
 
-// subtreeRecords: the root plus every descendant over flat records — the
-// scope a rooted read (Performance) aggregates over, in the shape the
-// store hands out. No root, or an id the load doesn't contain, is the full
-// world — callers gate on rootState's `resolving` before passing an id.
+// subtreeRecords: the root plus every descendant over flat records — the scope a rooted read
+// (Performance) aggregates over. No root, or an id the load doesn't contain, is the full world — callers gate on rootState's `resolving` before passing an id.
 export function subtreeRecords(records: TaskRecord[], rootId: string | null): TaskRecord[] {
   if (!rootId) return records;
   const root = records.find((r) => r.id === rootId);
@@ -127,10 +136,8 @@ export function flattenLeaves(nodes: TreeNode[]): TreeNode[] {
   return leaves;
 }
 
-// groupByColumn: leaves bucketed by their own status, tree position
-// preserved inside each column. Every status owns a column (status_id is a
-// plain foreign key to a user-definable table), so there is no catch-all
-// bucket.
+// groupByColumn: leaves bucketed by their own status with tree position preserved inside each
+// column; every status owns a column (status_id is a plain foreign key to a user-definable table), so there is no catch-all bucket.
 export function groupByColumn(leaves: TreeNode[], columns: Status[]): Map<string, TreeNode[]> {
   const grouped = new Map<string, TreeNode[]>(columns.map((c) => [c.id, []]));
   for (const leaf of leaves) {
@@ -139,9 +146,8 @@ export function groupByColumn(leaves: TreeNode[], columns: Status[]): Map<string
   return grouped;
 }
 
-// KanbanDrop: what a card drop means — Done IS completion (the caller routes
-// it through the sweep-aware handler), other columns change status, the same
-// column is nothing. Pure, so the drag-to-Done contract is unit-covered.
+// KanbanDrop: what a card drop means — Done IS completion (the caller routes it through the
+// sweep-aware handler), other columns change status, the same column is nothing; pure, so the drag-to-Done contract is unit-covered.
 type KanbanDrop =
   | { kind: "complete" }
   | { kind: "move"; statusID: string }
@@ -149,12 +155,9 @@ type KanbanDrop =
 
 export function resolveKanbanDrop(task: TaskRecord, column: Status | undefined): KanbanDrop {
   if (!column || column.id === task.status_id) return { kind: "none" };
-  if (column.type === "done") {
-    // Drag-to-Done IS completion — even for a card that already reads
-    // display-done: the act is idempotent server-side (it keeps the instant
-    // and lands on the picked column), so the drop routes instead of
-    // vanishing. Dropping onto the card's own status
-    // is caught by the same-column check above.
+  if (completesTask(column)) {
+    // Drag-to-Done IS completion — even for a card that already reads display-done: the act is
+    // idempotent server-side (it keeps the instant and lands on the picked column), so the drop routes instead of vanishing.
     return { kind: "complete" };
   }
   return { kind: "move", statusID: column.id };
@@ -174,20 +177,16 @@ export function goalHref(goalID: string): string {
   return `/goals?goal=${goalID}`;
 }
 
-// ReviewRow: one line of the review page's hierarchy — the task, whether it
-// IS a completed member of the goal (the row that carries the date), and
-// its indent depth.
+// ReviewRow: one line of the review page's hierarchy — the task, whether it IS a completed
+// member (the row that carries the date), and its indent depth.
 interface ReviewRow {
   task: TaskRecord;
   member: boolean;
   depth: number;
 }
 
-// goalReviewRows: the completed set for the review page, in hierarchy order
-// — every ancestor chain that leads to a completed member, pruned to those
-// chains alone (flat rows + depth indent, the tree table's idiom). Ancestors
-// ride as context rows: they place the work without claiming completion of
-// their own. Empty ⇔ nothing completed for the goal.
+// goalReviewRows: the completed set for the review page, in hierarchy order — every ancestor
+// chain leading to a completed member, pruned to those chains (ancestors ride as context rows: they place the work without claiming completion of their own); empty ⇔ nothing completed for the goal.
 export function goalReviewRows(records: TaskRecord[], goalID: string): ReviewRow[] {
   const members = new Set(
     goalStats(records, goalID)

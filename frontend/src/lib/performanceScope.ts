@@ -1,14 +1,5 @@
-// The Performance page's scope in the URL: `?goal=` and `?from=`/`?to=`
-// carry the contract `?root=` already has — the address IS the state, so a
-// scoped window is shareable, back-button-safe and refresh-safe, and every
-// change is a history entry.
-//
-// Both params are omitted at what a plain /performance shows, so an empty
-// URL stays empty and a param's presence always means "not the default".
-// A param the view cannot honor — a goal the load doesn't carry, dates
-// that are not dates — falls back to the plain value and says so through
-// the toast pattern, once per distinct value: the address bar and the
-// charts never disagree silently.
+// The Performance page's scope in the URL: `?goal=` and `?from=`/`?to=` carry the contract
+// `?root=` already has — the address IS the state (shareable, back-button-safe, refresh-safe, every change a history entry); both params are omitted at the plain default so presence always means "not the default"; a param the view cannot honor falls back to the plain value and says so once per distinct value — the address bar and the charts never disagree silently.
 
 import { useCallback, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
@@ -48,9 +39,8 @@ export function parseRangeParam(from: string | null, to: string | null): ParamRe
   }
   const start = fromPickerValue(from);
   const end = fromPickerValue(to);
-  // Round-trip through the hand parse: it rolls impossible days over
-  // (2026-02-30 → March 2), so a re-format that differs names a day that
-  // does not exist.
+  // Round-trip through the hand parse: it rolls impossible days over (2026-02-30 → March 2),
+  // so a re-format that differs names a day that does not exist.
   if (toPickerValue(start) !== from || toPickerValue(end) !== to) {
     return { value: fallback, error: `This link's date range names a day that doesn't exist — ${RANGE_HINT}.` };
   }

@@ -3,11 +3,8 @@ import { redirect, type RouteObject } from "react-router";
 import { screen } from "@testing-library/react";
 import { renderWithRouter } from "./render";
 
-// Integration layer proof: the data router the build
-// will use —
-// loader data rendering, loader-thrown redirects, async loaders.
-// Route table & guards
-// replaces these seeds with the real route tree; the harness stays.
+// Integration layer proof: the data router the build will use — loader data rendering,
+// loader-thrown redirects, async loaders. Route table & guards replace these seeds with the real route tree; the harness stays.
 
 function Home() {
   return <h1>home page</h1>;

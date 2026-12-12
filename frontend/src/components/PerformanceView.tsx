@@ -1,16 +1,12 @@
-// The Performance page's rendering surface — pure props, store reads live
-// in the page. Three bands: stat cards lead, the hero (clears-in +
-// projected burn down) follows, then the state row (workload +
-// freshness) above the history grid. Click-to-zoom promotes any chart to a
-// full-width panel.
+// The Performance page's rendering surface — pure props, store reads live in the page. Three
+// bands (stats, hero, state row above the history grid); click-to-zoom promotes any chart to a full-width panel.
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { Button, Group, Paper, SegmentedControl, SimpleGrid, Text, UnstyledButton } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { BarChart, CompositeChart, LineChart } from "@mantine/charts";
-// The chart stylesheet rides this module, not the entry: nothing on the
-// startup path can render a chart, so the entry should not parse rules for
-// one. Vite loads it with the Performance route's chunk.
+// The chart stylesheet rides this module, not the entry: nothing on the startup path can
+// render a chart, so the entry should not parse rules for one; Vite loads it with the route's chunk.
 import "@mantine/charts/styles.css";
 import type { Goal, TaskRecord } from "@/lib/types";
 import type { PerformanceData } from "@/lib/usePerformanceData";
@@ -175,7 +171,7 @@ function GoalRows({ counts, goals }: { counts: Map<string, number>; goals: Goal[
           </div>
         );
       })}
-      {/* The honesty label the spec requires: per-goal sums can overlap. */}
+      {/* The honesty label: per-goal sums can overlap. */}
       <Text size="xs" c="dimmed">
         Multi-tagged tasks count under each goal — sums can exceed the completed total.
       </Text>
@@ -221,9 +217,8 @@ function ChartCard({ title, expandLabel, onExpand, children, style }: { title: s
   );
 }
 
-/** The one expand affordance: clicking a chart's title promotes it. Every
- *  chart carries this — titles are the uniform trigger, not card bodies or
- *  one-off buttons. */
+/** The one expand affordance: clicking a chart's title promotes it — titles are the uniform
+ * trigger, not card bodies or one-off buttons (every chart carries this). */
 function ChartTitle({ title, expandLabel, onExpand }: { title: string; expandLabel: string; onExpand: () => void }) {
   return (
     <UnstyledButton
@@ -290,9 +285,8 @@ export function PerformanceView({
       case "burndown":
         return (
           <>
-            {/* The burndown's own bucket axis: the range picker keeps
-                owning the window; this picks how the projection buckets
-                inside it (auto rule until touched — session state). */}
+            {/* The burndown's own bucket axis: the range picker keeps owning the window; this
+                picks how the projection buckets inside it (auto rule until touched — session state). */}
             <Group justify="flex-end" mb={4}>
               <SegmentedControl
                 size="xs"
@@ -479,10 +473,8 @@ interface ToolbarProps {
 }
 
 function PerformanceToolbar({ range, goalId, rootId, goals, records, onRangeChange, onGoalChange, onRootChange }: ToolbarProps) {
-  // Preselected ranges, rendered inside the picker next to the calendar:
-  // the calendar periods answer "since the period opened", the forward
-  // presets answer "what's coming" (planning), the trailing-N presets
-  // answer "recently" — periods first, then forward, then trailing.
+  // Preselected ranges: the calendar periods answer "since the period opened", the forward
+  // presets "what's coming", the trailing-N "recently" — periods first, then forward, then trailing.
   const presets = [
     { label: "This week", ...thisWeek() },
     { label: "This month", ...thisMonth() },
@@ -499,17 +491,12 @@ function PerformanceToolbar({ range, goalId, rootId, goals, records, onRangeChan
     label,
   }));
 
-  // The calendar's first click arms a range, the second completes it, and
-  // Mantine only completes a pick whose first half is already in `value`.
-  // The half-picked pair lives here until it is whole; the URL (the
-  // committed range, the charts' window) only ever carries whole ranges.
-  // An abandoned pick — the dropdown closes before the second click — is
-  // dropped, so the input never shows a window the URL doesn't have.
+  // The calendar's first click arms a range, the second completes it, and Mantine only
+  // completes a pick whose first half is already in `value` — the half-picked pair lives here until whole; the URL only carries whole ranges, abandoned picks dropped.
   const [picked, setPicked] = useState<[string | null, string | null] | null>(null);
 
-  // There is no window-less state — an empty URL IS the plain default —
-  // so clearing falls back to that, and the × only rides a window that
-  // isn't already plain (never a dead affordance).
+  // There is no window-less state — an empty URL IS the plain default — so clearing falls
+  // back to that, and the × only rides a window that isn't already plain (never a dead affordance).
   const plain = defaultRange();
   const isPlain = toPickerValue(range.start) === toPickerValue(plain.start) && toPickerValue(range.end) === toPickerValue(plain.end);
 
@@ -519,11 +506,8 @@ function PerformanceToolbar({ range, goalId, rootId, goals, records, onRangeChan
         Performance
       </Text>
       <Group gap="xs">
-        {/* The way IN: the RootBar above can only exit and step, and the
-            charts carry no rows for the per-row root button tree and kanban
-            use. Goals ride the same control — one surface answers "what am
-            I looking at?", and the goal's name wears on the trigger while
-            one is set. */}
+        {/* The way IN: the RootBar above can only exit and step, and the charts carry no rows
+            for the per-row root button; goals ride the same control — one surface answers "what am I looking at?". */}
         <FocusPopover
           records={records}
           goals={goals}
@@ -560,10 +544,8 @@ function PerformanceToolbar({ range, goalId, rootId, goals, records, onRangeChan
             } else if (value?.[0] || value?.[1]) {
               setPicked(value);
             } else {
-              // [null, null] arrives from the × and from the dropdown
-              // closing mid-range alike: a pick in flight only drops
-              // itself (closing the dropdown must not rewrite the
-              // window), the × falls back to the plain one.
+              // [null, null] arrives from the × and from the dropdown closing mid-range alike:
+              // a pick in flight only drops itself (closing must not rewrite the window), the × falls back to the plain one.
               const canceling = picked !== null;
               setPicked(null);
               if (!canceling && !isPlain) onRangeChange(plain);

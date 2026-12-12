@@ -8,11 +8,8 @@ import { routes } from "@/routes";
 import { useAppStore } from "@/lib/store";
 import type { Goal, TaskRecord } from "@/lib/types";
 
-// Goals integration over the real route table: goal writes run the real
-// api client against a stateful backend — writes mutate the catalog the
-// reads serve, so a card that changes proves the goal-world refresh
-// actually refetched. Delete's undo rides the captured toast callback.
-// notify is mocked at both seams (the module imports both).
+// Goals integration over the real route table: goal writes run the real api client against a
+// stateful backend — writes mutate the catalog the reads serve, so a card that changes proves the goal-world refresh actually refetched; delete's undo rides the captured toast callback, notify is mocked at both seams.
 const { showErrorToastMock, showUndoToastMock } = vi.hoisted(() => ({
   showErrorToastMock: vi.fn(),
   showUndoToastMock: vi.fn(),
@@ -38,9 +35,8 @@ const READS = new Set([
 ]);
 const writesOf = (wire: Wire[]) => wire.filter((w) => !READS.has(w.method));
 
-// Stateful goal backend: one wire log for assertions, reads serve the
-// current catalog, writes mutate it; a deleted goal is stashed so the
-// unarchive path can restore it (the server's snapshot replay).
+// Stateful goal backend: one wire log for assertions, reads serve the current catalog,
+// writes mutate it; a deleted goal is stashed so the unarchive path can restore it (the snapshot replay).
 function stubGoalBackend() {
   const catalog: Goal[] = GOALS.map((g) => ({ ...g }));
   const archived = new Map<string, Goal>();
@@ -52,9 +48,8 @@ function stubGoalBackend() {
 
   stubBindings({
     ...goalsPageStubs,
-    // Stateful tasks: the deep-edit done-save (complete → PATCH) mutates
-    // the list the reads serve, so the post-write reconcile converges to
-    // server truth instead of reverting the write.
+    // Stateful tasks: the deep-edit done-save (complete → PATCH) mutates the list the reads
+    // serve, so the post-write reconcile converges to server truth instead of reverting the write.
     ListTasks: () => {
       log("ListTasks");
       return tasks.filter((t) => !t.archived);
@@ -63,9 +58,8 @@ function stubGoalBackend() {
       log("ListGoals");
       return [...catalog];
     },
-    // The done-save's completion: honest open-children semantics over the
-    // fixture (gp-sow's open child gp-compost refuses sweep=false), then
-    // the sweep stamps the subtree done and the PATCH lands the fields.
+    // The done-save's completion: honest open-children semantics over the fixture (gp-sow's
+    // open child gp-compost refuses sweep=false), then the sweep stamps the subtree done and the PATCH lands the fields.
     CompleteTask: (id: string, req: { sweep: boolean }) => {
       log("CompleteTask", id, req);
       const root = byId(id);
@@ -106,9 +100,8 @@ function stubGoalBackend() {
     },
     UpdateGoal: (id: string, req: Partial<Goal>) => {
       log("UpdateGoal", id, req);
-      // Replace, never mutate: the store holds these objects (copy-on-read
-      // shares the elements) — an in-place edit would rewrite store state
-      // with no setState.
+      // Replace, never mutate: the store holds these objects (copy-on-read shares the
+      // elements) — an in-place edit would rewrite store state with no setState.
       const index = catalog.findIndex((g) => g.id === id);
       catalog[index] = { ...catalog[index]!, ...req };
       return { goal: { ...catalog[index]! } };

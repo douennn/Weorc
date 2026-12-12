@@ -5,10 +5,8 @@ import { EditTaskModalHost } from "@/components/EditTaskModalHost";
 import { GOAL, SIZE, STATUS, TASK } from "@/test/dataset";
 import type { TaskRecord } from "@/lib/types";
 
-// The host's one derived input: the parent suggestion bands read the
-// PARENT record, and records live at this layer — the modal never sees the
-// tree. These pins cover the resolution (live set → parent) and its two
-// nulls (no parent_id, parent not in the live set).
+// The host's one derived input: the parent suggestion bands read the PARENT record and records
+// live at this layer (the modal never sees the tree); these pins cover the resolution and its two nulls (no parent_id, parent not in the live set).
 
 function renderHost(child: TaskRecord, records: TaskRecord[]) {
   return render(

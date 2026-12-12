@@ -35,12 +35,8 @@ jobs:
             frontend/package-lock.json
             e2e/package-lock.json
 
-      # wails v3.1.0's own CI list at the pin (build-and-test-v3.yml), compile
-      # set only: the suite is display-negative by design (tests strip
-      # DISPLAY, none enters the event loop), and the -dev packages pull in
-      # the runtime libs the cgo test binaries load. Bindings generation
-      # typechecks this package under ambient CGO, so the headers must exist
-      # before any task runs.
+      # wails v3.1.0's own CI list at the pin, compile set only: the suite is display-negative by
+      # design (tests strip DISPLAY) and the -dev packages pull in the runtime libs the cgo test binaries load; bindings generation typechecks under ambient CGO, so the headers must exist before any task runs.
       - name: GTK/WebKit build dependencies
         run: |
           sudo apt-get update -o Acquire::Retries=3
@@ -70,10 +66,8 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
-      # The gates recipe from the root Taskfile, run as separate steps in
-      # the same order: each gate gets its own pass/fail and timing in the
-      # Actions UI instead of one opaque task-gates step. Keep this list in
-      # step with the Taskfile's gates recipe.
+      # The gates recipe from the root Taskfile, run as separate steps: each gate gets its own
+      # pass/fail and timing in the Actions UI instead of one opaque step; keep this list in step with the Taskfile's gates recipe.
       - name: go vet
         run: task vet
       - name: go tests

@@ -8,11 +8,8 @@ import { routes } from "@/routes";
 import { ApiError } from "@/lib/api";
 import type { MutationResponse, TaskRecord } from "@/lib/types";
 
-// QuickAddComposer through the REAL route table:
-// the composer calls the real api client, and only the bindings module is
-// stubbed — the
-// stateful backend below hands out fresh ids so nested lines can thread
-// parents.
+// QuickAddComposer through the REAL route table: the composer calls the real api client, only
+// the bindings module stubbed — the stateful backend below hands out fresh ids so nested lines can thread parents.
 
 const { showErrorToastMock } = vi.hoisted(() => ({ showErrorToastMock: vi.fn() }));
 // The real extractor rides along (the partial-paste report composes with
@@ -27,10 +24,8 @@ function taskStub(id: string, title: string): TaskRecord {
   return { ...TASK, id, title };
 }
 
-// Stateful backend over the bindings stub: CreateTask accumulates live
-// records with fresh ids (archive drops them), reads serve the
-// accumulated tree. `failOn` (1-based) refuses that create with the
-// uniform refusal.
+// Stateful backend over the bindings stub: CreateTask accumulates live records with fresh ids
+// (archive drops them), reads serve the accumulated tree. `failOn` (1-based) refuses that create with the uniform refusal.
 function stubBackend(
   opts: {
     failOn?: number;
@@ -210,11 +205,8 @@ describe("QuickAddComposer", () => {
     await waitFor(() => {
       expect(backend.posts).toHaveLength(1);
     });
-    // Size NAME resolved to the catalog id at the wire (same seam as goals
-    // names). The `>date` sigil claims its date and drops it — no start
-    // field, no due from it. The `!` sigil sets nothing either:
-    // "!2026-11-03" is a bare date (the due date)
-    // with the stray "!" left in the title.
+    // Size NAME resolved to the catalog id at the wire (same seam as goals names). The `>date`
+    // sigil claims its date and drops it (no start field, no due from it); the `!` sigil sets nothing — "!2026-11-03" is a bare due date with the stray "!" in the title.
     expect(backend.posts[0]).toMatchObject({
       title: "Deck !",
       size_id: "sz-l",
@@ -222,6 +214,27 @@ describe("QuickAddComposer", () => {
       description: "tiles budget",
     });
     expect(backend.posts[0]).not.toHaveProperty("start_date");
+  });
+
+  it("@status rides the wire by catalog id — the name-language seam", async () => {
+    const user = userEvent.setup();
+    const backend = stubBackend();
+    renderWithRouter(routes, ["/home"]);
+    const status = datasetStubs.ListStatuses.statuses[0]!;
+
+    const textarea = await openComposer();
+    await user.type(textarea, `Review @${status.name} p2`);
+
+    // The chip previews the extraction before anything is written.
+    await waitFor(() => expect(screen.getByTestId("token-status")).toBeInTheDocument());
+    await user.type(textarea, "{Enter}");
+
+    await waitFor(() => {
+      expect(backend.posts).toHaveLength(1);
+    });
+    // The status NAME resolved to the catalog id at the wire — same seam
+    // as sizes (parse stays catalog-id-free).
+    expect(backend.posts[0]).toMatchObject({ title: "Review", status_id: status.id, priority: 2 });
   });
 
   it("a saved paste lands in the dataset — the loader refetched and the raw page shows it", async () => {

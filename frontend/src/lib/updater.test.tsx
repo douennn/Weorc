@@ -12,9 +12,8 @@ import {
 } from "@/lib/updater";
 import { resetBindings, stubBindings } from "@/test/bindingsStub";
 
-// The SPA's updater half: host events drive the store and the two toasts;
-// user actions cross back to the host as events. The runtime is mocked —
-// these tests pin the wiring, not the transport.
+// The SPA's updater half: host events drive the store and the two toasts; user actions cross
+// back to the host as events. The runtime is mocked — these tests pin the wiring, not the transport.
 
 const { on, emit } = vi.hoisted(() => ({ on: vi.fn(), emit: vi.fn() }));
 vi.mock("@wailsio/runtime", () => ({
@@ -63,8 +62,8 @@ describe("updater watch", () => {
     startUpdaterWatch();
     handler(AVAILABLE)({ data: { version: "0.0.2" } });
 
-    // The settings read resolves before the prompt: the host chose the
-    // mode at check time, the SPA only renders the ask-first half.
+    // The settings read resolves before the prompt: the host chose the mode at check time, the
+    // SPA only renders the ask-first half.
     await vi.waitFor(() =>
       expect(show).toHaveBeenCalledWith(
         expect.objectContaining({ id: "update-available", color: "teal" }),

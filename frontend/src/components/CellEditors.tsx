@@ -1,24 +1,16 @@
-// CellEditors.tsx — inline cell editors for the table row.
-// Each editor = a control showing the current value
-// (dimmed "—" when unset) plus its picker; every commit routes through the
-// task-actions adapter's single-field intents (setPriority/setSize/
-// setDueDate/setGoals/moveStatus). Due is a Mantine DatePickerInput cell —
-// it commits on pick, clears via its × affordance,
-// and binds YYYY-MM-DD (the wire format, same as the deep-edit modal's
-// fields).
+// CellEditors.tsx — inline cell editors for the table row: each editor is a control showing
+// the current value (dimmed "—" when unset) plus its picker, every commit through the adapter's single-field intents; Due is a DatePickerInput binding YYYY-MM-DD (the wire format).
 import { useState } from "react";
 import { Badge, Button, Group, Menu, MultiSelect, Popover, Stack, Text, Tooltip } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 import { duePresets, localDateLabel, type DueMeta } from "@/lib/day";
-import { statusColor, goalNameByID } from "@/lib/views";
-import { StatusDot, TaskStatusDot } from "@/components/StatusDot";
+import { HOLD_COLOR, statusColor, goalNameByID } from "@/lib/views";
+import { StatusDot, StatusTooltip, TaskStatusDot } from "@/components/StatusDot";
 import { unset } from "@/components/Unset";
 
-// Transparent, not opaque: the cell paints nothing of its own, so it takes
-// the row's colour exactly — including the highlightOnHover tint (editable
-// cells must not pop against the hovered row). The padding keeps
-// the hit area comfortable (matches the date input's Mantine xs padding).
+// Transparent, not opaque: the cell paints nothing of its own so it takes the row's colour
+// exactly (editable cells must not pop against the hovered row); the padding keeps the hit area comfortable.
 const cellBtn: React.CSSProperties = {
   background: "transparent",
   border: "none",
@@ -30,23 +22,15 @@ const cellBtn: React.CSSProperties = {
   font: "inherit",
 };
 
-// The goal chips ARE the trigger: the whole row is one button, so clicking
-// any chip (or the +N overflow) opens the picker. Chips never navigate —
-// goal pages live in the Goals view — which is what keeps them legal
-// inside a button.
+// The goal chips ARE the trigger: the whole row is one button, so clicking any chip (or the
+// +N overflow) opens the picker; chips never navigate — goal pages live in the Goals view — which is what keeps them legal inside a button.
 const goalsTriggerBtn: React.CSSProperties = {
   ...cellBtn,
   padding: "2px 4px",
 };
 
-// StatusEditor: every status is pickable (all are own-able); picking a done
-// status routes through the sweep-aware complete on the row side, anything
-// else through moveStatus. The trigger reads the OWN status — the dot's
-// status too, never the subtree roll-up: a parent whose children all
-// resolve stays on its own status here, with the ready badge carrying the
-// collective fact. The dot paints the status's own colour, held
-// overriding to orange (the Blocked label's plumbing); the name tints
-// orange while held.
+// StatusEditor: every status is pickable; picking done routes through the sweep-aware
+// complete, else moveStatus. The trigger reads the OWN status — a parent whose children all resolve stays on its own (the ready badge carries the collective fact) — dot paints own colour, held overriding to orange.
 export function StatusEditor({
   task,
   statuses,
@@ -64,8 +48,10 @@ export function StatusEditor({
     <Menu withinPortal position="bottom-start" shadow="md">
       <Menu.Target>
         <button data-testid={testid} style={cellBtn} aria-label={`Status of ${task.title}`}>
-          <TaskStatusDot status={own} held={held} />
-          <Text size="sm" c={held ? "orange" : undefined} style={{ maxWidth: 110 }} truncate>
+          <StatusTooltip status={own}>
+            <TaskStatusDot status={own} held={held} />
+          </StatusTooltip>
+          <Text size="sm" c={held ? HOLD_COLOR : undefined} style={{ maxWidth: 110 }} truncate>
             {task.status_name}
           </Text>
         </button>
@@ -73,7 +59,7 @@ export function StatusEditor({
       <Menu.Dropdown>
         {statuses
           .map((s) => (
-            <Menu.Item key={s.id} leftSection={<StatusDot color={statusColor(s)} />} onClick={() => onPick(s)} data-testid={`status-option-${s.id}`}>
+            <Menu.Item key={s.id} leftSection={<StatusTooltip status={s}><StatusDot color={statusColor(s)} /></StatusTooltip>} onClick={() => onPick(s)} data-testid={`status-option-${s.id}`}>
               {s.name}
             </Menu.Item>
           ))}
@@ -143,12 +129,8 @@ export function SizeEditor({ task, sizes, onSet, testid }: { task: TaskRecord; s
   );
 }
 
-// DateEditor: the shared date cell — a Mantine DatePickerInput that commits
-// on pick (like the Menu-based editors) and clears via the dropdown's Clear
-// preset. The value binds YYYY-MM-DD — the wire format — so the picked
-// string is the one that rides the single-field intent; only the display is
-// formatted, in the browser's locale (localDateLabel). The overdue/today
-// display facts (due only) tint the input itself.
+// DateEditor: the shared date cell — a Mantine DatePickerInput that commits on pick and clears
+// via the dropdown's Clear preset; the value binds YYYY-MM-DD (the wire format), so only the display is formatted, in the browser's locale (localDateLabel).
 function DateEditor({
   aria,
   value,
@@ -175,19 +157,14 @@ function DateEditor({
       // pattern and cannot follow the browser's date order.
       valueFormatter={({ date }) => (typeof date === "string" ? localDateLabel(date) ?? "" : "")}
       size="xs"
-      // The clear affordance lives INSIDE the dropdown — in the preset row
-      // above the calendar (the capture phrases plus Clear) — not as an ×
-      // in the input's right section (the cell stays clean text). Selecting
-      // it routes the same onSet(null) as every other clear; the
-      // dropdown closes via closeOnChange.
+      // The clear affordance lives INSIDE the dropdown's preset row — not an × in the input's
+      // right section (the cell stays clean text) — and routes the same onSet(null) as every other clear.
       presets={[...duePresets(), { value: null, label: "Clear" }]}
       maw={150}
       styles={{
         input: {
-          // Borderless inline cell — it sits among the row's other text
-          // cells, so a boxed input read as out of place. Transparent so it
-          // takes the row's colour (hover tint included); only the
-          // overdue/today facts paint a background of their own.
+          // Borderless inline cell: it sits among the row's other text cells, so a boxed input
+          // read as out of place — transparent, taking the row's colour (hover tint included); only the overdue/today facts paint a background.
           borderWidth: 0,
           fontVariantNumeric: "tabular-nums",
           color: overdue ? "var(--mantine-color-red-7)" : today ? "var(--mantine-color-yellow-9)" : undefined,
@@ -206,9 +183,8 @@ export function DueEditor({ task, meta, onSet, testid }: { task: TaskRecord; met
   return <DateEditor aria={`Due date of ${task.title}`} value={task.due_date} meta={meta} onSet={onSet} testid={testid} />;
 }
 
-// GoalsEditor: the chip row is the edit trigger (goal chips never link —
-// goal pages live in the Goals view); the multi-select inside writes the
-// full replacement by NAME (the wire contract — [] clears every tag).
+// GoalsEditor: the chip row is the edit trigger (goal chips never link — goal pages live in
+// the Goals view); the multi-select writes the full replacement by NAME (the wire contract — [] clears every tag).
 export function GoalsEditor({ task, goals, onSet, testid }: { task: TaskRecord; goals: Goal[]; onSet: (names: string[]) => void; testid: string }) {
   const [picked, setPicked] = useState<string[]>(() => (task.goals ?? []).map((g) => g.id));
   const list = task.goals ?? [];
@@ -219,9 +195,8 @@ export function GoalsEditor({ task, goals, onSet, testid }: { task: TaskRecord; 
       position="bottom-start"
       shadow="md"
       trapFocus
-      // Reseed the draft from the task on every open: an abandoned draft
-      // must not resurface, and writes from elsewhere (undo, modal save)
-      // must show on the next open.
+      // Reseed the draft from the task on every open: an abandoned draft must not resurface,
+      // and writes from elsewhere (undo, modal save) must show on the next open.
       onOpen={() => setPicked((task.goals ?? []).map((g) => g.id))}
     >
       <Popover.Target>

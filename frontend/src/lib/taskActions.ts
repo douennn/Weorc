@@ -1,90 +1,53 @@
-// The task-write seam: the write helper every gesture shares, and the
-// useTaskActions adapter the views consume.
-//
-// Write contract: a gesture calls lib/api.ts directly. The bindings answer
-// with the MutationResponse, which lands in the task-state store through
-// applyMutation — that landing IS the undo entry (the hotkeys are wired
-// elsewhere). A refusal throws out of api.ts as ApiError; infrastructure
-// failures reject with the Go error's message. Neither is converted into a
-// response shape anywhere — the toast policy and the sweep classifier read
-// the error where it is thrown.
-//
-// Update decoding: `""` is a real value (it clears the nullable columns —
-// size, dates), so the update builders write it explicitly rather than
-// skipping it; the create side omits what it did not parse.
-//
-// The adapter reads tasks/goals from the store, writes through the one
-// write helper, and owns the modal-target state and the toast policy.
-// Gesture intents that pure resolution covers (indent/outdent, tree drop,
-// move palette) run the lib/actions resolvers first — the wire only ever
-// sees resolved requests.
+// The task-write seam: the MutationResponse lands in applyMutation, whose landing IS the undo
+// entry, and pure resolvers run first so the wire only ever sees resolved requests.
 import { createContext, useContext, useRef, useState } from "react";
 import { ApiError, completeTask, createTask, duplicateTask, moveTask, updateTask } from "@/lib/api";
 import { classifyCompletionError, resolveIndent, resolveOutdent, resolveTreeDrop } from "@/lib/actions";
+import { completesTask } from "@/lib/statuses";
 import { useAppStore, useGoals, useStatuses, useTasks } from "@/lib/store";
 import { goalNameByID } from "@/lib/views";
 import { editValuesToUpdateRequest } from "@/lib/updateFields";
 import { showErrorToast } from "@/lib/notify";
 import type { CreateTaskRequest, EditTaskValues, MutationResponse, TaskRecord } from "@/lib/types";
 
-// The droppable id of the tree's bottom strip — dropping there moves the
-// dragged task out to top level (the view registers the droppable; the
-// semantics live in lib/actions).
+// The droppable id of the tree's bottom strip — dropping there moves the dragged task out to
+// top level (the view registers the droppable; the semantics live in lib/actions).
 export const TOP_LEVEL_DROP_ID = "top-level-drop";
 
-// The one write helper, shared by the adapter's gestures and the capture
-// composer: the call runs, its MutationResponse lands in the store (the
-// history entry), and the landing's reconcile settles before the response
-// returns — so a sequential writer (the paste loop, the save flow) never
-// starts its next landing inside the previous one's suppressed window.
-// A refusal throws as ApiError — callers whose flow depends on the outcome
-// catch it, fire-and-forget callers let it reach the toast policy.
+// The one write helper, shared by the gestures and the capture composer: the landing's
+// reconcile settles before the response returns, so a sequential writer never starts its next landing inside the previous one's suppressed window; refusals throw as ApiError (outcome-dependent callers catch, fire-and-forget reaches the toast policy).
 export async function write(work: () => Promise<MutationResponse>): Promise<MutationResponse> {
   const response = await work();
   await useAppStore.getState().applyMutation(response);
   return response;
 }
 
-// The save flow's failure policy: a refusal naming a field propagates —
-// the deep-edit modal's form routes it inline; anything else toasts here
-// and reads as a failed save (the modal stays open, nothing written).
+// The save flow's failure policy: a refusal naming a field propagates (the deep-edit modal's
+// form routes it inline); anything else toasts and reads as a failed save (modal stays open, nothing written).
 const failSave = (err: unknown): false => {
   if (err instanceof ApiError && err.field) throw err;
   showErrorToast(err);
   return false;
 };
 
-// ---------------------------------------------------------------------------
-// The adapter
-// ---------------------------------------------------------------------------
-
-/**
- * The task-actions adapter, store-direct: reads tasks/goals from the
- * store, writes through the one write helper, which applies each
- * MutationResponse back to the store — the landing is the undo entry, and
- * the background reconcile converges with the Go services' own answer.
- * Interaction state and the toast policy live here.
- */
+/** The task-actions adapter, store-direct: the landing is the undo entry and the background
+ * reconcile converges with the Go services' own answer; interaction state and the toast policy live here. */
 export function useTaskActionsState() {
   const records = useTasks();
   const goals = useGoals();
   const statuses = useStatuses();
 
   const [sweepTarget, setSweepTarget] = useState<{ task: TaskRecord; statusID?: string } | null>(null);
-  // The target carries the done status the user was aiming at: the sweep
-  // retry must land on the PICKED column, not the create-default one.
-  // The save flow's sweep waiter: a done-status save that hits open_children
-  // parks HERE (the page prompt opens) until confirm/cancel answers it —
-  // the row gesture below has no waiter and keeps its fire-and-forget path.
+  // The target carries the done status the user was aiming at: the sweep retry must land on
+  // the PICKED column, not the create-default one. The save flow's waiter parks HERE until confirm/cancel answers (the row gesture has no waiter — fire-and-forget).
   const sweepWaiter = useRef<((confirmed: boolean) => void) | null>(null);
   const [moveTarget, setMoveTarget] = useState<TaskRecord | null>(null);
   const [editTarget, setEditTarget] = useState<TaskRecord | null>(null);
   const [addChildTarget, setAddChildTarget] = useState<TaskRecord | null>(null);
   const [adding, setAdding] = useState(false);
 
-  // The toast policy lives here, spelled once: fire-and-forget handlers
-  // surface failures; `add` returns the outcome. The save flow runs its
-  // own policy (failSave — field refusals propagate to the modal's form).
+  // The toast policy spelled once: fire-and-forget handlers surface failures; `add` returns
+  // the outcome. The save flow runs its own policy (failSave — field refusals propagate to the modal's form).
   const attempt = (work: () => Promise<unknown>): Promise<boolean> =>
     work().then(
       () => true,
@@ -97,10 +60,8 @@ export function useTaskActionsState() {
     void attempt(work);
   };
 
-  // Create via the capture seam (the board's per-column "+"). The composer's
-  // sequential threading stays in the composer; these paths create one task
-  // under a known parent — optionally straight into a work status (the
-  // column that owned the "+").
+  // Create via the capture seam (the board's per-column "+"): the composer's sequential
+  // threading stays in the composer; these paths create one task under a known parent, optionally straight into a work status (the column that owned the "+").
   const add = async (title: string, parentID?: string, statusID?: string): Promise<boolean> => {
     const clean = title.trim();
     if (!clean) return false;
@@ -117,12 +78,8 @@ export function useTaskActionsState() {
     }
   };
 
-  // Insertion at a point (the band's save, and the title modal's): ONE
-  // create carrying before_id — the service implies the parent from that
-  // sibling and takes the midpoint key, so the row lands exactly where the
-  // band pointed. thenEdit hands the FRESH record from the response (never a
-  // store read — the caller's props are a render behind) straight to the
-  // deep-edit modal. Returns the new id; null on refusal (toast above).
+  // Insertion at a point (the band's save, and the title modal's): ONE create carrying
+  // before_id — the service implies the parent and takes the midpoint key, so the row lands where the band pointed; thenEdit hands the FRESH record from the response, never a store read (the caller's props are a render behind).
   const insertAt = async (
     title: string,
     target: { beforeID?: string; parentID?: string },
@@ -146,20 +103,16 @@ export function useTaskActionsState() {
     }
   };
 
-  // statusID is the cell or column the user aimed at — the completion lands
-  // on it (the server defaults when it is absent). A task that already reads
-  // display-done routes too: the completion act is idempotent server-side
-  // (it keeps the instant and still moves onto the picked status), so a pick
-  // on finished work changes the status instead of vanishing.
+  // statusID is the cell or column the user aimed at — the completion lands on it (the server
+  // defaults when it is absent). An already-display-done task routes too: completion is idempotent server-side (keeps the instant, still moves onto the picked status).
   const complete = (task: TaskRecord, statusID?: string) => {
-    // Completion is deliberate, never automatic (locked design).
+    // Completion is deliberate, never automatic.
     fire(async () => {
       try {
         await write(() => completeTask(task.id, false, statusID));
       } catch (err) {
-        // The refusal reads back as the ApiError it is, so the ported
-        // classifier routes the sweep conflict to the prompt; everything
-        // else throws into the toast policy.
+        // The refusal reads back as the ApiError it is, so the classifier routes the sweep
+        // conflict to the prompt; everything else throws into the toast policy.
         if (classifyCompletionError(err)) {
           setSweepTarget({ task, statusID });
           return;
@@ -169,9 +122,8 @@ export function useTaskActionsState() {
     });
   };
 
-  // The drain both gate outcomes share: claim the armed waiter, close the
-  // prompt, resolve the save flow that awaits it. False = no waiter armed,
-  // so the caller runs its own fallback.
+  // The drain both gate outcomes share: claim the armed waiter, close the prompt, resolve the
+  // awaiting save flow; false = no waiter armed so the caller runs its own fallback.
   const resolveSweep = (confirmed: boolean): boolean => {
     const waiter = sweepWaiter.current;
     if (!waiter) return false;
@@ -193,9 +145,8 @@ export function useTaskActionsState() {
     setSweepTarget(null);
   };
 
-  // The palette is where placement happens; the row menu only opens it.
-  // (The palette derives its own options from target+records — the hook
-  // keeps no dead copy.)
+  // The palette is where placement happens (the row menu only opens it), and the palette
+  // derives its own options so the hook keeps no dead copy.
   const move = (task: TaskRecord) => setMoveTarget(task);
   const confirmMove = (parentID: string | null) => {
     const task = moveTarget;
@@ -247,9 +198,8 @@ export function useTaskActionsState() {
     fire(() => write(() => updateTask(task.id, { goals: goalNames })));
   };
 
-  // Single archive: the row only — on a parent the service dissolves it
-  // (live children lift to the grandparent first); on a leaf the two
-  // archive modes are the same act.
+  // Single archive: the row only — on a parent the service dissolves it (live children lift to
+  // the grandparent first); on a leaf the two archive modes are the same act.
   const archive = (task: TaskRecord) => {
     fire(() => write(() => updateTask(task.id, { archived: true, dissolve: true })));
   };
@@ -259,9 +209,8 @@ export function useTaskActionsState() {
     fire(() => write(() => updateTask(task.id, { archived: true })));
   };
 
-  // Duplicate: one call — the row, or the live subtree behind the cascade
-  // flag. The envelope's `created` lands the whole copy as the undo entry,
-  // like every write.
+  // Duplicate: one call (row or live subtree behind the cascade flag); the envelope's `created`
+  // lands the whole copy as the undo entry like every write.
   const duplicate = (task: TaskRecord, cascade: boolean) => {
     fire(() => write(() => duplicateTask(task.id, cascade)));
   };
@@ -273,31 +222,21 @@ export function useTaskActionsState() {
   const openAddChild = (task: TaskRecord) => setAddChildTarget(task);
   const closeAddChild = () => setAddChildTarget(null);
 
-  // The deep-edit modal's save: the form contract → the write contract
-  // (goal ids → names via the store's catalog; empty priority means clear;
-  // size null → ""). Status rides its own rules (the save-flow decision):
-  // unchanged → stripped (an unchanged done status would re-stamp
-  // completed_at); non-done change → rides the one PATCH; done change →
-  // complete FIRST (awaited), the open_children conflict opening the page's
-  // sweep prompt — cancel there aborts the whole save with nothing written
-  // — then the field PATCH without the status (the completion applied it).
+  // The deep-edit modal's save: the form contract → the write contract (goal ids → names,
+  // empty priority clears, size null → ""). Status rules: unchanged → stripped (an unchanged done would re-stamp completed_at); non-done change → rides the PATCH; done change → complete FIRST (awaited, the conflict opening the sweep prompt — cancel aborts with nothing written), then the field PATCH without the status.
   const saveEdit = async (task: TaskRecord, values: EditTaskValues): Promise<boolean> => {
     const nameByID = goalNameByID(goals);
     const statusChanged = values.status_id !== task.status_id;
-    // A status_id reaches the form only through a pick from this same
-    // catalog or a rebind of a record it lists — so this lookup can't miss
-    // a done id: nothing rides the plain PATCH as done without the
-    // completion first, which is the invariant the stamp depends on.
-    const donePick = statusChanged && statuses.find((s) => s.id === values.status_id)?.type === "done";
+    // A status_id reaches the form only through a pick from this same catalog or a rebind of a
+    // record it lists — so nothing rides the plain PATCH as done without the completion first: the invariant the stamp depends on.
+    const donePick = statusChanged && completesTask(statuses.find((s) => s.id === values.status_id));
 
     const body = editValuesToUpdateRequest(values, (id) => nameByID.get(id));
     if (!statusChanged || donePick) delete body.status_id;
 
     if (donePick) {
-      // Complete-first: the completion carries the status. Cancel is the
-      // prompt's own answer (not a failure — no toast), so it is handled
-      // outside the throw-only policy; refusal failures run through
-      // failSave.
+      // Complete-first: the completion carries the status; cancel is the prompt's own answer
+      // (not a failure — no toast) so it is handled outside the throw-only policy; refusal failures run through failSave.
       let completed: boolean;
       try {
         completed = await completeForSave(task, values.status_id);
@@ -314,10 +253,8 @@ export function useTaskActionsState() {
     }
   };
 
-  // The save flow's completion half (complete-first, awaited): sweep=false
-  // first; on open_children the page prompt opens and this promise waits
-  // for its answer — confirm retries sweep=true, cancel resolves false with
-  // nothing written. Any other refusal throws into the caller's toast policy.
+  // The save flow's completion half (complete-first, awaited): sweep=false first; on
+  // open_children the page prompt opens and this promise waits (confirm retries sweep=true, cancel resolves false with nothing written); any other refusal throws into the caller's toast policy.
   const completeForSave = async (task: TaskRecord, statusID?: string): Promise<boolean> => {
     const send = async (sweep: boolean): Promise<ApiError | null> => {
       try {
@@ -376,11 +313,8 @@ export function useTaskActionsState() {
 
 export type TaskActions = ReturnType<typeof useTaskActionsState>;
 
-// The one instance's home. The provider (components/TaskActionsScope.tsx)
-// creates the adapter once and every page reads it from here, so there is one
-// sweepTarget / editTarget in the app instead of one per mounted page — four
-// copies of "the sweep prompt must be mounted wherever a completion can
-// happen" become one mount that cannot be forgotten.
+// The one instance's home: the provider (components/TaskActionsScope.tsx) creates the adapter
+// once and every page reads it, so there is ONE sweepTarget/editTarget in the app instead of one per mounted page — one mount that cannot be forgotten.
 export const TaskActionsContext = createContext<TaskActions | null>(null);
 
 export function useTaskActions(): TaskActions {

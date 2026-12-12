@@ -14,10 +14,8 @@ import (
 // status; descendants read the derived Blocked/Blockers labels).
 const onHoldStatusID = "01JT4000000000000000000000"
 
-// The computed-facts seam: statuses carry `type` (open|done|cancelled)
-// plus the blocking flag — names become cosmetic — and every record carries
-// the facts — status_type, is_display_done, held, blocked, blockers,
-// completed_at — with the rules computing server-side.
+// The computed-facts seam: statuses carry `type` plus the blocking flag (names become
+// cosmetic), and every record carries the derived facts with the rules computing server-side.
 
 func TestStatusRenameKeepsRules(t *testing.T) {
 	ctx := context.Background()
@@ -34,20 +32,19 @@ func TestStatusRenameKeepsRules(t *testing.T) {
 		}
 	}
 
-	t.Run("default create lands on the todo role, not the name", func(t *testing.T) {
+	t.Run("default create lands on the backlog role, not the name", func(t *testing.T) {
 		created, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "No status given"})
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}
-		if created.Task.StatusID != idStatusTodo {
-			t.Fatalf("default status = %q, want the todo-role row (%q)", created.Task.StatusID, idStatusTodo)
+		if created.Task.StatusID != idStatusBacklog {
+			t.Fatalf("default status = %q, want the backlog-role row (%q)", created.Task.StatusID, idStatusBacklog)
 		}
 	})
 
 	t.Run("the ladder follows the type, not the renamed name", func(t *testing.T) {
-		// Everything open: the seed Doing row (open-typed) appears — and the
-		// cosmetic rename ("Doing" → "Started") changes nothing, because
-		// inclusion reads type, never the name.
+		// Everything open: the seed Doing row appears — the cosmetic rename changes nothing,
+		// because inclusion reads type, never the name.
 		if _, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Started work", StatusID: idStatusDoing}); err != nil {
 			t.Fatalf("create doing task: %v", err)
 		}
@@ -175,9 +172,8 @@ func TestDisplayDoneComputeUp(t *testing.T) {
 			t.Fatalf("patch parent to done: %v", err)
 		}
 		display, done := displayFact(t, ctx, tasks, root.Task.ID)
-		// Rule: all-resolved shows the done status's name; an active
-		// subtree falls to the parent's OWN status — and the fact stays false
-		// (the subtree decides display-done, never the parent's own row).
+		// Rule: all-resolved shows the done status's name; an active subtree falls to the
+		// parent's OWN status, and the fact stays false (the subtree decides display-done).
 		if display != "Done" || done {
 			t.Fatalf("parent = %q/%v, want own status name Done / not display-done (fact follows the subtree, not own status)", display, done)
 		}
@@ -254,9 +250,8 @@ func TestCompletedAtFact(t *testing.T) {
 	})
 }
 
-// TestStatusFactsOnTheRecord pins the two additive facts: the own-status
-// role and own done — the ladder and any
-// reader consume them off the record instead of re-querying the statuses map.
+// Pins the two additive facts: the own-status role and own done — the ladder and any reader
+// consume them off the record instead of re-querying the statuses map.
 func TestStatusFactsOnTheRecord(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -310,9 +305,8 @@ func TestStatusFactsOnTheRecord(t *testing.T) {
 	})
 }
 
-// The On-hold labels (type-table rewrite): Blocked = a blocking-type
-// ancestor, Blockers = a held descendant — derived on read at any depth,
-// display-only; the labels never touch status or completion.
+// The On-hold labels: Blocked = a blocking-type ancestor, Blockers = a held descendant —
+// derived on read at any depth, display-only; the labels never touch status or completion.
 func TestBlockedBlockersFacts(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -329,7 +323,7 @@ func TestBlockedBlockersFacts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create leaf: %v", err)
 	}
-	sibling, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Buy milk"})
+	sibling, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Buy milk", StatusID: idStatusTodo})
 	if err != nil {
 		t.Fatalf("create sibling: %v", err)
 	}
@@ -411,10 +405,8 @@ func TestBlockedBlockersFacts(t *testing.T) {
 	})
 }
 
-// Progress-by-count and the descendant date span: computed on read over
-// descendants — root excluded, leaves
-// emit NULL — and display-only (the ladder and filters read a task's own
-// dates and status, never these).
+// Progress-by-count and the descendant date span: computed on read over descendants (root
+// excluded, leaves emit NULL), display-only — the ladder and filters read own dates and status.
 func TestProgressAndSpanFacts(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -424,10 +416,8 @@ func TestProgressAndSpanFacts(t *testing.T) {
 		return recordByID(t, ctx, tasks, id)
 	}
 
-	// Creations run through the clock seam so logged work can predate the
-	// rows created after it (an entry never predates its own task), and
-	// time.Local is pinned off-UTC: the span's start half rolls to the
-	// VIEWER's calendar day, which only shows if local != UTC.
+	// Creations run through the clock seam so logged work can predate the rows created after
+	// it (an entry never predates its own task); time.Local is pinned off-UTC so the viewer's-day roll shows.
 	previousLocal := time.Local
 	time.Local = time.FixedZone("span-test", -7*60*60)
 	t.Cleanup(func() { time.Local = previousLocal })
@@ -546,10 +536,8 @@ func TestProgressAndSpanFacts(t *testing.T) {
 	})
 }
 
-// TestCompleteTaskIsIdempotentAndStatusDirected pins the completion
-// contract: a completion lands
-// on the status the user PICKED, stamps only when the task actually CROSSES
-// into done, and the sweep never re-does a finished child.
+// Pins the completion contract: a completion lands on the status the user PICKED, stamps
+// only when the task actually CROSSES into done, and the sweep never re-does a finished child.
 func TestCompleteTaskIsIdempotentAndStatusDirected(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)

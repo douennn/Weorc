@@ -1,10 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { openApp } from "./helpers";
 
-// frontend foundation flow: real backend, real server (Playwright's
-// webServer: `go run .`, fresh temp DB per run). No auth — a visit boots
-// straight into the shell. Navigation is the left sidebar; the sidebar and
-// capture-bar shape is pinned by the nav test below.
+// frontend foundation flow: real backend, real server (Playwright's webServer: `go run .`,
+// fresh temp DB per run). No auth — a visit boots straight into the shell; the sidebar and capture-bar shape is pinned by the nav test below.
 
 // Per-attempt minting for the capture test's title — retries re-run
 // against the same server DB, and the shared DB remembers every title.
@@ -58,9 +56,8 @@ test("sidebar renders and the capture bar heads every screen", async ({ page }) 
 });
 
 test("capture: the inline bar creates a task visible in the dataset", async ({ page }) => {
-  // End-to-end capture: inline composer →
-  // a real write over the bindings → the store lands the write →
-  // the tree shows the created task.
+  // End-to-end capture: inline composer → a real write over the bindings → the store lands
+  // the write → the tree shows the created task.
   await openApp(page);
 
   // Minted per attempt: a fixed title would collide with the row an
@@ -76,11 +73,8 @@ test("capture: the inline bar creates a task visible in the dataset", async ({ p
   // un-cleared input races the write.
   await expect(textarea).toHaveValue("");
 
-  // The exact-title row match IS the cleaning proof: data-title is the
-  // minted text with no "tomorrow p2" residue (a dirty title would not
-  // match). Scoped to the tree so the composer and Home's ladder can
-  // neither satisfy nor violate the locator, and waited out through the
-  // view swap.
+  // The exact-title row match IS the cleaning proof: data-title is the minted text with no
+  // "tomorrow p2" residue (a dirty title would not match); scoped to the tree so the composer and Home's ladder can neither satisfy nor violate the locator, waited out through the view swap.
   await page.getByTestId("nav-tree").click();
   await expect(page.getByTestId("page-tree")).toBeVisible();
   await expect(page.locator(`[data-testid="task-row"][data-title="${title}"]`)).toBeVisible();

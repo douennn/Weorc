@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseLine, parseMultiLine } from "./parse";
 import { todayLocal, tomorrowLocal, inTwoWeeksLocal, nextMonthLocal } from "./day";
-import type { Goal, Size } from "@/lib/types";
+import type { Goal, Size, Status } from "@/lib/types";
 
 const goals: Goal[] = [
   { id: "g1", name: "Home", color: "#4caf50" },
@@ -207,5 +207,56 @@ describe("parseMultiLine", () => {
     const lines = parseMultiLine("A\n\tB\n\t\tC\n\tD", goals);
     // D (indent 1) is B's sibling: C is deeper, so D nests under A.
     expect(lines.map((l) => l.parentLineIndex)).toEqual([null, 0, 1, 0]);
+  });
+});
+
+describe("parseLine @status", () => {
+  const statuses: Status[] = [
+    { id: "st-backlog", name: "Backlog", type: "backlog", rank: 1, blocking: false },
+    { id: "st-todo", name: "Todo", type: "open", rank: 2, blocking: false },
+    { id: "st-hold", name: "On hold", type: "open", rank: 3, blocking: true },
+    { id: "st-done", name: "Done", type: "done", rank: 4, blocking: false },
+  ];
+
+  it("recognizes an existing status name only and strips the sigil", () => {
+    const parsed = parseLine("Review @On hold p2", goals, sizes, statuses);
+    expect(parsed.title).toBe("Review");
+    // The parsed line speaks names — the composer maps to the id on the wire.
+    expect(parsed.statusName).toBe("On hold");
+    expect(parsed.priority).toBe(2);
+    expect(parsed.tokens.find((t) => t.type === "status")?.value).toBe("On hold");
+  });
+
+  it("keeps unknown @words as plain title text (never auto-created)", () => {
+    const parsed = parseLine("Ping @manager about it", goals, sizes, statuses);
+    expect(parsed.statusName).toBeNull();
+    expect(parsed.title).toContain("@manager");
+  });
+
+  it("stays whitespace-bounded — the name must open and end the token", () => {
+    // An @ glued to a word before it never claims (the email case), and a name followed by
+    // punctuation stays title text — the goal contract's boundary rule, same conservatism.
+    const glued = parseLine("x@Done now", goals, sizes, statuses);
+    expect(glued.statusName).toBeNull();
+    expect(glued.title).toContain("@Done");
+    const punct = parseLine("Wrap @Done. now", goals, sizes, statuses);
+    expect(punct.statusName).toBeNull();
+    expect(punct.title).toContain("@Done.");
+  });
+
+  it("claims the longest status name at a position", () => {
+    const withPrefix: Status[] = [
+      ...statuses,
+      { id: "st-do", name: "Do", type: "open", rank: 5, blocking: false },
+      { id: "st-doit", name: "Do It", type: "open", rank: 6, blocking: false },
+    ];
+    const parsed = parseLine("Start @Do It now", goals, sizes, withPrefix);
+    expect(parsed.statusName).toBe("Do It");
+    expect(parsed.title).toBe("Start now");
+  });
+
+  it("threads statuses through parseMultiLine", () => {
+    const lines = parseMultiLine("A @Todo\n\tB @Done", goals, sizes, statuses);
+    expect(lines.map((l) => l.statusName)).toEqual(["Todo", "Done"]);
   });
 });

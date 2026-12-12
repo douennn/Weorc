@@ -1,7 +1,5 @@
-// PerformanceView rendering + interaction: the hero-led three-band layout —
-// forecast stat, seven stat cards, state row, history grid — plus zoom, the
-// in-picker presets, and charts that actually render under jsdom (the
-// legend-aware rect stub + animation wait recipe).
+// PerformanceView rendering + interaction: the hero-led three-band layout (zoom, in-picker
+// presets), and charts that actually render under jsdom via the legend-aware rect stub + animation wait recipe.
 import { MantineProvider } from "@mantine/core";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -133,9 +131,8 @@ function renderView(onRangeChange = vi.fn(), onGoalChange = vi.fn()) {
   return { onRangeChange, onGoalChange, onRootChange, onBurnScaleChange, onDueScaleChange };
 }
 
-// jsdom measures nothing: a blanket nonzero rect hands the legend the plot's
-// full height and recharts subtracts it to a zero plot area — legend-ish
-// elements get their real small height instead.
+// jsdom measures nothing: a blanket nonzero rect hands the legend the plot's full height and
+// recharts subtracts it to a zero plot area — legend-ish elements get their real small height instead.
 function stubChartRects() {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const cls = typeof this.className === "string" ? this.className : "";
@@ -203,7 +200,7 @@ describe("PerformanceView", () => {
     const rows = within(screen.getByTestId("goal-rows"));
     expect(rows.getByText("Deep work")).toBeInTheDocument();
     expect(rows.getByText("3")).toBeInTheDocument();
-    // The spec's honesty label on overlapping per-goal sums.
+    // The honesty label for overlapping per-goal sums.
     expect(rows.getByText(/Multi-tagged tasks count under each goal/)).toBeInTheDocument();
   });
 
@@ -354,12 +351,8 @@ describe("PerformanceView", () => {
   });
 
   it("mounts the time chart with both series", async () => {
-    // Tick TEXT is not assertable under jsdom — recharts' preserveEnd
-    // filtering measures label widths, which jsdom fakes. The legend is the
-    // reliable mount proof; the bucketed data itself is covered by the
-    // timeBuckets unit tests. "planned" rides two legends now — the time
-    // chart's and the due/planned chart's — so exactly two occurrences pin
-    // both mounts.
+    // Tick TEXT is not assertable under jsdom (recharts' preserveEnd filtering measures label
+    // widths, which jsdom fakes), so the legend is the reliable mount proof; "planned" rides both charts' legends — exactly two occurrences pin both mounts.
     stubChartRects();
     renderView();
     expect(await screen.findByText("logged")).toBeInTheDocument();

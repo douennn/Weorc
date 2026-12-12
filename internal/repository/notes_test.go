@@ -8,9 +8,8 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// Work Notes contract: trimmed
-// non-empty body, ~10k cap, newest-first, editable (updated_at advances),
-// deletable outright, archived tasks read but don't accept.
+// Work Notes contract: trimmed non-empty body (~10k cap), newest-first, editable,
+// deletable outright; archived tasks read but don't accept.
 func TestWorkNotes(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)

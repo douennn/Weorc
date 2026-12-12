@@ -2,12 +2,8 @@ import { ActionIcon, Group, Menu, Text } from "@mantine/core";
 import { IconArrowDown, IconArrowUp, IconArrowsSort, IconArrowsUpDown, IconCheck } from "@tabler/icons-react";
 import { NEXT_UP_SORTS, type NextUpSort, type NextUpSortKey } from "@/lib/nextUpSort";
 
-// SortPicker: the sort button + menu — one component, two homes (the
-// Next-up heading, the kanban toolbar). The HOST owns the state (transient
-// per session — the view owns display order); this owns the interaction
-// rule: null = the ladder, a fresh key opens at its canonical direction,
-// and re-picking the ACTIVE key flips it. testidPrefix/label keep each
-// home's pins distinct ("Sort next-up: …" vs "Sort kanban: …").
+// SortPicker: the sort button + menu — one component, two homes (the Next-up heading, the
+// kanban toolbar). The HOST owns the state (transient per session); this owns the rule: null = ladder, a fresh key opens canonical, re-picking the ACTIVE key flips.
 interface SortPickerProps {
   sort: NextUpSort | null;
   /** null = back to the ladder (the default). */

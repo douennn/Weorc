@@ -1,14 +1,10 @@
-// lib/table.ts — pure view math for the table-shaped tree view.
-// No React, no I/O: flatten with collapse +
-// filter-in-place + search force-expand, sibling sort with nulls-last, the
-// filter predicate, and the column config model. The UI (Table rows & cell
-// editors, Search box & filter bar) renders whatever this returns.
+// lib/table.ts — pure view math for the table-shaped tree view: no React, no I/O. Flatten with
+// collapse + filter-in-place + search force-expand, sibling sort with nulls-last, the filter predicate, the column config model; the UI renders whatever this returns.
 
 import type { Size, Status, TaskRecord } from "@/lib/types";
 import type { TreeNode } from "@/lib/tree";
 import { shiftISO } from "@/lib/day";
-
-// --- columns ---------------------------------------------------------------
+import { collator } from "@/lib/locale";
 
 export type ColumnId =
   | "title"
@@ -64,11 +60,8 @@ export function activeColumns(prefs: ColumnPrefs): ColumnDef[] {
   return COLUMN_DEFS.filter((c) => prefs[c.id]);
 }
 
-// --- column widths (user resize) -------------------------------------------
-
-/** id → user-resized pixel width. Absent = the column's default (a flex
- * column shares the remainder). Persisted with the view prefs; a resized
- * flex column becomes fixed. */
+/** id → user-resized pixel width. Absent = the column's default (a flex column shares the
+ * remainder); persisted with the view prefs, a resized flex column becomes fixed. */
 export type ColumnWidths = Partial<Record<ColumnId, number>>;
 
 /** The floor a drag cannot cross — a crushed column is useless. The title
@@ -81,29 +74,18 @@ export function colWidth(def: ColumnDef, widths: ColumnWidths): number | undefin
   return widths[def.id] ?? (def.width === "flex" ? undefined : def.width);
 }
 
-/** The trailing frame: the row's ⋮ menu plus the root button beside it.
- * It is fixed — never resizable, like the leading frame — so it is a
- * constant every width calculation shares. 44px held the ⋮ alone; the
- * second control needs 68px. */
+/** The trailing frame: the row's ⋮ menu plus the root button beside it — fixed, never
+ * resizable (like the leading frame), a constant every width calculation shares: 44px held the ⋮ alone, the second control needs 68. */
 export const TRAILING_FRAME = 68;
 
-/** The horizontal-scroll floor: the fixed frames (the auto-sized leading
- * controls column + the trailing row controls) plus every active column at
- * its effective width; an unresized flex column counts its share estimate
- * (title 260, other 160). `MIN_TABLE_WIDTH` is also the ScrollContainer's
- * own minWidth — the scrollport's floor, so the wrapper (not the page) is
- * the horizontal scrollport and the sticky trailing rail pins to the
- * visible edge. The TABLE's floor is conditional (see `minTableWidth`). */
+/** The horizontal-scroll floor: the fixed frames plus every active column at its effective
+ * width (an unresized flex column counts its share estimate); also the ScrollContainer's minWidth so the wrapper — not the page — is the scrollport and the rail pins to the visible edge. The TABLE's floor is conditional (see minTableWidth). */
 export const MIN_TABLE_WIDTH = 980;
 
 export function minTableWidth(columns: ColumnDef[], widths: ColumnWidths, leading = 158): number {
   const fixed = columns.reduce((sum, c) => sum + (colWidth(c, widths) ?? (c.id === "title" ? 260 : 160)), 0);
-  // The scroll floor guards squeezing — work only unpinned columns can
-  // receive. With every column pinned there is no absorber left: raising
-  // the table over the pins' sum would leave the gap ownerless for the
-  // browser to redistribute over the columns (pin values drifting from
-  // pixels), so the floor yields to the declared sum. The wrapper's own
-  // minWidth floor is separate and unconditional.
+  // The scroll floor guards squeezing — only unpinned columns can receive it: with every
+  // column pinned there is no absorber, so the floor yields to the declared sum (the browser would redistribute over the columns, pin values drifting); the wrapper's floor is separate and unconditional.
   const hasFlex = columns.some((c) => colWidth(c, widths) === undefined);
   return Math.max(hasFlex ? MIN_TABLE_WIDTH : 0, fixed + leading + TRAILING_FRAME);
 }
@@ -114,15 +96,8 @@ export function flexMinWidth(c: ColumnDef): number {
   return c.id === "title" ? 260 : 160;
 }
 
-/** Explicit width for every active column, so the browser has no slack to
- * redistribute over the neighbours (the neighbour bug).
- *
- * The browser gives any surplus between the table's width and the sum of
- * the <col> widths to every column, so the sum must equal the width
- * EXACTLY. Fixed columns take their effective width (user resize, else the
- * measured cell box, else the declared default); the flexible columns split
- * what remains in proportion to their minimums, the last one taking the
- * rounding remainder. */
+/** Explicit width for every active column so the browser has no slack (the neighbour bug): any
+ * surplus between the table's width and the <col> sum goes to every column, so the sum must equal it EXACTLY — fixed columns take their effective width, flex columns split the remainder by minimums, the last taking the rounding. */
 export function planColumnWidths(
   columns: ColumnDef[],
   widths: ColumnWidths,
@@ -152,8 +127,6 @@ export function planColumnWidths(
   return plan;
 }
 
-// --- sort ------------------------------------------------------------------
-
 export type SortKey = "title" | "status" | "priority" | "size" | "due" | "progress" | "span";
 export interface SortState {
   key: SortKey;
@@ -177,14 +150,8 @@ export function sizeSortRank(sizes: Size[]): Map<string, number> {
   return new Map(sizes.map((s) => [s.id, s.points]));
 }
 
-/**
- * Bucket a point sum back to the nearest size LETTER (the abstract-first
- * display: numbers never surface — the sum exists for ordering only).
- * Nearest by value, ties rounding UP (a 4 sits between M=3 and L=5 → L);
- * sums below the smallest or above the largest clamp to the ends. Returns
- * null when the catalog is empty — the caller shows nothing rather than
- * inventing a letter.
- */
+/** Bucket a point sum back to the nearest size LETTER (abstract-first: numbers never surface —
+ * the sum exists for ordering only): nearest by value with ties rounding UP, sums clamp to the ends, null when the catalog is empty (the caller shows nothing rather than inventing a letter). */
 export function sizeLetterFor(pointsTotal: number, sizes: Size[]): string | null {
   const ordered = [...sizes].sort((a, b) => a.points - b.points);
   if (ordered.length === 0) return null;
@@ -201,12 +168,10 @@ export function sizeLetterFor(pointsTotal: number, sizes: Size[]): string | null
 }
 
 const baseOrder = (a: TaskRecord, b: TaskRecord): number =>
-  a.position.localeCompare(b.position) || a.id.localeCompare(b.id);
+  collator().compare(a.position, b.position) || collator().compare(a.id, b.id);
 
-/**
- * Sibling comparator for the active sort. Nulls (unset fields) sort last in
- * BOTH directions; ties fall back to tree position.
- */
+/** Sibling comparator for the active sort. Nulls (unset fields) sort last in BOTH directions;
+ * ties fall back to tree position. */
 export function compareTasks(
   a: TaskRecord,
   b: TaskRecord,
@@ -256,12 +221,10 @@ export function compareTasks(
   if (va === null) return 1;
   if (vb === null) return -1;
   if (typeof va === "string" && typeof vb === "string") {
-    return va.localeCompare(vb) * sign || baseOrder(a, b);
+    return collator().compare(va, vb) * sign || baseOrder(a, b);
   }
   return ((va as number) - (vb as number)) * sign || baseOrder(a, b);
 }
-
-// --- filters ---------------------------------------------------------------
 
 export type DueWindow = null | "overdue" | "today" | "week" | "none";
 
@@ -301,12 +264,8 @@ export const DEFAULT_FILTERS: FilterSet = {
   showCompleted: true,
 };
 
-/**
- * Content filters only — the dimensions that force-expand the tree while
- * active (matches must not hide behind a collapse). showCompleted is
- * excluded: it hides done leaves without needing expansion, and it is a
- * persisted preference, so collapse must keep working while it is off.
- */
+/** Content filters only — the dimensions that force-expand the tree while active (matches must
+ * not hide behind a collapse). showCompleted is excluded: it hides done leaves without expansion and is persisted, so collapse must keep working while it is off. */
 export function contentFiltersActive(f: FilterSet): boolean {
   return (
     f.statuses.length > 0 ||
@@ -320,18 +279,14 @@ export function contentFiltersActive(f: FilterSet): boolean {
   );
 }
 
-/** The row's own done-ness: its own status is terminal (done or
- * cancelled). The tree's done presentation reads this, never the subtree
- * roll-up — a parent whose children all resolve is display-only, so it
- * keeps its own status and its place in the list; the ready badge carries
- * the collective fact. */
+/** The row's own done-ness: its own status is terminal (done or cancelled). The tree's done
+ * presentation reads this, never the subtree roll-up — a parent whose children all resolve keeps its own status and place; the ready badge carries the collective fact. */
 export function ownTerminal(task: TaskRecord): boolean {
   return task.status_type === "done" || task.status_type === "cancelled";
 }
 
-/** Case-insensitive substring — the one spelling of "does this text contain
- *  the query". An empty query matches everything, so a caller can pass the
- *  raw input straight through. */
+/** Case-insensitive substring — the one spelling of "does this text contain the query"; an
+ * empty query matches everything, so a caller can pass the raw input straight through. */
 export function matchesText(text: string, query: string): boolean {
   return text.toLowerCase().includes(query.toLowerCase());
 }
@@ -381,8 +336,6 @@ export function taskPasses(task: TaskRecord, f: FilterSet, today: string): boole
   return true;
 }
 
-// --- flatten ---------------------------------------------------------------
-
 export interface ProtoRow {
   task: TaskRecord;
   depth: number;
@@ -402,15 +355,8 @@ interface FlattenOptions {
   today: string;
 }
 
-/**
- * The table's row model: visible rows for the current collapse set, query,
- * and filters. Visibility is subtree-preserving — a node shows when it
- * passes (query + filters) OR any descendant does, so matches never orphan.
- * Force-expand: while a query or content filter is active every visible
- * parent renders expanded (a view effect — the collapse set is never
- * mutated); with no query/filters, collapse state applies. Sort orders each
- * sibling group independently; tree position is the default.
- */
+/** The table's row model: visibility is subtree-preserving (a node shows when it passes OR any
+ * descendant does, so matches never orphan); force-expand applies while a query or content filter is active (a view effect — the collapse set never mutates); sort orders each sibling group independently, tree position the default. */
 export function flattenVisible(roots: TreeNode[], opts: FlattenOptions): ProtoRow[] {
   const { collapse, query, filters, sort, statusRank, sizeRank, today } = opts;
   const forceExpand = query.trim() !== "" || contentFiltersActive(filters);

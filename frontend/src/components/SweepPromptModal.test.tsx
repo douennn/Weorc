@@ -6,9 +6,8 @@ import { MantineProvider } from "@mantine/core";
 import { SweepPromptModal } from "@/components/SweepPromptModal";
 import { TASK } from "@/test/dataset";
 
-// The sweep-or-cancel prompt: exactly two
-// buttons, closed on null, both paths call straight through — the adapter
-// owns the semantics (sweep write vs dismiss), this is the surface.
+// The sweep-or-cancel prompt: exactly two buttons, closed on null, both paths call straight
+// through — the adapter owns the semantics (sweep write vs dismiss), this is the surface.
 
 function renderModal(props: Partial<ComponentProps<typeof SweepPromptModal>> = {}) {
   const onCancel = vi.fn();

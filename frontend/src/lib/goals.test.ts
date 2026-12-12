@@ -4,12 +4,8 @@ import { resetStore, useAppStore } from "@/lib/store";
 import { stubBindings } from "@/test/bindingsStub";
 import { datasetStubs } from "@/test/dataset";
 
-// The goal module over the real api client and the real store — the same
-// seam the store tests use. Goal writes answer with the bindings' result
-// structs ({goal} / {deleted}), so the shared backend serves every goal
-// method: writes acknowledge (and mutate the catalog, so the post-write
-// refetch proves the seam), reads serve it; the unarchive path restores the
-// deleted goal into the same catalog.
+// The goal module over the real api client and the real store — the same seam the store tests
+// use. Goal writes answer with the bindings' result structs ({goal} / {deleted}): writes acknowledge and mutate the catalog (the post-write refetch proves the seam), reads serve it; unarchive restores the deleted goal into the same catalog.
 
 const { showErrorToastMock, showUndoToastMock } = vi.hoisted(() => ({
   showErrorToastMock: vi.fn(),
@@ -25,9 +21,8 @@ const createdGoal = { id: "g9", name: "Focus", color: "#000" };
 function goalBackend() {
   const garden = { id: "g1", name: "garden", color: "#00ff00" };
   const catalog = [createdGoal, garden];
-  // The store holds these objects (copy-on-read shares the elements): a
-  // write replaces the catalog entry — an in-place edit would rewrite
-  // store state with no setState.
+  // The store holds these objects (copy-on-read shares the elements): a write replaces the
+  // catalog entry — an in-place edit would rewrite store state with no setState.
   let archived: (typeof garden) | undefined;
   return {
     ListGoals: () => [...catalog],

@@ -9,11 +9,8 @@ interface BreadcrumbNavProps {
   onRoot: (id: string | null) => void;
 }
 
-// BreadcrumbNav: the ancestor trail on a rooted tree — Home resets the root,
-// each ancestor crumb re-roots the view at that node, the current root is
-// bold and inert. Crumbs are text only: the hold labels live on rows and
-// cards, never here — a trail that badges some crumbs and not others reads
-// as inconsistent. Renders in the page above the table.
+// BreadcrumbNav: the ancestor trail on a rooted tree — Home resets the root, each ancestor
+// crumb re-roots at that node, the current root is bold and inert; crumbs are text only (hold labels live on rows and cards — a badge trail reads inconsistent).
 export function BreadcrumbNav({ path, onRoot }: BreadcrumbNavProps) {
   return (
     <Breadcrumbs data-testid="breadcrumb-nav" separator="/">

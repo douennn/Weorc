@@ -1,15 +1,7 @@
 import { isRouteErrorResponse, useRouteError } from "react-router";
 
-// The view-level boundary. It renders WHERE THE VIEW WOULD BE — inside the
-// shell's main — so a throw in one view leaves the sidebar, the capture bar
-// and every nav link standing. The root boundary above still owns what is
-// genuinely app-wide: a refused bootstrap, or the shell itself throwing.
-//
-// No retry button. The throw is deterministic against the view and the store
-// it just read, so re-running it produces the same screen; navigation is the
-// recovery, because the surviving sidebar is what changes the data. The cause
-// and the dev-only stack ride here for the same reason they ride at the root:
-// a desktop build has no server logs, so this screen is the only reader.
+// The view-level boundary: it renders WHERE THE VIEW WOULD BE, so a throw leaves the sidebar,
+// capture bar and nav links standing. No retry — the throw is deterministic, navigation is the recovery; cause + dev-only stack ride here because a desktop build has no server logs: this screen is the only reader.
 export default function ViewErrorBoundary() {
   const error = useRouteError();
 

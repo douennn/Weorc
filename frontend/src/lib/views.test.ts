@@ -12,6 +12,7 @@ import {
   rootState,
   boardColumns,
   statusColor,
+  themeSwatches,
   worldNodes,
 } from "./views";
 
@@ -89,9 +90,8 @@ describe("rootState", () => {
   });
 
   it("a parent cycle terminates instead of looping forever", () => {
-    // The guard exists for termination, not path minimality: a cyclic
-    // lineage still renders (finitely) rather than hanging the tree walk.
-    // Path order is top-level-first — the cycle's other member leads.
+    // The guard exists for termination, not path minimality: a cyclic lineage still renders
+    // (finitely) rather than hanging the tree walk; path order is top-level-first.
     const a = record({ id: "a", title: "A", parent_id: "b", position: "0000000010" });
     const b = record({ id: "b", title: "B", parent_id: "a", position: "0000000010" });
     const { path } = rootState([a, b], "a");
@@ -264,10 +264,34 @@ describe("resolveKanbanDrop", () => {
 
 describe("statusColor", () => {
   it("reads the decided palette — done green, cancelled gray, blocking orange, open blue", () => {
-    expect(statusColor({ id: "s", name: "S", type: "done", rank: 1, blocking: false })).toBe("green");
-    expect(statusColor({ id: "s", name: "S", type: "cancelled", rank: 1, blocking: false })).toBe("gray");
-    expect(statusColor({ id: "s", name: "S", type: "open", rank: 1, blocking: true })).toBe("orange");
-    expect(statusColor({ id: "s", name: "S", type: "open", rank: 1, blocking: false })).toBe("blue");
-    expect(statusColor(undefined)).toBe("gray");
+    expect(statusColor({ id: "s", name: "S", type: "done", rank: 1, blocking: false })).toBe("#40c057");
+    expect(statusColor({ id: "s", name: "S", type: "cancelled", rank: 1, blocking: false })).toBe("#868e96");
+    expect(statusColor({ id: "s", name: "S", type: "open", rank: 1, blocking: true })).toBe("#fd7e14");
+    expect(statusColor({ id: "s", name: "S", type: "open", rank: 1, blocking: false })).toBe("#228be6");
+    expect(statusColor(undefined)).toBe("#868e96");
+  });
+
+  it("reads backlog as violet — and the hold cue keeps its meaning when derived", () => {
+    expect(statusColor({ id: "s", name: "S", type: "backlog", rank: 1, blocking: false })).toBe("#7950f2");
+    expect(statusColor({ id: "s", name: "S", type: "backlog", rank: 1, blocking: true })).toBe("#fd7e14");
+  });
+
+  it("a custom color wins everywhere — over every derived cue", () => {
+    expect(statusColor({ id: "s", name: "S", type: "done", rank: 1, blocking: false, color: "#12ab34" })).toBe("#12ab34");
+    expect(statusColor({ id: "s", name: "S", type: "open", rank: 1, blocking: true, color: "#12ab34" })).toBe("#12ab34");
+    expect(statusColor({ id: "s", name: "S", type: "backlog", rank: 1, blocking: false, color: "#12ab34" })).toBe("#12ab34");
+    // An empty color is the derived default (the wire's clear convention).
+    expect(statusColor({ id: "s", name: "S", type: "open", rank: 1, blocking: false, color: "" })).toBe("#228be6");
+  });
+});
+
+describe("themeSwatches", () => {
+  it("takes the …-6 step of every scale, skipping scales short of ten", () => {
+    const colors = {
+      full: ["#0", "#1", "#2", "#3", "#4", "#5", "#f00", "#7", "#8", "#9"],
+      short: ["a", "b"],
+      nonString: ["#0", "#1", "#2", "#3", "#4", "#5", 6],
+    };
+    expect(themeSwatches(colors)).toEqual(["#f00"]);
   });
 });

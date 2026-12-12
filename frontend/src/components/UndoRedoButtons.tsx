@@ -1,11 +1,8 @@
 import { Button } from "@mantine/core";
 import { useUndo } from "@/lib/undo";
 
-// The visible undo/redo affordance — the page toolbars and the edit modal's
-// header are this one pair. The Ctrl+Z / Ctrl+Shift+Z hotkeys are chrome-wide
-// (AppShell's listener); these buttons are the on-screen affordance. The
-// prefix keeps the suites' per-surface pins (page-undo vs edit-undo)
-// distinguishable.
+// The visible undo/redo affordance — the page toolbars and the edit modal's header are this
+// one pair (the Ctrl+Z hotkeys are chrome-wide; these are the on-screen affordance), and the prefix keeps the suites' per-surface pins distinguishable.
 export function UndoRedoButtons({ testidPrefix = "page" }: { testidPrefix?: string }) {
   const { canUndo, canRedo, undo, redo } = useUndo();
   return (

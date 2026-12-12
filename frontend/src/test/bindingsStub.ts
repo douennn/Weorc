@@ -1,20 +1,7 @@
 import { vi } from "vitest";
 
-// The api client's callee is now the generated bindings module — this stub
-// replaces that module wholesale, so tests keep running the real api client
-// over an injected seam (the seam moved from global fetch down one layer: the
-// module the client imports).
-//
-// An answer in the map is one of:
-// - a value: returned as the call's result. A refusal rides here as a value,
-//   because that is how the bindings contract delivers it — inside the
-//   result, never as a rejection;
-// - a function: called with the method's arguments, its return is the value;
-// - {reject: message}: the call rejects with Error(message) — the
-//   infrastructure path (a Go error rejects the bindings promise).
-//
-// Unstubbed methods reject: a test that reaches an unstubbed call fails
-// loudly instead of silently seeing undefined.
+// The api client's callee is now the generated bindings module — this stub replaces that
+// module wholesale, so tests keep running the real api client over an injected seam. An answer is a value (a refusal rides inside the result, never as a rejection), a function (called with the method's args), or {reject: message} (infra); unstubbed methods reject — a test reaching one fails loudly.
 
 const bindings = vi.hoisted(() => {
   const state: { answers: Record<string, unknown> } = { answers: {} };
@@ -100,9 +87,8 @@ export function stubBindings(answers: Record<string, unknown>): {
   };
 }
 
-// resetBindings drops every answer: after it, any call is an unstubbed
-// failure again. setup.ts runs it between files so no answer survives into
-// the next test.
+// resetBindings drops every answer: after it, any call is an unstubbed failure again;
+// setup.ts runs it between files so no answer survives into the next test.
 export function resetBindings(): void {
   stubBindings({});
 }

@@ -19,15 +19,8 @@ interface EditTaskModalHostProps {
   save: (task: TaskRecord, values: EditTaskValues) => Promise<boolean>;
 }
 
-// The deep-edit modal's one mount site. It tracks the LIVE record — the
-// snapshot is open-time state, and undo/redo replay underneath the open
-// modal must reach it (else Save writes the pre-undo values back) — keyed
-// per task so a rapid close/reopen never carries input state, and closed
-// only by a landed write or a jump the user confirmed. Sharing the mount
-// keeps that rebind contract from drifting per surface. The jump target is
-// resolved here (records live at this layer), so the modal stays a pure
-// form: it reports which view was asked for, the host turns that into the
-// rooted URL, the page performs the navigation.
+// The deep-edit modal's one mount site: it tracks the LIVE record (undo/redo replay under the
+// open modal must reach it, else Save writes the pre-undo values back), keyed per task so close/reopen never carries input state, closed only by a landed write or confirmed jump — sharing the mount keeps the rebind contract from drifting per surface.
 export function EditTaskModalHost({
   target,
   records,
@@ -40,9 +33,8 @@ export function EditTaskModalHost({
 }: EditTaskModalHostProps) {
   const task = target ? (records.find((r) => r.id === target.id) ?? target) : null;
   if (!task) return null;
-  // The parent resolves here too — records live at this layer. A missing
-  // parent (root, or archived out of the live set) reads null and the
-  // modal offers nothing.
+  // The parent resolves here because records live at this layer; a missing parent (root, or
+  // archived out of the live set) reads null and the modal offers nothing.
   const parent = task.parent_id ? (records.find((r) => r.id === task.parent_id) ?? null) : null;
   return (
     <EditTaskModal

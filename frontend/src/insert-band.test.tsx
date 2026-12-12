@@ -8,11 +8,8 @@ import type { ProtoRow } from "@/lib/table";
 import type { TaskActions } from "@/lib/taskActions";
 import type { TaskRecord } from "@/lib/types";
 
-// InsertBand's own surface: where the band arms, what the click commits to
-// (the wire target and the modal copy), the suppression/drag gates, and the
-// clamp values the spec pins. Geometry is jsdom's zero-rect world, so every
-// measured box is stubbed explicitly — the component reads layout truth
-// from the DOM, and these tests hand it a deliberate layout.
+// InsertBand's own surface: where the band arms, what the click commits to (the wire target
+// and the modal copy), the suppression/drag gates, and the clamp values. Geometry is jsdom's zero-rect world, so every measured box is stubbed — the component reads layout truth from the DOM, and these tests hand it one.
 
 function record(id: string, title: string, parentID?: string): TaskRecord {
   const now = "2026-11-13T00:00:00.000Z";
@@ -45,13 +42,8 @@ const row = (task: TaskRecord, depth: number): ProtoRow => ({ task, depth, hasCh
 const stubActions = (insertAt = vi.fn().mockResolvedValue("new-1")) =>
   ({ insertAt, adding: false }) as unknown as TaskActions;
 
-// The layout the stubs describe: a scrollport at (100,50)-(1000,800) with
-// three 50px rows stacked from y=150. Seams land at 200 and 250; the tail
-// zone starts 24px above the last row's bottom (276); the head sits at the
-// first row's top (150). The scrollport's centre is 550, and the child
-// picker's zone is the child rule's own span — 30%..70% of the scrollport,
-// [370,730] here — so x inside it means "add child" and x outside it means
-// "add task" wherever both acts exist.
+// The layout the stubs describe: a scrollport at (100,50)-(1000,800) with three 50px rows
+// stacked from y=150; seams land at 200 and 250, the tail zone starts 24px above the last row's bottom (276), the head sits at the first row's top (150), the centre is 550, and the child picker's zone is the child rule's own span — 30%..70%, [370,730] here — so x inside it means "add child", outside "add task" wherever both acts exist.
 const SCROLL = { left: 100, right: 1000, top: 50, bottom: 800 };
 const ROW_TOPS = [150, 200, 250];
 const ROW_HEIGHT = 50;
@@ -197,9 +189,8 @@ describe("InsertBand — arming and what a click commits", () => {
   it("the child trigger zone IS the rule's span — the visible line arms it", () => {
     mount([row(record("x", "Top one"), 0), row(record("y", "Top two"), 0)]);
 
-    // The child rule spans 30%..70% of the scrollport → 370..730 here;
-    // the picker arms on exactly that span, so every point on the visible
-    // orange line means "add child" and a step off it means "add task".
+    // The child rule spans 30%..70% of the scrollport → 370..730 here; the picker arms on
+    // exactly that span, so every point on the visible orange line means "add child" and a step off it means "add task".
     armAt(375, 200); // just inside the line's left edge
     expect(screen.getByTestId("insert-band")).toHaveAttribute("data-act", "child");
     armAt(365, 200); // just outside
@@ -417,9 +408,8 @@ describe("InsertBand — geometry the spec pins", () => {
     const band = screen.getByTestId("insert-band");
     expect(band).toHaveAttribute("data-act", "task");
     const pill = band.children[1] as HTMLElement;
-    // titleLeft (140) − scrollport left (100) − 10 = 30px from the band's
-    // edge — and the lane cap: 164 = TRAILING_FRAME (68) + the pill's ~96.
-    // (jsdom serializes calc() away, so assert the pieces, not the syntax.)
+    // titleLeft (140) − scrollport left (100) − 10 = 30px from the band's edge — and the lane
+    // cap:164 = TRAILING_FRAME (68) + the pill's ~96 (jsdom serializes calc() away, so assert the pieces, not the syntax).
     expect(pill.style.left).toContain("min(30px");
     expect(pill.style.left).toContain("164px");
     expect(pill.textContent).toBe("+ Add task");

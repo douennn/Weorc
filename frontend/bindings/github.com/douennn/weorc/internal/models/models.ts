@@ -6,12 +6,8 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
- * CompleteRequest drives the sweep semantics: sweep=true completes the whole
- * subtree (the sweep prompt's "Sweep children & complete");
- * sweep=false refuses when the subtree holds open work. StatusID names the
- * done status to complete ONTO — the cell or column the user aimed at — and
- * "" takes the create-default done status (what every caller sent before the
- * field existed).
+ * CompleteRequest: sweep=true completes the whole subtree, sweep=false refuses
+ * open work; StatusID names the done status, "" takes the create-default.
  */
 export class CompleteRequest {
     "sweep": boolean;
@@ -39,9 +35,8 @@ export class CompleteRequest {
 }
 
 /**
- * CreateGoalRequest is the create-goal payload. The name is the goal's
- * identity for capture (#tag recognition is exact-name), so live names are
- * unique — the service re-validates.
+ * CreateGoalRequest: the name is the goal's identity for capture (#tag recognition
+ * is exact-name), so live names are unique — the service re-validates.
  */
 export class CreateGoalRequest {
     "name": string;
@@ -69,13 +64,15 @@ export class CreateGoalRequest {
 }
 
 /**
- * CreateStatusRequest is the create-status payload. The form never
- * offers blocking on a done status; the service re-validates anyway.
+ * CreateStatusRequest: the form never offers blocking on a terminal status (the
+ * service re-validates anyway); description/color ride verbatim ("" = absent).
  */
 export class CreateStatusRequest {
     "name": string;
     "type": string;
     "blocking": boolean;
+    "description": string;
+    "color": string;
 
     /** Creates a new CreateStatusRequest instance. */
     constructor($$source: Partial<CreateStatusRequest> = {}) {
@@ -87,6 +84,12 @@ export class CreateStatusRequest {
         }
         if (!("blocking" in $$source)) {
             this["blocking"] = false;
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("color" in $$source)) {
+            this["color"] = "";
         }
 
         Object.assign(this, $$source);
@@ -102,11 +105,8 @@ export class CreateStatusRequest {
 }
 
 /**
- * CreateTaskRequest is the create-task payload the bindings pass to the
- * service. The service re-validates everything (client on-blur validation
- * is UX, not trust). Sigils never
- * auto-create: a #goal capture tags the task only when the goal already
- * exists (conservative recognition).
+ * CreateTaskRequest is the create payload; the service re-validates everything
+ * (client validation is UX, not trust); sigils never auto-create — #goal tags only existing.
  */
 export class CreateTaskRequest {
     "title": string;
@@ -229,9 +229,8 @@ export class Goal {
 }
 
 /**
- * MoveRequest carries the move target: a parent (nil = top level) and either
- * an explicit position (undo/redo restores) or bare parent_id = bottom of
- * the target parent (every UI path).
+ * MoveRequest: a parent (nil = top level) plus either an explicit position
+ * (undo/redo restores) or bare parent_id = bottom of the target parent.
  */
 export class MoveRequest {
     "parent_id": string | null;
@@ -259,14 +258,8 @@ export class MoveRequest {
 }
 
 /**
- * MutationResponse is the uniform envelope every write returns: the task
- * plus the recomputed records of every neighborhood the write touched.
- * `swept` is always present (empty when nothing was swept — never null on
- * the wire). `created` carries every row a duplicate created (the root
- * included — it is also `task`) so the client's landing holds the whole
- * copy; it is absent on every other write. The client refetches the
- * affected slices after each write; the envelope is the contract the
- * bindings marshal, pinned by TestResultJSONShape.
+ * MutationResponse is the write envelope: `swept` always present (never null),
+ * `created` only on duplicates (absent otherwise); client refetches the slices.
  */
 export class MutationResponse {
     "task": TaskRecord;
@@ -315,9 +308,8 @@ export class MutationResponse {
 }
 
 /**
- * Size is one row of sizes: the t-shirt label and its unitless point
- * value (Fibonacci-style: S=2 M=3 L=5 XL=8). The number is arithmetic
- * only — the UI shows letters; sums bucket back to the nearest letter.
+ * Size is one row of sizes: the t-shirt label and its unitless point value (Fibonacci);
+ * the number is arithmetic only — the UI shows letters, sums bucket to letters.
  */
 export class Size {
     "id": string;
@@ -349,13 +341,8 @@ export class Size {
 }
 
 /**
- * Status is one row of statuses. `type` is the lifecycle axis
- * (open|done|cancelled) — rules read type, never names or ranks.
- * `blocking` is the per-status hold flag, settable only on an open status
- * (the service refuses it elsewhere): a task on a blocking status is
- * held, and the derived Blocked/Blockers labels read the flag. Every
- * status is own-able (a task status and a kanban column) — there is no
- * override mechanism.
+ * Status is one row of statuses: `type` is the lifecycle axis (rules read type,
+ * never names or ranks); `blocking` is settable only on an open or backlog status.
  */
 export class Status {
     "id": string;
@@ -363,6 +350,8 @@ export class Status {
     "rank": number;
     "type": string;
     "blocking": boolean;
+    "description": string;
+    "color": string;
 
     /** Creates a new Status instance. */
     constructor($$source: Partial<Status> = {}) {
@@ -380,6 +369,12 @@ export class Status {
         }
         if (!("blocking" in $$source)) {
             this["blocking"] = false;
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("color" in $$source)) {
+            this["color"] = "";
         }
 
         Object.assign(this, $$source);
@@ -407,9 +402,8 @@ export class TaskRecord {
     "status_display": string;
 
     /**
-     * StatusType and IsOwnDone are the own-status facts (type is the
-     * lifecycle axis — open|done|cancelled): the ladder and any reader
-     * consume them off the record — never a second statuses query.
+     * StatusType and IsOwnDone are the own-status facts (type is the lifecycle
+     * axis): the ladder and any reader consume them off the record, no second query.
      */
     "status_type": string;
     "is_own_done": boolean;
@@ -419,10 +413,8 @@ export class TaskRecord {
     "points_total"?: number | null;
 
     /**
-     * Progress by count (done/total descendants; both NULL on leaves) and
-     * the descendant date span — computed on read like every roll-up, never
-     * written back. Display-only: the ladder and filters read a task's own
-     * dates and status, never these.
+     * Progress by count and the descendant date span: computed on read like every
+     * roll-up, never written back; display-only (ladder/filters read own dates).
      */
     "done_count"?: number | null;
     "total_count"?: number | null;
@@ -437,19 +429,16 @@ export class TaskRecord {
     "is_display_done": boolean;
 
     /**
-     * Held (own status blocking), Blocked (a blocking-status ancestor) and
-     * Blockers (a held descendant exists) are the derived hold facts —
-     * display-only labels at any depth; Held alone drives the ladder's own-
-     * hold exclusion. Computed on read like every roll-up, never written back.
+     * Held (own blocking status), Blocked (blocking ancestor), Blockers (held
+     * descendant): display-only at any depth; Held alone drives the ladder's exclusion.
      */
     "held": boolean;
     "blocked": boolean;
     "blockers": boolean;
 
     /**
-     * InInbox is the derived triage fact: an untriaged
-     * capture is a live, unfinished top-level task with nothing set — every
-     * property (dates, priority, size, goals, children) is a triage act.
+     * InInbox: an untriaged capture is a live, unfinished top-level task with
+     * nothing set — every property (dates, priority, size, goals) is a triage act.
      */
     "in_inbox": boolean;
     "completed_at"?: string | null;
@@ -565,12 +554,14 @@ export class UpdateGoalRequest {
 
 /**
  * UpdateStatusRequest carries only the fields present in the update — absent
- * pointer fields mean unchanged.
+ * pointer fields mean unchanged; "" on description/color clears to NULL.
  */
 export class UpdateStatusRequest {
     "name": string | null;
     "type": string | null;
     "blocking": boolean | null;
+    "description": string | null;
+    "color": string | null;
 
     /** Creates a new UpdateStatusRequest instance. */
     constructor($$source: Partial<UpdateStatusRequest> = {}) {
@@ -582,6 +573,12 @@ export class UpdateStatusRequest {
         }
         if (!("blocking" in $$source)) {
             this["blocking"] = null;
+        }
+        if (!("description" in $$source)) {
+            this["description"] = null;
+        }
+        if (!("color" in $$source)) {
+            this["color"] = null;
         }
 
         Object.assign(this, $$source);
@@ -606,20 +603,15 @@ export class UpdateTaskRequest {
     "status_id": string | null;
 
     /**
-     * CompletedAt carries an explicit completion instant: absent = the
-     * transition rule (stamped when a status write crosses into done, cleared
-     * when it crosses out, untouched otherwise), "" = clear, a value must be
-     * the canonical instant and is legal only while the resulting status is
-     * done. The undo replay sends the snapshot's time with it.
+     * CompletedAt: absent = transition rule (stamped into done, cleared out),
+     * "" = clear, a value legal only while the resulting status is done.
      */
     "completed_at": string | null;
     "priority": number | null;
 
     /**
-     * ClearPriority clears the priority (priority is int-valued on the wire,
-     * so clearing needs its own signal: JSON null decodes to nil, identical
-     * to an absent field, and nil means "unchanged"). Mutually exclusive
-     * with Priority — sending both is a validation error.
+     * ClearPriority: JSON null decodes to nil (identical to absent), so clearing
+     * needs its own signal; mutually exclusive with Priority.
      */
     "clear_priority": boolean | null;
     "size_id": string | null;
@@ -627,9 +619,8 @@ export class UpdateTaskRequest {
     "archived": boolean | null;
 
     /**
-     * Dissolve narrows an archive to the node itself: its live children
-     * lift to the grandparent before the archive lands. Only legal beside
-     * archived: true — the single/cascade menu split on the wire.
+     * Dissolve narrows an archive to the node itself: live children lift to the
+     * grandparent first; only legal beside archived: true (the menu split).
      */
     "dissolve"?: boolean | null;
     "goals": string[] | null;

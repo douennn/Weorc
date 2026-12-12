@@ -1,19 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { capture, openApp } from "./helpers";
 
-// The tree view, end to end. Real
-// server DB. Row-menu / cell testids are ULID-keyed, so the specs
-// extract the id from the row's data-title first. Titles carry a per-run
-// suffix: Playwright's retry re-runs the whole test against the same server
-// DB, and duplicate titles would break the strict-mode row locators.
-// Completion rides the Status cell; the title opens the edit modal.
+// The tree view, end to end. Real server DB. Row-menu/cell testids are ULID-keyed, so the
+// specs extract the id from the row's data-title first; titles carry a per-run suffix (retry re-runs against the same server DB and duplicate titles break strict-mode locators); completion rides the Status cell, the title opens the edit modal.
 
 const RUN = Date.now().toString(36);
-// Unique per ATTEMPT, not just per run: retries re-run this spec against the
-// same server DB, and a title that survives an earlier attempt makes the
-// second attempt see two rows and fail its own uniqueness assertions. A
-// module-level counter is the only thing that resets per attempt — the
-// worker re-imports the module for each one.
+// Unique per ATTEMPT, not just per run: retries re-run this spec against the same server DB,
+// and a title surviving an earlier attempt makes the second attempt see two rows and fail its own uniqueness assertions (a module-level counter resets per attempt — the worker re-imports the module for each one).
 let attemptNo = 0;
 const PARENT = () => `E2E rooted parent ${RUN}-${++attemptNo}`;
 const CHILD = () => `E2E rooted child ${RUN}-${++attemptNo}`;
@@ -44,10 +37,8 @@ test("capture → status-cell sweep-complete → undo → palette-move → title
   // The ULIDs ride the row-menu testids — the handle for everything below.
   const childId = (await childRow.getByTestId(/^row-menu-/).getAttribute("data-testid"))!.replace("row-menu-", "");
 
-  // --- Sweep: completing the parent through the STATUS cell (the only
-  // completion gesture) hits the server's
-  // open_children conflict; the prompt offers the sweep; confirming
-  // finishes the subtree.
+  // --- Sweep: completing the parent through the STATUS cell (the only completion gesture)
+  // hits the server's open_children conflict; the prompt offers the sweep; confirming finishes the subtree.
   await parentRow.getByLabel(`Status of ${parentTitle}`).click();
   await page.getByRole("menuitem", { name: "Done", exact: true }).click();
   await page.getByTestId("sweep-prompt").waitFor();
@@ -112,9 +103,8 @@ test("a resized column survives a hard reload (persisted widths)", async ({ page
 });
 
 test("the trailing controls rail stays pinned to the scrollport's right edge while the table overflows", async ({ page }) => {
-  // The sticky rail: the ⋮ menu + root button
-  // must never scroll off with the table. jsdom can't prove stickiness
-  // (no layout) — this is the real-browser check.
+  // The sticky rail: the ⋮ menu + root button must never scroll off with the table. jsdom
+  // can't prove stickiness (no layout) — this is the real-browser check.
   await openApp(page);
   await page.goto("/#/tree");
 
@@ -127,9 +117,8 @@ test("the trailing controls rail stays pinned to the scrollport's right edge whi
   await expect.poll(async () => rail.evaluate((el) => getComputedStyle(el).right)).toBe("0px");
   expect(await cell.evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
 
-  // The default column set overflows a 1280px viewport — the wrapper (not
-  // the page) scrolls, so the rail's right edge stays flush with the
-  // wrapper's right edge …
+  // The default column set overflows a 1280px viewport — the wrapper (not the page) scrolls,
+  // so the rail's right edge stays flush with the wrapper's right edge …
   const pinned = async () => {
     const c = (await scroller.boundingBox())!;
     const r = (await rail.boundingBox())!;
@@ -167,9 +156,8 @@ test("the trailing controls rail stays pinned to the scrollport's right edge whi
 });
 
 test("the rail floats at the view's right edge when the table is narrower than the viewport", async ({ page }) => {
-  // Sticky alone pins the rail to the TABLE's own right edge — right while
-  // the columns overflow; on a wide viewport the table spans the
-  // scrollport, so the rail lands at the VIEW's edge either way.
+  // Sticky alone pins the rail to the TABLE's own right edge — right while the columns
+  // overflow; on a wide viewport the table spans the scrollport, so the rail lands at the VIEW's edge either way.
   await openApp(page);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/#/tree");
@@ -178,10 +166,8 @@ test("the rail floats at the view's right edge when the table is narrower than t
   const rail = page.locator("thead th").last();
   const table = page.locator("table");
 
-  // Polled: the columns land over a frame or two once the dataset does.
-  // Nothing overflows at this width — a rail stranded where the table
-  // stopped looks identical here, so the flush check below
-  // is what distinguishes spanning the scrollport from merely being sticky.
+  // Polled: the columns land over a frame or two once the dataset does. Nothing overflows at
+  // this width — a rail stranded where the table stopped looks identical here, so the flush check is what distinguishes spanning the scrollport from merely being sticky.
   await expect.poll(async () => scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 
   const flush = async () => {
@@ -196,9 +182,8 @@ test("the rail floats at the view's right edge when the table is narrower than t
 });
 
 test("the tree table always fills the viewport height — rows scroll inside; the window never does", async ({ page }) => {
-  // Full-height table: the table area is 100% of
-  // the available height even with few rows, so the row scrollbar lives at
-  // the table's own right/bottom edge — not the window's.
+  // Full-height table: the table area is 100% of the available height even with few rows, so
+  // the row scrollbar lives at the table's own right/bottom edge — not the window's.
   await openApp(page);
   await page.goto("/#/tree");
   const scroller = page.getByTestId("tree-scroll");
@@ -224,9 +209,9 @@ test("the tree table always fills the viewport height — rows scroll inside; th
   await windowNeverScrolls();
 
   // Overflow the table vertically — enough rows to pass the viewport.
-  // Each capture waits for the composer to clear (the save settled):
-  // filling over an in-flight save swallows the next line — the same
-  // lesson the filter test documents.
+
+  // Each capture waits for the composer to clear (the save settled): filling over an in-flight
+  // save swallows the next line — the same lesson the filter test documents.
   for (let i = 0; i < 25; i++) {
     await capture(page, `E2E fullheight ${RUN}-${i}`);
   }
@@ -249,14 +234,11 @@ test("a rooted view survives a hard reload — the root is the URL", async ({ pa
   const childTitle = CHILD();
   const grandTitle = GRAND();
 
-  // Titles carry a per-run suffix, but the ULID is the only truly unique
-  // handle — so the flow below reads ids off rows and never keys a locator
-  // on a title that another spec could in principle share.
+  // Titles carry a per-run suffix, but the ULID is the only truly unique handle — the flow
+  // below reads ids off rows and never keys a locator on a title another spec could share.
   await page.goto("/#/tree");
-  // Three levels, because the assertion that matters is that an ANCESTOR
-  // crumb steps up one level. With two levels the only crumb above the root
-  // is the root itself (bold, inert), so there would be nothing to click and
-  // the trail would be indistinguishable from a single exit button.
+  // Three levels, because the assertion that matters is that an ANCESTOR crumb steps up one
+  // level. With two levels the only crumb above the root is the root itself (bold, inert), so there would be nothing to click and the trail would be indistinguishable from a single exit button.
   await page.getByTestId("quick-add-textarea").fill(`${parentTitle}\n\t${childTitle}\n\t\t${grandTitle}`);
   await page.getByTestId("confirm-bulk-add").click();
 
@@ -276,26 +258,17 @@ test("a rooted view survives a hard reload — the root is the URL", async ({ pa
   const parentId = (await parentRow.getByTestId(/^row-menu-/).getAttribute("data-testid"))!.replace("row-menu-", "");
   await parentRow.getByTestId(/^row-root-/).click();
   await expect(page).toHaveURL(new RegExp(`root=${parentId}`));
-  // The rooted world is the subtree. The trail's ROOT crumb names the same
-  // task as the row does, so row assertions are scoped to task-row — a bare
-  // title match would be satisfied by the breadcrumb and could not tell the
-  // two apart.
+  // The rooted world is the subtree. The trail's ROOT crumb names the same task as the row, so
+  // row assertions are scoped to task-row — a bare title match would be satisfied by the breadcrumb and could not tell the two apart.
   await expect(page.getByTestId("breadcrumb-root")).toHaveText(parentTitle);
   await expect(page.locator(row(parentTitle))).toHaveCount(1);
   await expect(page.locator(row(childTitle))).toHaveCount(1);
-  // The grandchild hangs off the CHILD, so it is deeper than the child —
-  // that ancestry is the property worth pinning. A collapsed subtree never
-  // emits its rows at all (flattenVisible), so this cannot be a visibility
-  // check: with nothing collapsed the grandchild is legitimately on screen
-  // at depth 2.
+  // The grandchild hangs off the CHILD, so it is deeper than the child — that ancestry is the
+  // property worth pinning. A collapsed subtree never emits its rows at all (flattenVisible), so this cannot be a visibility check.
   await expect(page.locator(row(grandTitle))).toHaveAttribute("data-depth", "2");
 
-  // --- To get an ANCESTOR crumb you must root at a node that HAS one, and
-  // the root button only exists on tasks with children (a leaf has nothing
-  // to root at). So the entry point is the CHILD: that makes the parent an
-  // ancestor crumb, which is the case a flat bar could never serve — with
-  // only "back to everything", stepping up one level means leaving the
-  // subtree entirely.
+  // --- To get an ANCESTOR crumb you must root at a node that HAS one, and the root button only
+  // exists on tasks with children, so the entry point is the CHILD — making the parent an ancestor crumb, the case a flat bar could never serve (stepping up one level would mean leaving the subtree entirely).
   await childRow.getByTestId(/^row-root-/).click();
   await expect(page).toHaveURL(new RegExp(`root=${childId}`));
   await expect(page.getByTestId("breadcrumb-root")).toHaveText(childTitle);
@@ -318,9 +291,8 @@ test("a rooted view survives a hard reload — the root is the URL", async ({ pa
   await expect(page).toHaveURL(new RegExp(`root=${childId}`));
   await expect(page.getByTestId("breadcrumb-root")).toHaveText(childTitle);
 
-  // --- The root IS the address bar: a hard reload re-reads it, which is
-  // the whole reason it lives in the URL. Re-rooting to the parent first, so
-  // the reload has a root worth keeping.
+  // --- The root IS the address bar: a hard reload re-reads it, which is the whole reason it
+  // lives in the URL. Re-rooting to the parent first, so the reload has a root worth keeping.
   await page.getByTestId(`breadcrumb-${parentId}`).click();
   await expect(page).toHaveURL(new RegExp(`root=${parentId}`));
   await page.reload();
@@ -360,9 +332,9 @@ test("search and filters stack live — query + status funnel compose", async ({
   await openApp(page);
 
   // Two distinguishable captures.
-  // Wait for the INPUT to clear, not just the row: the store lands the row
-  // mid-save, but the composer clears the input only when the save fully
-  // settles — typing into that window gets erased by the clear.
+
+  // Wait for the INPUT to clear, not just the row: the store lands the row mid-save, but the
+  // composer clears the input only when the save fully settles — typing into that window gets erased by the clear.
   await page.goto("/#/tree");
   const textarea = page.getByTestId("quick-add-textarea");
   await textarea.fill(`E2E filter alpha ${RUN}`);
@@ -385,8 +357,9 @@ test("search and filters stack live — query + status funnel compose", async ({
   await expect(page.getByTestId("tree-no-matches")).toBeVisible();
   await expect(page.getByTestId("sort-title")).toBeVisible();
 
-  // Back to Todo: the query was live the whole time — alpha returns.
-  await page.getByRole("option", { name: "Todo" }).click();
+  // Back to Backlog (where captures land): the query was live the whole
+  // time — alpha returns.
+  await page.getByRole("option", { name: "Backlog" }).click();
   await expect(page.locator(row(`E2E filter alpha ${RUN}`))).toBeVisible();
   await expect(page.locator(row(`E2E filter beta ${RUN}`))).toHaveCount(0);
 
@@ -450,9 +423,8 @@ test("the title modal keeps focus when the row menu returns focus late", async (
   await openApp(page);
   await page.goto("/#/tree");
 
-  // The row menu's popover restores focus to its trigger ~10ms after it
-  // closes — after the modal's own autofocus pass (the real race the
-  // jsdom tests can only simulate). The title input must win.
+  // The row menu's popover restores focus to its trigger ~10ms after it closes — after the
+  // modal's own autofocus pass (the real race the jsdom tests can only simulate). The title input must win.
   const menu = page.locator('tbody tr[data-testid="task-row"] [data-testid^="row-menu-"]').first();
   const menuId = (await menu.getAttribute("data-testid"))!;
   await menu.click();

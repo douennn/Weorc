@@ -6,9 +6,8 @@ import { stubBindings } from "@/test/bindingsStub";
 import { goalsPageStubs } from "@/test/dataset";
 import { routes } from "@/routes";
 
-// The goals page composes the list mode: page-owned header (create), the
-// card view over store reads, and the write seam that keeps the modal open
-// until a create actually lands.
+// The goals page composes the list mode: page-owned header (create), the card view over store
+// reads, and the write seam that keeps the modal open until a create actually lands.
 
 describe("GoalsPage", () => {
   it("renders the list mode: header plus the store's goal cards", async () => {

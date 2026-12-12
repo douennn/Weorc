@@ -1,10 +1,7 @@
 version: "3"
 
-# Vars consumed by the wails template tasks (build/Taskfile.yml,
-# build/<os>/Taskfile.yml): outputs land in bin/<APP_NAME> and the Linux
-# .desktop entry derives from APP_NAME, so the binary name and
-# build/config.yml's info.* are set together.
-# PACKAGE_MANAGER/VITE_PORT/GOOS mirror the template's root vars.
+# Vars consumed by the wails template tasks: outputs land in bin/<APP_NAME> and the Linux
+# .desktop entry derives from APP_NAME, so the binary name and build/config.yml's info.* are set together; PACKAGE_MANAGER/VITE_PORT/GOOS mirror the template's root vars.
 vars:
   APP_NAME: "weorc"
   BIN_DIR: "bin"
@@ -12,10 +9,8 @@ vars:
   VITE_PORT: "{{.WAILS_VITE_PORT | default 9245}}"
   GOOS: "{{.GOOS | default OS}}"
 
-# The committed .env flips go-task's env-precedence experiment for both
-# runners (system task + wails3's embedded fork) — without it an ambient
-# GOOS/CGO_ENABLED export overrides the template's task env and cross-wires
-# a build. See the comment in .env.
+# The committed .env flips go-task's env-precedence experiment for both runners (system task +
+# wails3's embedded fork) — without it an ambient GOOS/CGO_ENABLED export overrides the template's task env and cross-wires a build. See the comment in .env.
 includes:
   common: ./build/Taskfile.yml
   windows: ./build/windows/Taskfile.yml
@@ -26,10 +21,8 @@ tasks:
     desc: go vet the app (package main compiles the SPA embed — build:web first)
     deps: [build:web]
     cmds:
-      # Both ./... gates here (vet, test:go) walk frontend/node_modules: npm
-      # deps can ship Go source (flatted does — one stdlib-only file). A red
-      # gate naming a node_modules path is a dependency problem, not this
-      # repo's; golangci-lint excludes the same path (.golangci.yaml).
+      # Both ./... gates here (vet, test:go) walk frontend/node_modules: npm deps can ship Go
+      # source (flatted does). A red gate naming a node_modules path is a dependency problem, not this repo's; golangci-lint excludes the same path.
       - go vet ./...
 
   test:go:
@@ -37,21 +30,18 @@ tasks:
     deps: [build:web]
     cmds:
       - go test ./...
-      # The server tag compiles run_server.go/run_server_test.go — the
-      # default ./... run above excludes them (package main only; the tag
-      # touches nothing else).
+      # The server tag compiles run_server.go/run_server_test.go — the default ./... run above
+      # excludes them (package main only; the tag touches nothing else).
       - go test -tags server .
-      # The production tag drops seed_dev.go: the shipper registers no seed
-      # hook, so its seed argument is inert. This run proves package main
-      # still compiles under the release flags with nothing to leak.
+      # The production tag drops seed_dev.go: the shipper registers no seed hook, so its seed
+      # argument is inert; this run proves package main still compiles under the release flags.
       - go test -tags production .
 
   test:web:
     desc: Vitest web tests
     dir: frontend
-    # Fresh bindings: the stub vi.mocks the generated module by path and
-    # tests import its types — a stale copy would test yesterday's
-    # contract. The same single execution build:web waits on.
+    # Fresh bindings: the stub vi.mocks the generated module by path and tests import its types
+    # — a stale copy would test yesterday's contract (the same single execution build:web waits on).
     deps: [install:web, common:generate:bindings]
     cmds:
       - npm run test
@@ -91,13 +81,8 @@ tasks:
   coverage:
     desc: Go test coverage with per-package floors (fails below)
     deps: [build:web]
-    # Floors sit ~2 points under the baseline (repo 72.2, db 72.0,
-    # services 42.5, root 25.0) so they catch tests being lost, not headroom. Coverage
-    # is deterministic, unlike the bench numbers — it can gate without
-    # false reds. models/utilities/flatted are excluded:
-    # types-and-sentinels or template noise, no logic to cover. The
-    # per-package numbers are method-blind — TestEveryServiceMethodIsTested
-    # covers that hole for the services.
+    # Floors sit ~2 points under the baseline so they catch tests being lost, not headroom;
+    # coverage is deterministic (unlike bench numbers) so it can gate without false reds; models/utilities/flatted are excluded as types-and-sentinels or template noise (per-package numbers are method-blind — TestEveryServiceMethodIsTested covers services).
     cmds:
       - |
         out=$(mktemp)
@@ -132,12 +117,8 @@ tasks:
           }
         ' "$out"
 
-  # Checksummed npm install: the template's install task never reports
-  # up-to-date (bare-directory `generates: node_modules` can't satisfy the
-  # status check), so reaching it directly would npm-install on every run.
-  # This wrapper gates it on the lockfile instead, and `run: once`
-  # collapses the parallel paths (test:go -> build:web and test:web) so
-  # two npm installs can't race the same node_modules.
+  # Checksummed npm install: the template's install task never reports up-to-date (a
+  # bare-directory `generates:` can't satisfy the status check), so this wrapper gates it on the lockfile; `run: once` collapses the parallel paths so two npm installs can't race node_modules.
   install:web:
     desc: Install frontend npm dependencies (checksummed)
     run: once
@@ -151,15 +132,8 @@ tasks:
 
   build:web:
     desc: Build the SPA into frontend/dist (the embed source)
-    # Checksummed: one SPA build per source change. frontend/dist is
-    # gitignored (wails template convention), so every Go compile task
-    # declares this dep — fresh checkouts build the embed first.
-    # One evaluation per task run: vet, test, lint and e2e all reach it.
-    # Bindings regenerate first: tsc (tsconfig.app.json includes
-    # bindings/) is the gate that catches Go↔TS shape drift, so it must
-    # see freshly generated types, not the committed copies. Deps
-    # complete before cmds, so the -clean regeneration cannot race the
-    # bundler read (the #4637 failure mode).
+    # Checksummed: one SPA build per source change (frontend/dist is gitignored, so every Go
+    # compile task declares this dep); bindings regenerate first because tsc is the gate catching Go↔TS shape drift — deps complete before cmds, so the -clean regeneration cannot race the bundler read (the #4637 failure mode).
     run: once
     deps: [install:web, common:generate:bindings]
     sources:
@@ -181,11 +155,8 @@ tasks:
     cmds:
       - cd frontend && npm run build
 
-  # --- wails lifecycle: the root dispatch tasks the wails3 CLI routes into
-  # (wails3 build → {{.GOOS}}:build → build/<os> pipeline; wails3 package and
-  # wails3 run likewise). The local dev loop is `wails3 dev` — its steps live
-  # in build/ (config.yml dev_mode + build/Taskfile.yml), not here: a
-  # Vite-origin page cannot call bindings.
+  # --- wails lifecycle: the root dispatch tasks the wails3 CLI routes into (build/package/run),
+  # and the local dev loop is `wails3 dev` — its steps live in build/, not here (a Vite-origin page cannot call bindings).
 
   build:
     desc: Production build through the wails pipeline (tidy -> frontend+bindings -> icons -> .desktop -> go build -tags production)
@@ -216,9 +187,8 @@ tasks:
         msg: "wails3 not found — install the pinned version: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0"
     cmds:
       - |
-        # A stale shell (old tmux pane) misses the session's display env and
-        # the window cannot open without a Wayland socket name — recover it
-        # from the runtime dir before handing over to wails.
+        # A stale shell misses the session's display env and the window cannot open without a
+        # Wayland socket name — recover it from the runtime dir before handing over to wails.
         if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -d "${XDG_RUNTIME_DIR:-}" ]; then
           for sock in "$XDG_RUNTIME_DIR"/wayland-*; do
             if [ -S "$sock" ]; then
@@ -237,13 +207,8 @@ tasks:
         msg: "wails3 not found — install the pinned version: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0"
     cmds:
       - |
-        # The same wails dev loop as `task dev`, flipped to the server tag:
-        # -tags reaches the blocking build as EXTRA_TAGS (bin/weorc becomes
-        # the headless server), wails' watcher rebuilds+restarts it on Go
-        # edits, and wails points the app at Vite (FRONTEND_DEVSERVER_URL)
-        # so a browser on this server's origin — same-origin bindings —
-        # gets HMR. WAILS_SERVER_HOST widens the bind; no auth, so this is
-        # for trusted networks.
+        # The same wails dev loop as `task dev`, flipped to the server tag: -tags reaches the
+        # blocking build as EXTRA_TAGS (bin/weorc becomes the headless server), wails' watcher rebuilds+restarts on Go edits, and wails points the app at Vite for same-origin HMR; WAILS_SERVER_HOST widens the bind — no auth, trusted networks only.
         export WAILS_SERVER_HOST="${WAILS_SERVER_HOST:-0.0.0.0}"
         exec wails3 dev -tags server
 

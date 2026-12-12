@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { notifications } from "@mantine/notifications";
 import { renderWithRouter } from "@/test/render";
@@ -7,12 +7,11 @@ import { stubBindings } from "@/test/bindingsStub";
 import { datasetStubs, TASK } from "@/test/dataset";
 import { routes } from "@/routes";
 import { resetUpdater, useUpdater } from "@/lib/updater";
+import { localeName, resetLocale, saveLocale, useLocaleStore } from "@/lib/locale";
 import type { Status, TaskRecord } from "@/lib/types";
 
-// The updater's event bus is mocked: these tests drive the row through the
-// store's state, while lib/updater's own suite pins the event wiring. The
-// mock's On registrations double as the bus the dev simulator dispatches
-// through — the real runtime wires window._wails to exactly these.
+// The updater's event bus is mocked: these tests drive the row through the store's state,
+// while lib/updater's own suite pins the event wiring; the mock's On registrations double as the bus the dev simulator dispatches through — the real runtime wires window._wails to exactly these.
 const { emit, handlers } = vi.hoisted(() => ({
   emit: vi.fn(),
   handlers: new Map<string, (e: unknown) => void>(),
@@ -32,37 +31,34 @@ vi.mock("@wailsio/runtime", () => ({
   },
 }));
 
-// The settings page composes the statuses section over a stateful
-// in-test backend: reads answer the current lists, writes mutate them
-// (with the server's guards), and every flow runs through the real api
-// client and the real store refresh.
+// The settings page composes the statuses section over a stateful in-test backend: reads
+// answer the current lists, writes mutate them (with the server's guards), and every flow runs through the real api client and the real store refresh.
 
 
-const TODO: Status = { id: "s-todo", name: "Todo", type: "open", rank: 1, blocking: false };
-const DOING: Status = { id: "s-doing", name: "Doing", type: "open", rank: 2, blocking: false };
-const ON_HOLD: Status = { id: "s-hold", name: "On hold", type: "open", rank: 3, blocking: true };
-const DONE: Status = { id: "s-done", name: "Done", type: "done", rank: 4, blocking: false };
+const BACKLOG: Status = { id: "s-backlog", name: "Backlog", type: "backlog", rank: 1, blocking: false };
+const TODO: Status = { id: "s-todo", name: "Todo", type: "open", rank: 2, blocking: false };
+const DOING: Status = { id: "s-doing", name: "Doing", type: "open", rank: 3, blocking: false };
+const ON_HOLD: Status = { id: "s-hold", name: "On hold", type: "open", rank: 4, blocking: true };
+const DONE: Status = { id: "s-done", name: "Done", type: "done", rank: 5, blocking: false };
 
 function heldTask(id: string): TaskRecord {
   return { ...TASK, id, status_id: ON_HOLD.id, status_name: ON_HOLD.name };
 }
 
-// The in-test statuses backend. Guards mirror the server: case-insensitive
-// duplicate names refuse with the field envelope, the last live status of
-// a rules-critical type refuses archiving with the 409 copy, restore
-// refuses a live name collision.
+// The in-test statuses backend. Guards mirror the server: case-insensitive duplicate names
+// refuse with the field envelope, the last live status of a rules-critical type refuses archiving with the 409 copy, restore refuses a live name collision.
 function statusBackend() {
-  let live: Status[] = [TODO, DOING, ON_HOLD, DONE];
+  let live: Status[] = [BACKLOG, TODO, DOING, ON_HOLD, DONE];
   let archived: Status[] = [];
   let nextRank = live.length + 1;
   let nextId = 100;
 
   return {
     ListStatuses: () => ({ statuses: [...live], archived: [...archived] }),
-    CreateStatus: (req: { name: string; type: Status["type"]; blocking: boolean }) => {
-      if (req.blocking && req.type !== "open") {
+    CreateStatus: (req: { name: string; type: Status["type"]; blocking: boolean; description?: string; color?: string }) => {
+      if (req.blocking && req.type !== "open" && req.type !== "backlog") {
         return {
-          refusal: { code: "validation", message: "only an open status can block", field: "blocking" },
+          refusal: { code: "validation", message: "only an open or backlog status can block", field: "blocking" },
         };
       }
       if (live.some((s) => s.name.toLowerCase() === req.name.toLowerCase())) {
@@ -93,9 +89,12 @@ function statusBackend() {
       const target = live.find((s) => s.id === id);
       if (!target) return { refusal: { code: "not_found", message: "no such status" } };
       const count = live.filter((s) => s.type === target.type).length;
-      if (target.type !== "cancelled" && count <= 1) {
+      // The server guards the capture target (backlog) and the completion target (done); open
+      // and cancelled resolve nothing, so they archive down to zero.
+      const guarded = target.type === "backlog" || target.type === "done";
+      if (guarded && count <= 1) {
         const copy: Record<string, string> = {
-          open: "The last Open status can't be archived — new tasks start there",
+          backlog: "The last Backlog status can't be archived — new tasks start there",
           done: "The last Done status can't be archived — completions write it",
         };
         return { refusal: { code: "last_of_type", message: copy[target.type] } };
@@ -134,9 +133,8 @@ function settingsStubs(tasks: TaskRecord[] = []) {
   };
 }
 
-// hostEventBus points the dev simulator's dispatch at the mocked runtime's
-// handler map — the same wiring the real window._wails gets — and returns
-// the restore.
+// hostEventBus points the dev simulator's dispatch at the mocked runtime's handler map —
+// the same wiring the real window._wails gets — and returns the restore.
 function hostEventBus(): () => void {
   const w = window as unknown as { _wails?: unknown };
   w._wails = {
@@ -207,9 +205,8 @@ describe("SettingsPage — updates row", () => {
       // in production — the simulator exists exactly where it was asked for.
       await user.click(screen.getByTestId("simulate-update"));
       await user.click(await screen.findByTestId("simulate-available"));
-      // The consent prompt resolves through a settings read before it can
-      // render; the chain lands outside the click's act window, so drain
-      // it inside act or the notification's store write never flushes.
+      // The consent prompt resolves through a settings read before it can render; the chain
+      // lands outside the click's act window, so drain it inside act or the notification's store write never flushes.
       await act(async () => {});
 
       // Ask-first is the default: the event renders the prompt before the
@@ -334,6 +331,22 @@ describe("SettingsPage — update consent", () => {
 });
 
 describe("SettingsPage", () => {
+  it("splits task style left and application settings right", async () => {
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    const statuses = screen.getByTestId("statuses-section");
+    const locale = screen.getByTestId("locale-section");
+    const updates = screen.getByTestId("updates-section");
+
+    // Two columns: task style first (left); language and updates share the right one.
+    expect(statuses.parentElement).not.toBe(locale.parentElement);
+    expect(updates.parentElement).toBe(locale.parentElement);
+    expect(statuses.compareDocumentPosition(locale) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("renders the statuses rows and keeps the nav link un-rooted", async () => {
     stubBindings(settingsStubs());
 
@@ -372,7 +385,94 @@ describe("SettingsPage", () => {
       name: "Waiting",
       type: "open",
       blocking: false,
+      description: "",
+      color: "",
     });
+  });
+
+  it("the lifecycle select lists the axis in order — Backlog first", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    await user.click(screen.getByTestId("add-status"));
+    await user.click(screen.getByTestId("status-type"));
+    const options = await screen.findAllByTestId(/^status-type-option-/);
+    expect(options.map((o) => o.getAttribute("data-testid"))).toEqual([
+      "status-type-option-backlog",
+      "status-type-option-open",
+      "status-type-option-done",
+      "status-type-option-cancelled",
+    ]);
+  });
+
+  it("the form carries description and color — Default clears back to derived", async () => {
+    const user = userEvent.setup();
+    const { CatalogService } = stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("page-settings");
+
+    // A new status with both presentation fields written through.
+    await user.click(screen.getByTestId("add-status"));
+    await user.type(screen.getByTestId("status-name"), "Waiting");
+    await user.type(screen.getByTestId("status-description"), "Second pair of eyes");
+    // The field carries the derived paint, so a typed hex replaces it.
+    let color = screen.getByTestId("status-color") as HTMLInputElement;
+    await user.type(color, "#12ab34", { initialSelectionStart: 0, initialSelectionEnd: color.value.length });
+    await user.click(screen.getByTestId("status-save"));
+    await waitFor(() =>
+      expect(CatalogService.CreateStatus).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Waiting", description: "Second pair of eyes", color: "#12ab34" }),
+      ),
+    );
+
+    // Editing it: Default clears the color back to the derived lifecycle paint.
+    await user.click(screen.getByTestId("status-edit-s-backlog"));
+    color = screen.getByTestId("status-color") as HTMLInputElement;
+    await user.type(color, "#abcdef", { initialSelectionStart: 0, initialSelectionEnd: color.value.length });
+    await user.click(screen.getByTestId("status-color-default"));
+    expect(screen.getByTestId("status-color")).toHaveValue("#7950f2");
+    await user.click(screen.getByTestId("status-save"));
+    await waitFor(() =>
+      expect(CatalogService.UpdateStatus).toHaveBeenCalledWith(
+        "s-backlog",
+        expect.objectContaining({ color: "" }),
+      ),
+    );
+  });
+
+  it("the color field reflects the current color — the custom hex or the derived paint", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+    renderWithRouter(routes, ["/settings"]);
+    // Mantine's own preview swatch in the field's left section — the
+    // overlay span carrying the inline paint.
+    const swatchColor = (inputTestId: string) => {
+      const swatch = screen.getByTestId(inputTestId).parentElement?.querySelector(".mantine-ColorSwatch-root");
+      return [...(swatch?.querySelectorAll("span") ?? [])].find((s) => s.style.backgroundColor);
+    };
+
+    // Derived (an open status): the field carries the paint it resolves
+    // to, so the picker opens on it — value and preview both.
+    await user.click(await screen.findByTestId("status-edit-s-doing"));
+    expect(screen.getByTestId("status-color")).toHaveValue("#228be6");
+    // jsdom's computed style normalizes colors to rgb(): #228be6 → rgb(34, 139, 230).
+    expect(swatchColor("status-color")).toHaveStyle({ backgroundColor: "rgb(34, 139, 230)" });
+    await user.click(screen.getByTestId("status-cancel"));
+
+    // Custom: a hex set and saved carries into the reopened form as both
+    // the value and the preview.
+    await user.click(await screen.findByTestId("status-edit-s-todo"));
+    const color = screen.getByTestId("status-color") as HTMLInputElement;
+    await user.type(color, "#12ab34", { initialSelectionStart: 0, initialSelectionEnd: color.value.length });
+    await user.click(screen.getByTestId("status-save"));
+    await waitFor(() => expect(screen.queryByTestId("status-form")).toBeNull());
+    await user.click(await screen.findByTestId("status-edit-s-todo"));
+    expect(screen.getByTestId("status-color")).toHaveValue("#12ab34");
+    expect(swatchColor("status-color")).toHaveStyle({ backgroundColor: "rgb(18, 171, 52)" }); // #12ab34
   });
 
   it("a duplicate name refuses inline on the name field — the draft stays open", async () => {
@@ -434,6 +534,11 @@ describe("SettingsPage", () => {
     await user.click(screen.getByTestId("status-blocking"));
     expect(screen.getByTestId("status-blocking")).toBeChecked();
 
+    // …and Backlog keeps it enabled — a holding-capable lifecycle.
+    await user.click(screen.getByTestId("status-type"));
+    await user.click(await screen.findByTestId("status-type-option-backlog"));
+    expect(screen.getByTestId("status-blocking")).not.toBeDisabled();
+
     // …and Cancelled locks and clears it too — blocking lives on open only.
     await user.click(screen.getByTestId("status-type"));
     await user.click(await screen.findByTestId("status-type-option-cancelled"));
@@ -453,13 +558,13 @@ describe("SettingsPage", () => {
 
     expect(await screen.findByTestId("archive-dialog")).toBeInTheDocument();
     expect(screen.getByText("2 tasks will move to")).toBeInTheDocument();
-    // The picker opens on the create-default: the non-blocking todo.
-    expect(screen.getByTestId("archive-target")).toHaveValue("Todo");
+    // The picker opens on the create-default: the non-blocking backlog.
+    expect(screen.getByTestId("archive-target")).toHaveValue("Backlog");
 
     await user.click(screen.getByTestId("archive-confirm"));
 
     await waitFor(() => expect(screen.queryByTestId("status-row-s-hold")).not.toBeInTheDocument());
-    expect(CatalogService.ArchiveStatus).toHaveBeenCalledWith("s-hold", "s-todo");
+    expect(CatalogService.ArchiveStatus).toHaveBeenCalledWith("s-hold", "s-backlog");
     expect(screen.getByTestId("archived-toggle")).toHaveTextContent("Archived (1)");
     expect(screen.queryByTestId("archive-dialog")).not.toBeInTheDocument();
   });
@@ -472,9 +577,8 @@ describe("SettingsPage", () => {
     renderWithRouter(routes, ["/settings"]);
     await screen.findByTestId("page-settings");
 
-    // Done is the seeded row's only done-status — completion resolves it,
-    // so the archive refuses with the server's copy: a toast carries it,
-    // and the dialog stays open (it only closes on a landed write).
+    // Done is the seeded row's only done-status — completion resolves it, so the archive
+    // refuses with the server's copy: a toast carries it, and the dialog stays open (it only closes on a landed write).
     await user.click(screen.getByTestId("status-edit-s-done"));
     await user.click(screen.getByTestId("status-archive"));
     await user.click(await screen.findByTestId("archive-confirm"));
@@ -521,9 +625,8 @@ describe("SettingsPage", () => {
     await screen.findByTestId("page-settings");
 
     const grip = screen.getByTestId("status-grip-s-doing");
-    // The exception to the presentation-role rule: this grip answers the
-    // arrow keys, so it keeps button semantics and its tab stop — the one
-    // handle a keyboard user can actually operate.
+    // The exception to the presentation-role rule: this grip answers the arrow keys, so it
+    // keeps button semantics and its tab stop — the one handle a keyboard user can actually operate.
     expect(grip).toHaveAttribute("role", "button");
     expect(grip).toHaveAttribute("tabindex", "0");
     grip.focus();
@@ -531,25 +634,26 @@ describe("SettingsPage", () => {
 
     await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith([
+      "s-backlog",
       "s-doing",
       "s-todo",
       "s-hold",
       "s-done",
     ]);
     await waitFor(() =>
-      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Doing to position 1 of 4"),
+      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Doing to position 2 of 5"),
     );
     const rows = screen.getAllByTestId(/^status-row-/);
-    expect(rows[0]).toHaveAttribute("data-testid", "status-row-s-doing");
+    expect(rows[0]).toHaveAttribute("data-testid", "status-row-s-backlog");
+    expect(rows[1]).toHaveAttribute("data-testid", "status-row-s-doing");
   });
 
   it("a second arrow press while a reorder is in flight is refused — one request, one announcement", async () => {
     const user = userEvent.setup();
     const { CatalogService } = stubBindings(settingsStubs());
 
-    // Hold the first reorder open: the store only holds the new order after
-    // the server answers and the status world refreshes, so a press inside
-    // that window computes from a stale list.
+    // Hold the first reorder open: the store only holds the new order after the server answers
+    // and the status world refreshes, so a press inside that window computes from a stale list.
     let release!: (value: unknown) => void;
     CatalogService.ReorderStatuses.mockImplementation(
       () =>
@@ -566,15 +670,14 @@ describe("SettingsPage", () => {
     await user.keyboard("{ArrowDown}");
     await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
 
-    // The grip is disabled while the write runs, so the second press never
-    // reaches the handler — a stale list would post the same order twice
-    // and the announcement would claim two moves.
+    // The grip is disabled while the write runs, so the second press never reaches the
+    // handler — a stale list would post the same order twice and the announcement would claim two moves.
     await user.keyboard("{ArrowDown}");
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1);
 
-    release({ statuses: [TODO, DOING, ON_HOLD, DONE] });
+    release({ statuses: [BACKLOG, TODO, DOING, ON_HOLD, DONE] });
     await waitFor(() =>
-      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Todo to position 2 of 4"),
+      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Todo to position 3 of 5"),
     );
     // Still one request: the refused press left no trace.
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1);
@@ -586,9 +689,8 @@ describe("SettingsPage", () => {
     renderWithRouter(routes, ["/settings"]);
     await screen.findByTestId("page-settings");
 
-    // jsdom has no layout: stub the rows' rects (insert-band's pattern) so
-    // dnd-kit's collision detection sees a real column to hit — all-zero
-    // rects would collide with nothing and the drop would be a no-op.
+    // jsdom has no layout: stub the rows' rects (insert-band's pattern) so dnd-kit's collision
+    // detection sees a real column to hit — all-zero rects would collide with nothing and the drop would be a no-op.
     screen.getAllByTestId(/^status-row-/).forEach((row, i) => {
       row.getBoundingClientRect = () =>
         ({
@@ -604,21 +706,83 @@ describe("SettingsPage", () => {
         }) as DOMRect;
     });
 
-    // The house pointer path (the tree/board e2e use real drags; here the
-    // sensors run against stubbed rects): press the grip, move past the 8px
-    // activation, land on the first row, release.
+    // The house pointer path (the tree/board e2e use real drags; here the sensors run against
+    // stubbed rects): press the grip, move past the 8px activation, land on the first row, release.
     const grip = screen.getByTestId("status-grip-s-hold");
     fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 20, clientY: 60 });
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 20, clientY: 45 });
+
+    // The drag overlay mirrors the row's testids beside the live row — two matches
+    // mid-drag, one again after the drop.
+    const overlay = screen.getByTestId("status-row-drag-overlay");
+    expect(screen.getAllByTestId("status-row-s-hold")).toHaveLength(2);
+    expect(within(overlay).getByTestId("status-row-s-hold")).toBeInTheDocument();
+    expect(within(overlay).getByTestId("status-grip-s-hold")).toBeInTheDocument();
+    expect(within(overlay).getByText("On hold")).toBeInTheDocument();
+    expect(within(overlay).getByText("Holds subtree")).toBeInTheDocument();
+
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 20, clientY: 10 });
     fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, clientX: 20, clientY: 10 });
 
     await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith([
       "s-hold",
+      "s-backlog",
       "s-todo",
       "s-doing",
       "s-done",
     ]);
+    expect(screen.queryByTestId("status-row-drag-overlay")).toBeNull();
+  });
+});
+
+describe("SettingsPage — locale section", () => {
+  afterEach(() => {
+    localStorage.removeItem("weorc.locale");
+    resetLocale();
+  });
+
+  it("lists languages by name, with the current one selected", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    const input = await screen.findByTestId<HTMLInputElement>("locale-input");
+
+    // The pref's tag renders as its language name, never the code.
+    expect(input).toHaveValue(localeName(navigator.language || "en"));
+    expect(screen.getByText(/Default: .* \(OS language\)\./)).toBeInTheDocument();
+
+    await user.click(input);
+    expect(await screen.findByRole("option", { name: "British English" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "German (Germany)" })).toBeInTheDocument();
+  });
+
+  it("picking a language writes the tag through", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    const input = await screen.findByTestId<HTMLInputElement>("locale-input");
+
+    await user.click(input);
+    await user.click(await screen.findByRole("option", { name: "German (Germany)" }));
+
+    await waitFor(() => expect(document.documentElement.lang).toBe("de-DE"));
+    expect(useLocaleStore.getState().locale).toBe("de-DE");
+    await waitFor(() => expect(input).toHaveValue("German (Germany)"));
+  });
+
+  it("a stored tag outside the common list still shows by name", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+    saveLocale("ca-ES");
+
+    renderWithRouter(routes, ["/settings"]);
+    const input = await screen.findByTestId<HTMLInputElement>("locale-input");
+    expect(input).toHaveValue("Catalan (Spain)");
+
+    await user.click(input);
+    expect(await screen.findByRole("option", { name: "Catalan (Spain)" })).toBeInTheDocument();
   });
 });

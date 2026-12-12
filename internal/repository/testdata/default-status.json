@@ -1,0 +1,77 @@
+{
+  "cases": [
+    {
+      "name": "only backlog counts",
+      "exclude": "",
+      "statuses": [
+        { "id": "s-open", "name": "Doing", "type": "open", "rank": 1, "blocking": false },
+        { "id": "s-backlog", "name": "Backlog", "type": "backlog", "rank": 2, "blocking": false }
+      ],
+      "want": "s-backlog"
+    },
+    {
+      "name": "non-blocking preferred over a lower-ranked blocking row",
+      "exclude": "",
+      "statuses": [
+        { "id": "s-hold", "name": "On hold", "type": "backlog", "rank": 1, "blocking": true },
+        { "id": "s-todo", "name": "Todo", "type": "backlog", "rank": 2, "blocking": false }
+      ],
+      "want": "s-todo"
+    },
+    {
+      "name": "lowest rank among the non-blocking",
+      "exclude": "",
+      "statuses": [
+        { "id": "s-block", "name": "Blocked", "type": "backlog", "rank": 1, "blocking": true },
+        { "id": "s-b", "name": "Doing", "type": "backlog", "rank": 3, "blocking": false },
+        { "id": "s-a", "name": "Todo", "type": "backlog", "rank": 2, "blocking": false }
+      ],
+      "want": "s-a"
+    },
+    {
+      "name": "all blocking falls to the lowest rank",
+      "exclude": "",
+      "statuses": [
+        { "id": "s-hi", "name": "Wait high", "type": "backlog", "rank": 5, "blocking": true },
+        { "id": "s-lo", "name": "Wait low", "type": "backlog", "rank": 2, "blocking": true }
+      ],
+      "want": "s-lo"
+    },
+    {
+      "name": "archived rows never win",
+      "exclude": "",
+      "statuses": [
+        { "id": "s-old", "name": "Old backlog", "type": "backlog", "rank": 1, "blocking": false, "archived": true },
+        { "id": "s-live", "name": "Backlog", "type": "backlog", "rank": 2, "blocking": false }
+      ],
+      "want": "s-live"
+    },
+    {
+      "name": "the excluded row (the one being archived) is skipped",
+      "exclude": "s-going",
+      "statuses": [
+        { "id": "s-going", "name": "Retiring", "type": "backlog", "rank": 1, "blocking": false },
+        { "id": "s-stays", "name": "Backlog", "type": "backlog", "rank": 2, "blocking": false }
+      ],
+      "want": "s-stays"
+    },
+    {
+      "name": "equal ranks break by ASCII name order",
+      "exclude": "",
+      "statuses": [
+        { "id": "s-beta", "name": "Beta", "type": "backlog", "rank": 1, "blocking": false },
+        { "id": "s-alpha", "name": "Alpha", "type": "backlog", "rank": 1, "blocking": false }
+      ],
+      "want": "s-alpha"
+    },
+    {
+      "name": "no live backlog resolves to nothing",
+      "exclude": "",
+      "statuses": [
+        { "id": "s-done", "name": "Done", "type": "done", "rank": 1, "blocking": false },
+        { "id": "s-cancel", "name": "Abandoned", "type": "cancelled", "rank": 2, "blocking": false }
+      ],
+      "want": null
+    }
+  ]
+}

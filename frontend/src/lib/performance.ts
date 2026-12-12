@@ -1,20 +1,10 @@
-// Performance-page aggregation: pure functions over the store's slices.
-// Every number the page shows derives here — no fetches, no store reads
-// (the hook composes these), so the contracts are unit-testable against a
-// frozen clock.
-//
-// Contracts:
-// - Buckets are local days; instants are UTC, the day is the user's day.
-// - Daily granularity up to a 6-week window, weekly beyond.
-// - Time-series count `completed_at` (the only timestamped done fact);
-//   the open-now snapshot uses `is_display_done` — a deliberate split.
-// - Archived tasks are excluded everywhere (archived is soft-delete).
-// - Root scoping is the caller's (the record set handed in); goal scope
-//   applies inside each aggregation.
+// Performance-page aggregation: pure functions over the store's slices — no fetches, no store
+// reads, unit-testable against a frozen clock. Time-series count `completed_at`, the open-now snapshot uses `is_display_done` (deliberate split); archived excluded; buckets are local days with UTC instants; root scoping is the caller's.
 
 import dayjs, { type Dayjs } from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek";
 import { localMonthLabel, localShortDate } from "@/lib/day";
+import { weekStartDay } from "@/lib/locale";
 // The id→points and id→rank maps are the same lookup the tree's sorting
 // builds — one rule, one construction.
 import { sizeSortRank, statusSortRank } from "@/lib/table";
@@ -106,18 +96,14 @@ export function lastDays(days: number, now: Date = new Date()): DateRange {
   return { start: end.subtract(days - 1, "day").toDate(), end: end.toDate() };
 }
 
-// The calendar-period preselected ranges span the WHOLE period — open at
-// the period's first local day, end at its last. The window is not
-// history-to-now: the burn down's projection tail (futureBuckets) and the
-// Time chart's planned series are future-facing, and the tail only arms
-// when a window reaches past today — clamping the period to today hid
-// both. The trailing-N presets still end today: trailing IS today.
+// The calendar-period preselected ranges span the WHOLE period — open at the first local day,
+// end at the last: the window is not history-to-now (the burn down's tail and the Time chart's planned series are future-facing, and the tail only arms past today); trailing-N still ends today.
 
-/** This week opens Monday — the week's first day, not dayjs's Sunday
- *  default — and runs through Sunday. */
+/** This week opens on the pref's first day — not dayjs's Sunday default —
+ *  and runs its seven days. */
 export function thisWeek(now: Date = new Date()): DateRange {
   const today = dayjs(now).startOf("day");
-  const start = today.subtract((today.day() + 6) % 7, "day");
+  const start = today.subtract((today.day() - weekStartDay() + 7) % 7, "day");
   return { start: start.toDate(), end: start.add(6, "day").toDate() };
 }
 
@@ -131,16 +117,15 @@ export function thisYear(now: Date = new Date()): DateRange {
   return { start: today.startOf("year").toDate(), end: today.startOf("year").add(1, "year").subtract(1, "day").toDate() };
 }
 
-/** The next `days` local calendar days from today (today included — the
- *  same span "Due next 7 days" counts, so the preset and the stat can be
- *  read against each other). */
+/** The next `days` local calendar days from today (today included — the same span "Due next
+ *  7 days" counts, so the preset and the stat can be read against each other). */
 export function nextDays(days: number, now: Date = new Date()): DateRange {
   const start = dayjs(now).startOf("day");
   return { start: start.toDate(), end: start.add(days - 1, "day").toDate() };
 }
 
-/** Next week opens the Monday after the current week and runs through
- *  its Sunday — the mirror of thisWeek. */
+/** Next week opens the first day after the current week and runs its
+ *  seven days — the mirror of thisWeek. */
 export function nextWeek(now: Date = new Date()): DateRange {
   const next = dayjs(thisWeek(now).start).add(7, "day");
   return { start: next.toDate(), end: next.add(6, "day").toDate() };
@@ -175,8 +160,8 @@ export function toPickerValue(d: Date): string {
   return dayjs(d).format("YYYY-MM-DD");
 }
 
-/** The picker's `YYYY-MM-DD` value back to a local calendar day (parts
- *  parsed by hand — date-only ISO strings parse as UTC in some engines). */
+/** The picker's `YYYY-MM-DD` value back to a local calendar day (parts parsed by hand —
+ *  date-only ISO strings parse as UTC in some engines). */
 export function fromPickerValue(v: string): Date {
   const [y, m, d] = v.split("-").map(Number);
   return new Date(y, m - 1, d);
@@ -195,9 +180,8 @@ function openTasks(tasks: TaskRecord[], goalId: string | null): TaskRecord[] {
   return tasks.filter((t) => isOpen(t) && hasGoal(t, goalId));
 }
 
-/** Consecutive bucket bounds over the window at the given granularity
- *  (default: the auto rule — daily through six weeks, weekly beyond).
- *  Monthly buckets step by calendar month. */
+/** Consecutive bucket bounds over the window at the given granularity (default: the auto rule
+ *  — daily through six weeks, weekly beyond); monthly buckets step by calendar month. */
 function bucketBounds(from: Dayjs, to: Dayjs, granularity: Granularity = granularityFor(to.diff(from, "day"))): { start: Dayjs; end: Dayjs }[] {
   const bounds: { start: Dayjs; end: Dayjs }[] = [];
   if (granularity === "month") {
@@ -219,10 +203,8 @@ function bucketBounds(from: Dayjs, to: Dayjs, granularity: Granularity = granula
   return bounds;
 }
 
-/** The axis label for a bucket, following the bucket instead of always
- *  reading as a date: the short date at day granularity, the ISO week
- *  number ("W49") at week — buckets step seven days, so consecutive
- *  labels increment together — and the short month ("Dec") at month. */
+/** The axis label for a bucket, following the bucket instead of always reading as a date: the
+ *  short date at day, the ISO week number ("W49") at week (buckets step seven days, so consecutive labels increment together), and the short month ("Dec") at month. */
 export function bucketLabel(start: Dayjs, granularity: Granularity): string {
   if (granularity === "week") return `W${start.isoWeek()}`;
   if (granularity === "month") return localMonthLabel(start.toDate());
@@ -256,11 +238,8 @@ export function taskBuckets(
   });
 }
 
-/** Interval hours per window bucket, at the window's own granularity: each
- *  entry clipped to the window and to its bucket, then split at `now` —
- *  hours before now are logged, hours after are planned. A trailing window
- *  therefore carries planned hours only where future time actually sits
- *  (today's remainder); only a forward-reaching pick shows more. */
+/** Interval hours per window bucket: each entry clipped to the window and to its bucket, then
+ *  split at `now` — hours before now are logged, hours after are planned, so a trailing window carries planned only where future time actually sits. */
 export function timeBuckets(entries: WorkLogEntry[], from: Dayjs, to: Dayjs, now: Date): TimeBucket[] {
   const nowMs = now.getTime();
   const buckets: TimeBucket[] = bucketBounds(from, to).map(({ start, end }) => ({ start, end, logged: 0, planned: 0 }));
@@ -297,10 +276,8 @@ export function scopedEntries(entries: WorkLogEntry[], tasks: TaskRecord[], goal
   return entries.filter((e) => ids.has(e.task_id));
 }
 
-/** Future interval time per task — the one definition the three
- *  planning metrics read: an entry counts while it still has time ahead
- *  of `now`, and its future part starts at `max(start, now)` (a block
- *  spanning now has only its remainder). */
+/** Future interval time per task — the one definition the three planning metrics read: an
+ *  entry counts while it still has time ahead of `now`, and its future part starts at `max(start, now)` (a block spanning now has only its remainder). */
 function futureIntervals(entries: WorkLogEntry[], now: Date): Map<string, { start: number; end: number }[]> {
   const nowMs = now.getTime();
   const out = new Map<string, { start: number; end: number }[]>();
@@ -322,14 +299,8 @@ export interface DuePlannedBucket {
   planned: number; // Σ own points of distinct open tasks with future interval time in the bucket
 }
 
-/** The due-vs-planned load — the planning chart's two series. Own points
- *  per distinct open task per bucket (never twice inside one bar; a task
- *  recurring across buckets counts in each): `due_date` inside the bucket,
- *  or any future interval time overlapping it. Overdue inside the window
- *  counts — it is load with a date; dues before the window start have no
- *  bucket to land in. Intervals split at `now` — the past half is the Time
- *  chart's logged series, not planned load — open tasks only. Granularity
- *  defaults to the window's auto rule — the chart's axis selector pins it. */
+/** The due-vs-planned load: own points per distinct open task per bucket (never twice inside
+ *  one bar; recurring across buckets counts in each) — `due_date` in the bucket or future interval time overlapping it; overdue in the window counts (dues before start have no bucket); intervals split at `now` (the past half is the Time chart's logged series); open tasks only. */
 export function duePlannedBuckets(
   tasks: TaskRecord[],
   entries: WorkLogEntry[],
@@ -361,10 +332,8 @@ export function duePlannedBuckets(
   });
 }
 
-/** The pace line's value per due/planned bucket: window pace × the
- *  bucket's own span in days, so a partial bucket's reference dips with
- *  it. Zero pace → all nulls, the "no ETA" precedent — there is no
- *  reference to draw. */
+/** The pace line's value per due/planned bucket: window pace × the bucket's own span in days,
+ *  so a partial bucket's reference dips with it. Zero pace → all nulls (the "no ETA" precedent). */
 export function paceReference(buckets: DuePlannedBucket[], pace: number): (number | null)[] {
   if (pace <= 0) return buckets.map(() => null);
   return buckets.map((b) => round2(pace * b.end.diff(b.start, "day")));
@@ -375,11 +344,8 @@ export interface DueIn7 {
   daysEquivalent: number | null; // their points ÷ window pace — null at zero pace
 }
 
-/** Due in the next seven local days from `now` — forward-only and
- *  window-independent, the overdue stat keeps the past. The count is the
- *  card's number (cards speak tasks, like every sibling stat); the
- *  days-equivalent carries the magnitude — the due load's points at the
- *  window's pace — because points stay on the charts. */
+/** Due in the next seven local days from `now` — forward-only and window-independent (the
+ *  overdue stat keeps the past); the count is the card's number (cards speak tasks) and the days-equivalent carries the magnitude because points stay on the charts. */
 export function dueIn7(tasks: TaskRecord[], sizes: Size[], goalId: string | null, now: Date, pace: number): DueIn7 {
   const pointsOf = sizeSortRank(sizes);
   const today = dayjs(now).startOf("day");
@@ -395,10 +361,8 @@ export interface UnscheduledLoad {
   unplanned: number; // open tasks carrying no future interval time
 }
 
-/** The two unscheduled-load numbers as TASK COUNTS — cards speak tasks,
- *  like every sibling stat; points stay on the charts. A task with
- *  neither counts in both, each answering its own question (the by-goal
- *  honesty-label pattern). Window-independent snapshot like overdue. */
+/** The two unscheduled-load numbers as TASK COUNTS — cards speak tasks, points stay on the
+ *  charts; a task with neither counts in both (each answering its own question); window-independent snapshot like overdue. */
 export function unscheduledLoad(tasks: TaskRecord[], entries: WorkLogEntry[], goalId: string | null, now: Date): UnscheduledLoad {
   const withFuture = futureIntervals(entries, now);
   let undated = 0;
@@ -415,12 +379,8 @@ export interface PaceTrend {
   second: number | null; // points/day over its second half
 }
 
-/** The window's pace split in half by DAYS — equal day counts keep the
- *  two rates comparable whatever the chart's bucketing does, and an odd
- *  span gives the first half the short count. Each side is cleared
- *  points ÷ its day count, the same counting as the window pace; a
- *  zero-day side (a one-day window) reads null rather than dividing by
- *  zero. */
+/** The window's pace split in half by DAYS — equal day counts keep the rates comparable
+ *  whatever the chart's bucketing does (an odd span gives the first half the short count); each side is cleared points ÷ its day count, a zero-day side reads null rather than dividing by zero. */
 export function paceTrend(tasks: TaskRecord[], sizes: Size[], goalId: string | null, from: Dayjs, to: Dayjs): PaceTrend {
   const pointsOf = sizeSortRank(sizes);
   const span = to.diff(from, "day");
@@ -435,10 +395,8 @@ export function paceTrend(tasks: TaskRecord[], sizes: Size[], goalId: string | n
   };
 }
 
-/** Distinct open tasks whose earliest future interval time falls on a
- *  local day after `due_date` — wholly scheduled to land late. A block
- *  on the due day itself is on time; overdue work with no future blocks
- *  is the overdue stat's fact, not this one. */
+/** Distinct open tasks whose earliest future interval time falls on a local day after
+ *  `due_date` — wholly scheduled to land late: a block on the due day itself is on time, and overdue work with no future blocks is the overdue stat's fact, not this one. */
 export function plannedPastDue(tasks: TaskRecord[], entries: WorkLogEntry[], goalId: string | null, now: Date): number {
   const future = futureIntervals(entries, now);
   let count = 0;
@@ -452,11 +410,8 @@ export function plannedPastDue(tasks: TaskRecord[], entries: WorkLogEntry[], goa
   return count;
 }
 
-/** Completed-in-window counts per goal id. A multi-tagged task counts under
- *  each goal, so the sums can exceed the window's completed total. With a
- *  goal selected the scope narrows: only that goal's completions count, and
- *  it is the only key present (the rows render the others at zero — the
- *  filter scopes every row). */
+/** Completed-in-window counts per goal id. A multi-tagged task counts under each goal (sums
+ *  can exceed the total); with a goal selected the scope narrows so it is the only key present — the rows render the others at zero. */
 export function goalCounts(tasks: TaskRecord[], from: Dayjs, to: Dayjs, goalId: string | null): Map<string, number> {
   const counts = new Map<string, number>();
   const fromMs = from.valueOf();
@@ -480,18 +435,16 @@ function ownPoints(task: TaskRecord, pointsOf: Map<string, number>): number {
   return task.size_id ? (pointsOf.get(task.size_id) ?? 1) : 1;
 }
 
-/** Own points cleared in [fromMs, toMs) — archived out, goal-scoped. The
- *  single counting behind the window pace and each trend half, so the
- *  two can never disagree. */
+/** Own points cleared in [fromMs, toMs) — archived out, goal-scoped: the single counting
+ *  behind the window pace and each trend half, so the two can never disagree. */
 function clearedPoints(tasks: TaskRecord[], pointsOf: Map<string, number>, goalId: string | null, fromMs: number, toMs: number): number {
   return tasks
     .filter((t) => !t.archived && hasGoal(t, goalId) && t.completed_at && dayjs(t.completed_at).valueOf() >= fromMs && dayjs(t.completed_at).valueOf() < toMs)
     .reduce((sum, t) => sum + ownPoints(t, pointsOf), 0);
 }
 
-/** Open work grouped by status name in rank order, weighted by own size
- *  points (unestimated = 1). NOT `points_total` — that is the descendant
- *  roll-up; summing it across tasks double-counts subtrees. */
+/** Open work grouped by status name in rank order, weighted by own size points (unestimated
+ *  = 1). NOT `points_total` — that is the descendant roll-up; summing it across tasks double-counts subtrees. */
 export function workloadSegments(tasks: TaskRecord[], sizes: Size[], statuses: Status[], goalId: string | null): WorkloadSegment[] {
   const pointsOf = sizeSortRank(sizes);
   const rankOf = statusSortRank(statuses);
@@ -505,18 +458,14 @@ export function workloadSegments(tasks: TaskRecord[], sizes: Size[], statuses: S
   return [...byStatus.values()].sort((a, b) => (rankOf.get(a.statusId) ?? 99) - (rankOf.get(b.statusId) ?? 99));
 }
 
-/** Whole local days since the task row was last touched (`updated_at` —
- *  the bump-on-write column: edits, moves, completes, sweeps. Work Notes
- *  and the Work Log write their own tables, so journaling alone does not
- *  count as a touch — that gap is accepted). */
+/** Whole local days since the task row was last touched (`updated_at` — the bump-on-write
+ *  column: edits, moves, completes, sweeps. Work Notes and Work Log write their own tables, so journaling alone does not count as a touch — that gap is accepted). */
 function touchAge(task: TaskRecord, todayStart: Dayjs): number {
   return todayStart.diff(dayjs(task.updated_at).startOf("day"), "day");
 }
 
-/** Untouched open work counts as stale past this many days — deliberately
- *  the freshness bucket edge: ages are whole local days, so `> 30` counts
- *  exactly the ages the chart's 31–90 and 90+ bars hold, and the stat can
- *  never disagree with the chart next to it. */
+/** Untouched open work counts as stale past this many days — deliberately the freshness
+ *  bucket edge: `> 30` counts exactly the ages the chart's 31–90 and 90+ bars hold, so the stat can never disagree with the chart next to it. */
 export const STALE_AFTER_DAYS = 30;
 
 export type FreshnessAxis = "created" | "touched";
@@ -526,10 +475,8 @@ export type FreshnessAxis = "created" | "touched";
 const FRESHNESS_EDGES = [8, 31, 91] as const;
 export const FRESHNESS_LABELS = ["0–7", "8–30", "31–90", "90+"] as const;
 
-/** Open tasks bucketed by whole local days on the chosen axis — `created`
- *  (when the work arrived) or `touched` (when anyone last did anything to
- *  it, `updated_at`) — half-open [0,8) / [8,31) / [31,91) / 91+ — labels
- *  "0–7 / 8–30 / 31–90 / 90+". */
+/** Open tasks bucketed by whole local days on the chosen axis — `created` or `touched` —
+ *  half-open [0,8) / [8,31) / [31,91) / 91+, labels "0–7 / 8–30 / 31–90 / 90+". */
 export function freshnessBuckets(
   tasks: TaskRecord[],
   goalId: string | null,
@@ -547,9 +494,8 @@ export function freshnessBuckets(
   return buckets;
 }
 
-/** Pace from the selected window's own completions (goal-scoped,
- *  archived out): points cleared per day of the window, so an XL task
- *  counts as its weight — the window is both the lens and the rate. */
+/** Pace from the selected window's own completions (goal-scoped, archived out): points
+ *  cleared per day of the window, so an XL task counts as its weight — the window is both the lens and the rate. */
 export function forecast(tasks: TaskRecord[], sizes: Size[], goalId: string | null, from: Dayjs, to: Dayjs): Forecast {
   const pointsOf = sizeSortRank(sizes);
   const fromMs = from.valueOf();
@@ -561,10 +507,8 @@ export function forecast(tasks: TaskRecord[], sizes: Size[], goalId: string | nu
   return { pace, etaDays: pace > 0 ? Math.round(openPoints / pace) : null, openPoints };
 }
 
-/** The burn down's fourth series: (today, openNow) declining linearly to
- *  zero at the points-based ETA, null before today; all-null when there is
- *  no ETA (line omitted). The y-axis stays task counts — the line's job is
- *  the timing, and the timing agrees with the hero stat. */
+/** The burn down's fourth series: (today, openNow) declining linearly to zero at the
+ *  points-based ETA, null before today; all-null when there is no ETA (line omitted). The y-axis stays task counts — the line's job is the timing, which agrees with the hero stat. */
 export function projectionSeries(buckets: TaskBucket[], openNow: number, etaDays: number | null, now: Date): (number | null)[] {
   const todayStart = dayjs(now).startOf("day").valueOf();
   return buckets.map((b) => {
@@ -573,11 +517,8 @@ export function projectionSeries(buckets: TaskBucket[], openNow: number, etaDays
   });
 }
 
-/** Forward tail for the burn down: synthetic future buckets at the chosen
- *  granularity so the projection has right-edge space (history left,
- *  forecast right). Sized to the window's span, shortened to where the
- *  projection reaches zero; empty when there is no ETA or when the window
- *  ends before today (no future to project into). */
+/** Forward tail for the burn down: synthetic future buckets so the projection has right-edge
+ *  space (history left, forecast right), sized to the window's span and shortened to where the projection reaches zero; empty when there is no ETA or the window ends before today. */
 export function futureBuckets(
   from: Dayjs,
   to: Dayjs,
@@ -606,12 +547,8 @@ export function futureBuckets(
   return out;
 }
 
-/** The burn down's chart data: history + forward tail. Buckets up to and
- *  including today carry real values — no future completions exist yet, so
- *  today's remaining/scope ARE the as-of-now facts. The ideal plan line
- *  runs the whole window and lands on zero at its end; only strictly-future
- *  buckets (and the synthetic tail) null remaining/scope — there the
- *  projection runs alone. */
+/** The burn down's chart data: buckets up to and including today carry real values (no future
+ *  completions exist, so today's remaining/scope ARE the as-of-now facts), the ideal line runs the whole window landing on zero at its end, and only strictly-future buckets null remaining/scope. */
 export function burnDownData(
   buckets: TaskBucket[],
   future: TaskBucket[],
@@ -656,10 +593,8 @@ export function filledDetailCount(task: TaskRecord): number {
   return filled;
 }
 
-/** Mean detail fill across the given tasks as a rounded percent. Done and
- *  open both count — the measure describes how well the work is specified,
- *  not how much is left; archived never counts (soft-delete). An empty set
- *  reads 0 rather than NaN. */
+/** Mean detail fill across the given tasks as a rounded percent. Done and open both count (the
+ *  measure describes how well the work is specified, not how much is left), archived never counts, and an empty set reads 0 rather than NaN. */
 export function averageCompleteness(tasks: TaskRecord[]): number {
   const live = tasks.filter((t) => !t.archived);
   if (live.length === 0) return 0;
@@ -667,9 +602,8 @@ export function averageCompleteness(tasks: TaskRecord[]): number {
   return Math.round((filled / (live.length * COMPLETENESS_FIELDS.length)) * 100);
 }
 
-/** Headline numbers. `loggedHours`/`plannedHours` sum the time buckets —
- *  the window's own split at now, the same rows the time chart draws. The
- *  caller computes those buckets once and passes them in. */
+/** Headline numbers. `loggedHours`/`plannedHours` sum the time buckets — the window's own
+ *  split at now, the same rows the time chart draws; the caller computes those buckets once and passes them in. */
 export function performanceStats(
   tasks: TaskRecord[],
   from: Dayjs,

@@ -4,20 +4,13 @@ import { MantineProvider } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import userEvent from "@testing-library/user-event";
 import { WorkLogSection } from "@/components/WorkLogSection";
+import { localeTag } from "@/lib/locale";
 import { resetStore, useAppStore } from "@/lib/store";
 import { stubBindings } from "@/test/bindingsStub";
 import type { WorkLogEntry } from "@/lib/types";
 
-// Work Log section contract: the task's lens over the store's interval
-// slice (planned = logged — no per-open fetch), drag-select creates
-// (overlap is the grid's refusal; any date is loggable — back-fill and
-// future alike), click selects (× deletes), totals derived. The grid opens
-// centred on the current time — scrollTime = now − half the visible span,
-// now-indicator drawn, the day running −08:00 → 32:00 so the anchor always
-// has scroll range on both sides of midnight. Every write lands through
-// the store's history-recording
-// action — a refusal records nothing. FullCalendar is mocked at the seam —
-// these tests pin OUR wiring, not the calendar's internals.
+// Work Log section contract: the task's lens over the store's interval slice (planned = logged,
+// no per-open fetch), drag-select creates (overlap is the grid's refusal), click selects (× deletes); the grid opens centred on now with −08:00 → 32:00 runways; writes land through the store's history-recording action (a refusal records nothing); FullCalendar mocked at the seam — these pin OUR wiring.
 
 const TASK_ID = "t1";
 const PAST = "2026-10-15T14:00:00.000Z";
@@ -138,8 +131,8 @@ describe("WorkLogSection", () => {
   });
 
   it("the total rounds through fmtDuration — a sub-minute remainder never prints 60 minutes", async () => {
-    // 59m40s: the hand-rolled formatter split hours first and printed
-    // "0h 60m"; fmtDuration rounds minutes first and prints "1h".
+    // fmtDuration rounds minutes first: a sub-minute remainder (59m40s) must print "1h",
+    // never "60m".
     seedIntervals([entry("odd", "2026-10-15T09:00:00.000Z", "2026-10-15T09:59:40.000Z")]);
     renderSection();
 
@@ -224,10 +217,8 @@ describe("WorkLogSection", () => {
 });
 
 describe("WorkLogSection — drag/resize rewrite", () => {
-  // The calendar is stubbed at the seam (top of file): its props are
-  // captured on window.__fcProps, so the drag handlers are invokable
-  // exactly as FullCalendar would invoke them — info carries the new span
-  // and the revert the calendar listens to.
+  // The calendar is stubbed at the seam (top of file): its props are captured on
+  // window.__fcProps, so the drag handlers are invokable exactly as FullCalendar would invoke them (info carries the new span and the revert the calendar listens to).
   const respanInfo = (start: string, end: string, revert: () => void) => ({
     event: { id: "n1", start: new Date(start), end: new Date(end) },
     revert,
@@ -298,11 +289,8 @@ describe("WorkLogSection — drag/resize rewrite", () => {
 });
 
 describe("WorkLogSection — centred open", () => {
-  // The centred-open contract, restated independently of the component's
-  // constants: 88vh modal content − fixed chrome − count row, over the
-  // grid's 74px/hour, halved, off the viewer's clock (the grid runs
-  // timeZone="local"), clamped at the axis floor (−08:00, the slotMinTime
-  // mirror). A drift between the two spellings must fail here, not ship.
+  // The centred-open contract, restated independently of the component's constants — a drift
+  // between the two spellings must fail here, not ship.
   const centredAnchor = (nowMs: number, hasEntries: boolean) => {
     const gridPx = 0.88 * window.innerHeight - 194 - (hasEntries ? 21 : 0);
     const now = new Date(nowMs);
@@ -316,11 +304,8 @@ describe("WorkLogSection — centred open", () => {
     return `${sign}${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
   };
 
-  // A fixed clock: the anchor would otherwise change with the minute and
-  // race the assertion (the pattern EditTaskModal's date test uses). The
-  // instant is written WITHOUT a zone — the grid reads the viewer's
-  // clock, so "it is 01:00 here" must be a local construction whatever
-  // zone the suite runs in.
+  // A fixed clock: the anchor would otherwise change with the minute and race the assertion;
+  // the instant is written WITHOUT a zone — the grid reads the viewer's clock, so "01:00 here" must be a local construction whatever zone the suite runs in.
   const freezeAt = (localDateTime: string) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(localDateTime));
@@ -335,12 +320,11 @@ describe("WorkLogSection — centred open", () => {
 
       expect(fcProps().scrollTime).toBe(centredAnchor(Date.now(), true));
       expect(fcProps().timeZone).toBe("local"); // the anchor is a local clock time
-      expect(fcProps().locale).toBe(navigator.language); // chrome follows the browser
+      expect(fcProps().locale).toBe(localeTag()); // chrome follows the locale pref
       expect(fcProps().nowIndicator).toBe(true);
       expect(fcProps().slotMinTime).toBe("-08:00:00");
-      // The overnight runways: scrollTime can't scroll past slotMax nor
-      // before slotMin, so the axis carries 8h on each side of midnight
-      // for a now at either end to reach centre.
+      // The overnight runways: scrollTime can't scroll past slotMax nor before slotMin, so the
+      // axis carries 8h on each side of midnight for a now at either end to reach centre.
       expect(fcProps().slotMaxTime).toBe("32:00:00");
     } finally {
       vi.useRealTimers();
@@ -378,9 +362,8 @@ describe("WorkLogSection — centred open", () => {
   });
 
   it("the anchor never crosses the axis start — the floor is slotMinTime", async () => {
-    // A viewport tall enough that half the span passes 8h: the clamp binds
-    // and the anchor pins at the floor instead of asking FullCalendar to
-    // scroll before the grid exists.
+    // A viewport tall enough that half the span passes 8h: the clamp binds and the anchor pins
+    // at the floor instead of asking FullCalendar to scroll before the grid exists.
     freezeAt("2026-11-14 01:00");
     const original = window.innerHeight;
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 1800 });

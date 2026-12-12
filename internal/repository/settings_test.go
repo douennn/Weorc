@@ -5,9 +5,8 @@ import (
 	"testing"
 )
 
-// TestSettingsRoundTrip pins the KV pair the window-geometry persistence
-// rides: an absent key is found=false rather than an error, set writes, and a
-// second set overwrites in place.
+// Pins the KV pair the window-geometry persistence rides: an absent key is found=false
+// rather than an error, and a second set overwrites in place.
 func TestSettingsRoundTrip(t *testing.T) {
 	repo := setupTestTasks(t)
 	ctx := context.Background()

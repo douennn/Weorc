@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createDefaultStatus } from "@/lib/statuses";
 import type { Status } from "@/lib/types";
+import fixture from "../../../internal/repository/testdata/default-status.json";
 
-// createDefaultStatus is the client mirror of the server's archive-default
-// rule (lowest-rank live OPEN status, non-blocking preferred) — the
-// archive dialog's preselect is exactly what an empty choice resolves to,
-// so a drift here silently re-targets task reassignment. The common path
-// is pinned through SettingsPage's preselect assertion; these pin the
-// ordering policy's branches, especially the one the seed can't produce:
-// a blocking status ranked first.
+// createDefaultStatus is the client mirror of the server's default landing status rule (lowest-rank
+// live BACKLOG, non-blocking preferred) — the preselect is exactly what an empty choice resolves to, so a drift here silently re-targets task reassignment; these pin the ordering branches, especially the one the seed can't produce (a blocking status ranked first).
 
 function status(overrides: Partial<Status> & { id: string; name: string }): Status {
-  return { type: "open", rank: 1, blocking: false, ...overrides };
+  return { type: "backlog", rank: 1, blocking: false, ...overrides };
 }
 
 describe("createDefaultStatus", () => {
@@ -33,12 +29,28 @@ describe("createDefaultStatus", () => {
     expect(createDefaultStatus(tied)?.id).toBe("s-a");
   });
 
-  it("considers only open statuses", () => {
-    const doneOnly = [
+  it("considers only backlog statuses", () => {
+    const noBacklog = [
       status({ id: "s-done", name: "Done", type: "done", rank: 1 }),
       status({ id: "s-cancel", name: "Cancelled", type: "cancelled", rank: 2 }),
+      status({ id: "s-open", name: "Todo", type: "open", rank: 3 }),
     ];
-    expect(createDefaultStatus(doneOnly)).toBeUndefined();
+    expect(createDefaultStatus(noBacklog)).toBeUndefined();
     expect(createDefaultStatus([])).toBeUndefined();
   });
+});
+
+describe("default landing status — the shared server/client fixture", () => {
+  const cases = fixture.cases as {
+    name: string; exclude: string; statuses: (Partial<Status> & { id: string; name: string; archived?: boolean })[]; want: string | null;
+  }[];
+
+  for (const c of cases) {
+    it(c.name, () => {
+      const targets = c.statuses
+        .filter((s) => !s.archived && s.id !== c.exclude)
+        .map((s) => ({ type: "backlog", rank: 1, blocking: false, ...s }) as Status);
+      expect(createDefaultStatus(targets)?.id ?? null).toBe(c.want);
+    });
+  }
 });

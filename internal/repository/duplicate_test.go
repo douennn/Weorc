@@ -10,9 +10,8 @@ import (
 	"github.com/douennn/weorc/internal/utilities"
 )
 
-// TestDuplicateSingle pins the row copy: fields verbatim, status verbatim
-// with the born-done stamp, goal tags along, no journal or log history,
-// and the copy landing as the original's next sibling.
+// Pins the row copy: fields verbatim, status verbatim with the born-done stamp, goal tags
+// along, no journal or log history; the copy lands as the original's next sibling.
 func TestDuplicateSingle(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
@@ -123,9 +122,8 @@ func TestDuplicateBornDone(t *testing.T) {
 	}
 }
 
-// TestDuplicateCascade pins the subtree copy: every LIVE row cloned with
-// its structure and keys mirrored, archived rows never cloned, originals
-// untouched — and a single duplicate of a parent copies the row alone.
+// Pins the subtree copy: every LIVE row cloned with structure and keys mirrored, archived
+// rows never cloned, originals untouched; a single duplicate copies the row alone.
 func TestDuplicateCascade(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)

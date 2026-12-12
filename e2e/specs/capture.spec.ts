@@ -1,12 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bindingsCall, capture, openApp, row } from "./helpers";
+import { bindingsCall, capture, captureAndPromote, openApp, row } from "./helpers";
 
-// Capture is the app's always-on gesture. This spec pins the grammar's
-// breadth over the real wire, the multi-line contract, the ladder seam,
-// and the line-by-line undo — everything the mocked-composer Vitest suites
-// cannot see. The parser's unit behavior and both FAILURE paths (mid-paste
-// "Added N of M — cause", first-line refusal) stay Vitest's: the frozen harness
-// cannot manufacture server failures.
+// Capture is the app's always-on gesture. This spec pins the grammar's breadth over the real
+// wire, the multi-line contract, the ladder seam, and the line-by-line undo — everything the mocked-composer Vitest suites cannot see; parser behavior and both FAILURE paths stay Vitest's (the harness cannot manufacture server failures).
 
 const RUN = Date.now().toString(36);
 let attemptNo = 0;
@@ -23,9 +19,8 @@ const UNDO = () => `E2E cap undo ${RUN}-${++attemptNo}`;
 const LIST_TASKS = "github.com/douennn/weorc/internal/services.TaskService.ListTasks";
 const LIST_GOALS = "github.com/douennn/weorc/internal/services.GoalService.ListGoals";
 
-// The server record's read shape — only the fields this spec asserts off
-// the wire, because the tree cannot show them: due/size ride columns whose
-// contents the row display does not prove.
+// The server record's read shape — only the fields this spec asserts off the wire, because
+// the tree cannot show them: due/size ride columns whose contents the row display does not prove.
 type ServerTask = {
   title: string;
   priority: number | null;
@@ -64,9 +59,8 @@ test("the grammar storm: every live token rides one write into the server record
   await expect(stormRow.getByTestId("size-badge")).toContainText("L");
   await expect(stormRow.getByText(goalName)).toBeVisible();
 
-  // What the tree cannot show: a read-only bindings call reads the
-  // server's own record — the strongest persistence proof available. The
-  // `>date` claim leaves no field behind.
+  // What the tree cannot show: a read-only bindings call reads the server's own record — the
+  // strongest persistence proof available; the `>date` claim leaves no field behind.
   const tasks = await bindingsCall<ServerTask[]>(page, LIST_TASKS);
   const record = tasks.find((t) => t.title === title);
   expect(record.priority).toBe(2);
@@ -87,15 +81,16 @@ test("the grammar storm: every live token rides one write into the server record
 test("capture → Home: a due-today p1 row leads an undated row in the ladder", async ({ page }) => {
   await openApp(page);
 
-  // Self-contained relative ordering: whatever else the shared DB holds
-  // in its ladder, these two rows' rungs are decided by their own facts
-  // (due-today outranks undated).
+  // Self-contained relative ordering: whatever else the shared DB holds in its ladder, these
+  // two rows' rungs are decided by their own facts (due-today outranks undated).
   const dated = LADDER();
   const undated = PLAIN();
   await capture(page, `${dated} today p1`);
   await capture(page, undated);
 
-  await page.getByTestId("nav-home").click();
+  await captureAndPromote(page, dated, undated);
+  // The ladder reads bounding boxes (no expect to auto-wait on) — pin
+  // Home before the `!` assertions below.
   await expect(page.getByTestId("page-home")).toBeVisible();
   const yOf = async (title: string) =>
     (await page.getByTestId("next-up-row").filter({ hasText: title }).boundingBox())!.y;
@@ -113,10 +108,8 @@ test("multi-line: the summary gates, Keep editing lands nothing, Tab-indent nest
   const summary = page.getByTestId("will-create-summary");
   const preview = page.getByTestId("bulk-preview");
 
-  // The gate is two-step: the multi-line input raises the summary (with
-  // its count) and writes NOTHING; Enter reveals the line preview and
-  // still writes nothing; Keep editing collapses the preview — nothing
-  // lands until the explicit confirm.
+  // The gate is two-step: the multi-line input raises the summary (with its count) and writes
+  // NOTHING; Enter reveals the line preview and still writes nothing; Keep editing collapses the preview — nothing lands until the explicit confirm.
   await composer.fill(`${parent}\n\t${child}\n\t\t${grand}`);
   await expect(summary).toContainText("Add 3");
   await expect(page.locator(row(parent))).toHaveCount(0);

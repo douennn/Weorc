@@ -6,35 +6,30 @@ import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 import type { ColumnDef, ColumnId, ProtoRow } from "@/lib/table";
 import { ownTerminal, sizeLetterFor, TRAILING_FRAME } from "@/lib/table";
 import { dueMeta, plainDate, todayLocal } from "@/lib/day";
+import { completesTask } from "@/lib/statuses";
 import { DueEditor, GoalsEditor, PriorityEditor, SizeEditor, StatusEditor } from "@/components/CellEditors";
 import { BlockersTag, BlockedChip } from "@/components/HoldLabels";
 import { unset } from "@/components/Unset";
 import classes from "@/components/TreeTable.module.css";
 
-/** The row's handler set — truthful intent handlers from the task-actions
- * adapter. Title gestures open the edit modal;
- * cell writes ride the granular intents. */
+/** The row's handler set — truthful intent handlers from the task-actions adapter: title
+ * gestures open the edit modal, cell writes ride the granular intents. */
 export interface TaskRowActions {
-  /** The sweep-aware complete — the server's open_children refusal routes
-   * to the prompt through the adapter, never here. Completion gestures are
-   * the Status cell's done-picks only. */
+  /** The sweep-aware complete — the server's open_children refusal routes to the prompt
+   * through the adapter, never here; completion gestures are the Status cell's done-picks only. */
   onComplete: (task: TaskRecord, statusID?: string) => void;
   /** Title click / Enter on the focused row — opens the deep-edit modal. */
   onOpenEdit: (task: TaskRecord) => void;
-  /** Single archive — the row only; on a parent the server dissolves it
-   * (the live children lift to the grandparent first), on a leaf it is
-   * the same act as the cascade. */
+  /** Single archive — on a parent the server dissolves it (live children lift to the
+   * grandparent first); on a leaf it is the same act as the cascade. */
   onArchive: (task: TaskRecord) => void;
   /** Cascade archive — the subtree leaves together. */
   onArchiveSubtree: (task: TaskRecord) => void;
   /** Duplicate — the row alone, or the live subtree behind the cascade
    * flag (the menu's two items). */
   onDuplicate: (task: TaskRecord, cascade: boolean) => void;
-  /** Tab/Shift+Tab and the menu's Indent/Outdent — the pure core resolves
-   * whether the gesture means anything before the wire sees it. The can*
-   * predicates are those same resolvers' answers, so a disabled menu item
-   * is exactly an unresolvable gesture (first
-   * sibling/top level, made true by construction). */
+  /** Tab/Shift+Tab and the menu's Indent/Outdent — the pure core resolves whether the
+   * gesture means anything before the wire sees it; the can* predicates are those same resolvers' answers. */
   onIndentToggle: (task: TaskRecord, indent: boolean) => void;
   canIndent: (task: TaskRecord) => boolean;
   canOutdent: (task: TaskRecord) => boolean;
@@ -54,9 +49,8 @@ export interface TaskRowActions {
   onAddChildOpen: (task: TaskRecord) => void;
   /** Opens the deep-edit modal — a modal, never a route. */
   onEditDetails: (task: TaskRecord) => void;
-  /** Roots the view at this task — the tree draws its subtree as the whole
-   * world. Rendered only on rows with children (a leaf has nothing to root
-   * at), so it is never a disabled item. */
+  /** Roots the view at this task; rendered only on rows with children (a leaf has nothing
+   * to root at), so it is never a disabled item. */
   onRootHere: (task: TaskRecord) => void;
 }
 
@@ -78,11 +72,7 @@ interface RowListProps {
   flashId?: string;
 }
 
-// The table rows. Rows render flat — children arrive
-// as sibling rows from flattenVisible. Every gesture is
-// wired: the status-cell complete, title→edit-modal, row menu + archive,
-// the structure writes, the inline cell editors, and the
-// add-child/edit-details modals.
+// The table rows. Rows render flat — children arrive as sibling rows from flattenVisible.
 export default function TaskRowList(props: RowListProps) {
   return (
     <>
@@ -109,14 +99,50 @@ function highlightMatch(title: string, query: string): ReactNode {
   );
 }
 
-function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
-  const { row, columns, statuses, sizes, goals, query, onToggleCollapse, actions, flashId } = props;
+// The live row's plumbing — the dnd-kit pair plus drag-local states; the overlay's face
+// renders with none of it (static content only).
+interface TaskRowDrag {
+  rowRef: (el: HTMLTableRowElement | null) => void;
+  over: boolean;
+  gripRef: (el: HTMLButtonElement | null) => void;
+  listeners: ReturnType<typeof useDraggable>["listeners"];
+  attributes: ReturnType<typeof useDraggable>["attributes"];
+  dimmed: boolean;
+}
+
+// TaskRowFace: TaskRow's presentational half — no hooks live here, because a copy under the
+// same draggable id inside the overlay renders inert (the overlay renders this while TaskRow owns the hooks).
+interface TaskRowFaceProps {
+  row: ProtoRow;
+  columns: ColumnDef[];
+  statuses: Status[];
+  sizes: Size[];
+  goals: Goal[];
+  query: string;
+  onToggleCollapse: (id: string) => void;
+  actions: TaskRowActions;
+  /** The row the insertion band just created — it wears the landing flash. */
+  flashId?: string;
+  drag?: TaskRowDrag;
+}
+
+export function TaskRowFace({
+  row,
+  columns,
+  statuses,
+  sizes,
+  goals,
+  query,
+  onToggleCollapse,
+  actions,
+  flashId,
+  drag,
+}: TaskRowFaceProps) {
   const task = row.task;
   const depth = row.depth;
   const hasChildren = row.hasChildren;
-  // Done-ness is the row's own status. The subtree roll-up is display-only,
-  // so a parent whose children all resolve stays an open row here — the
-  // ready badge carries the collective fact instead of the dim.
+  // Done-ness is the row's own status: the subtree roll-up is display-only, so a parent whose
+  // children all resolve stays an open row here — the ready badge carries the collective fact.
   const done = ownTerminal(task);
   const ready = task.ready_to_complete;
   const meta = dueMeta(task.due_date, todayLocal());
@@ -124,22 +150,6 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
   // The title IS a button to the deep-edit modal — no inline edit
   // state lives in the row.
   const openEdit = () => actions.onOpenEdit(task);
-
-  // Drag handle (listeners live here, not on the row — clicks stay native);
-  // the row itself is the drop target. 8px activation
-  // on the sensor keeps clicks from becoming drags.
-  // Pointer-only: the grip has no keyboard path — the row menu's Indent /
-  // Outdent / Move to… is the keyboard equivalent — so dnd-kit's default
-  // role="button" + tabIndex:0 would be a focus stop that does nothing (and
-  // a virtual-cursor user a "Drag …" button that ignores them). The grip
-  // takes a presentation role and leaves the tab order; its aria-label goes
-  // with the role, since assistive tech discards a label on a presentation
-  // element anyway.
-  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
-    id: task.id,
-    attributes: { role: "presentation", tabIndex: -1 },
-  });
-  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: task.id });
 
   const titleCell = (
     <Group gap={6} wrap="nowrap" style={{ paddingLeft: depth * 18, maxWidth: "100%" }}>
@@ -180,14 +190,13 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
       case "title":
         return titleCell;
       case "status":
-        // Every status is pickable; a done pick routes through the
-        // sweep-aware complete — the server's completion semantics,
-        // resolved by the view.
+        // Every status is pickable; a done pick routes through the sweep-aware complete —
+        // the server's completion semantics, resolved by the view.
         return (
           <StatusEditor
             task={task}
             statuses={statuses}
-            onPick={(s) => (s.type === "done" ? actions.onComplete(task, s.id) : actions.onMoveStatus(task, s.id))}
+            onPick={(s) => (completesTask(s) ? actions.onComplete(task, s.id) : actions.onMoveStatus(task, s.id))}
             testid={`task-status-${task.id}`}
           />
         );
@@ -202,9 +211,8 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
               ≈{sizeLetterFor(task.points_total, sizes) ?? "?"}
             </Text>
           ) : (
-            // Read-only by design (locked: sizes live on leaves, parents roll
-            // up) — a plain dimmed dash, deliberately NOT the interactive
-            // unset an editable SizeEditor shows, so it can't read as clickable.
+            // Read-only by design (sizes live on leaves, parents roll up): a plain dimmed
+            // dash, deliberately NOT the interactive unset, so it can't read as clickable.
             <Text size="xs" c="dimmed" data-testid={`size-readonly-${task.id}`}>
               —
             </Text>
@@ -220,9 +228,8 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
       case "due":
         return <DueEditor task={task} meta={meta} onSet={(d) => actions.onSetDueDate(task, d)} testid={`due-cell-${task.id}`} />;
       case "progress":
-        // Progress by count — the server's computed fact, multi-member
-        // subtrees only (leaves carry neither count). Display-only: it
-        // changes nothing about status, the ladder, or filters.
+        // Progress by count — the server's computed fact, multi-member subtrees only
+        // (leaves carry neither count); display-only: it changes nothing about status, the ladder, or filters.
         return task.total_count !== undefined && task.done_count !== undefined ? (
           <Group gap={4} wrap="nowrap" data-testid={`progress-${task.id}`}>
             <Progress
@@ -238,9 +245,8 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
           unset
         );
       case "span":
-        // The descendant date span — the subtree's footprint (first logged
-        // interval / latest due), shown only when it says something. Own
-        // dates stay authoritative (the due column).
+        // The descendant date span — the subtree's footprint, shown only when it says
+        // something; own dates stay authoritative (the due column).
         return task.span_start || task.span_end ? (
           <Text size="xs" c="dimmed" data-testid={`span-${task.id}`} style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
             {task.span_start ? plainDate(task.span_start) : "…"}–{task.span_end ? plainDate(task.span_end) : "…"}
@@ -261,35 +267,33 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
 
   return (
     <Table.Tr
-      ref={setDropRef}
+      ref={drag?.rowRef}
       data-testid="task-row"
-      data-drop-over={isOver || undefined}
+      // Production seam: the overlay measures the row rect at drag start.
+      data-tree-row
+      data-drop-over={drag?.over || undefined}
       data-id={task.id}
       data-title={task.title}
       data-done={done || undefined}
       data-ready={ready || undefined}
       data-depth={depth}
       className={flashId === task.id ? classes.insertFlash : undefined}
-      // Focusable by click (−1: never a Tab stop) — the row's own keydown
-      // handler only fires when the row IS the event target, which a
-      // browser delivers only from a focused element.
+      // Focusable by click (−1: never a Tab stop) — the row's keydown handler only fires when
+      // the row IS the event target, which a browser delivers only from a focused element.
       tabIndex={-1}
       style={{
-        opacity: isDragging ? 0.4 : done ? 0.55 : undefined,
-        backgroundColor: isOver ? "var(--mantine-primary-color-1)" : ready ? "var(--mantine-color-green-0)" : undefined,
-        // No outline here: the drop state is this tint plus the accent
-        // bar on the leading cell (TreeTable.module.css) — both paint in
-        // the row's own pass, so they snap with the row on every engine.
+        opacity: drag?.dimmed ? 0.4 : done ? 0.55 : undefined,
+        backgroundColor: drag?.over ? "var(--mantine-primary-color-1)" : ready ? "var(--mantine-color-green-0)" : undefined,
+        // No outline here: the drop state is this tint plus the accent bar on the leading
+        // cell — both paint in the row's own pass, so they snap with the row on every engine.
       }}
       onKeyDown={(e) => {
         // Only gestures on the row itself; keydowns bubbling from a child
         // control (a cell editor's menu) are that control's business.
         if (e.target !== e.currentTarget) return;
         if (e.key === "Tab") {
-          // Indent (Tab): under the previous sibling; outdent (Shift+Tab):
-          // next sibling of the parent — both resolve in the pure core.
-          // Only take the key when the gesture resolves — a focused row
-          // must never trap Tab (focus moves on at an unresolvable spot).
+          // Only take the key when the gesture resolves — a focused row must never trap Tab
+          // (focus moves on at an unresolvable spot).
           const indent = !e.shiftKey;
           if (indent ? !actions.canIndent(task) : !actions.canOutdent(task)) return;
           e.preventDefault();
@@ -301,15 +305,14 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
         }
       }}
     >
-      {/* Leading frame, sized by the colgroup (auto-fit to the grip,
-          chevron and the deepest visible indent): grip fixed at the row
-          edge, chevron staircase padded by depth. */}
+      {/* Leading frame, sized by the colgroup: grip fixed at the row edge, chevron
+          staircase padded by depth. */}
       <Table.Td>
         <Group gap={5} wrap="nowrap">
           <button
-            ref={setDragRef}
-            {...listeners}
-            {...attributes}
+            ref={drag?.gripRef}
+            {...drag?.listeners}
+            {...drag?.attributes}
             data-testid="drag-handle"
             className="icon-btn"
             style={{ cursor: "grab", touchAction: "none", flexShrink: 0 }}
@@ -338,14 +341,8 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
         <Table.Td key={c.id}>{cell(c.id)}</Table.Td>
       ))}
 
-      {/* Trailing frame: the root button sits beside the row menu, since
-          "Root here" is a per-row gesture rather than one more item in the
-          menu list. The frame is 44px for the ⋮ alone; two controls need it
-          wider, and that width is read from the column def — the column can
-          span wider still (the view's surplus lands on the rail when every
-          field column is pinned), but never narrower, so the controls can't
-          be crowded. Sticky to the scroll viewport's right edge (module
-          class) — it must never scroll away. */}
+      {/* Trailing frame: the root button sits beside the row menu because "Root here" is a
+          per-row gesture, not a menu item; the width comes from the column def (never narrower — controls can't be crowded) and the frame is sticky, never scrolls away. */}
       <Table.Td style={{ width: TRAILING_FRAME }} className={classes.trailingCell}>
         <Group gap={2} wrap="nowrap" justify="flex-end">
           {hasChildren && (
@@ -366,24 +363,32 @@ function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
   );
 }
 
-// Memoized: a row re-renders only when one of its props changes identity.
-// That gate holds because everything upstream is stable across a
-// table-internal re-render (a resize drag, a collapse toggle): the
-// flattened `rows` array is memoized upstream, the handler set is memoized
-// in TreeTable, and the dnd-kit context is stable there too (its sensors
-// and measuring config are hoisted module consts — a fresh context value
-// would re-render every row regardless of its props, which is what made
-// every row re-render per pointermove before). Default shallow compare is
-// deliberate: it gates only when EVERY prop is reference-equal, which is
-// correct by construction, where a custom comparator would have to name
-// every field that can change a row.
+function TaskRowImpl(props: RowListProps & { row: ProtoRow }) {
+  const task = props.row.task;
+  // Drag handle (listeners live here, not on the row — clicks stay native); the row itself
+  // is the drop target. 8px activation keeps clicks from becoming drags.
+
+  // Pointer-only: the grip has no keyboard path (the row menu's Indent/Outdent/Move is the
+  // keyboard equivalent), so dnd-kit's default role/tabIndex would be a dead focus stop — presentation role, out of the tab order, label included.
+  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
+    id: task.id,
+    attributes: { role: "presentation", tabIndex: -1 },
+  });
+  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: task.id });
+  return (
+    <TaskRowFace
+      {...props}
+      drag={{ rowRef: setDropRef, over: isOver, gripRef: setDragRef, listeners, attributes, dimmed: isDragging }}
+    />
+  );
+}
+
+// Memoized: the gate holds because everything upstream is stable — flattened rows memoized,
+// handler set memoized, dnd-kit context hoisted to module consts; default shallow compare is deliberate — a custom comparator would have to name every field that can change a row.
 const TaskRow = memo(TaskRowImpl);
 
-// RowMenu: the explicit affordances that have no inline gesture. Every
-// item's handler is real (the no-dead-items principle). Indent/Outdent
-// disable honestly (first sibling/top level has
-// nothing to resolve). The cascade variants exist only where they differ
-// from their plain sibling — a leaf has no subtree to widen into.
+// RowMenu: the explicit affordances that have no inline gesture. Every item's handler is
+// real (the no-dead-items principle); cascade variants exist only where they differ from their plain sibling — a leaf has no subtree to widen into.
 function RowMenu({
   task,
   actions,

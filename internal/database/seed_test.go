@@ -6,11 +6,8 @@ import (
 	"testing"
 )
 
-// The seed contract: `seed` rebuilds demo data on any dev DB — including
-// one carrying hand-made rows the seed's fixed ids don't match. ResetSeed
-// must wipe all app data, not just rows bearing the seed ids; only
-// then does ApplySeed reliably succeed. Schema and the migration-seeded
-// static defaults (statuses, sizes) are never touched.
+// The seed contract: ResetSeed must wipe all app data, not just rows bearing the
+// seed ids, so ApplySeed reliably succeeds; schema and migration defaults survive.
 
 func seedTestDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -44,7 +41,6 @@ func TestSeedRebuildsASetupBootstrappedDB(t *testing.T) {
 	t.Run("reset wipes hand-made rows so the seed applies", func(t *testing.T) {
 		db := seedTestDB(t)
 
-		// Rows the seed did not create: a hand-made task, goal, and tag.
 		seedExec(t, db, `INSERT INTO tasks (id, title, status_id, position)
 			VALUES ('01M43THYYAPST55YFS4739XVQ0', 'Task 1', '01JT2000000000000000000000', '0000000010')`)
 		seedExec(t, db, `INSERT INTO goals (id, name) VALUES ('01M4G00000000000000000000', 'Hand-made')`)
@@ -63,8 +59,8 @@ func TestSeedRebuildsASetupBootstrappedDB(t *testing.T) {
 		if err := ApplySeed(ctx, db); err != nil {
 			t.Fatalf("ApplySeed after reset: %v", err)
 		}
-		if got := seedCount(t, db, "tasks"); got != 29 {
-			t.Fatalf("seeded tasks: got %d, want 29", got)
+		if got := seedCount(t, db, "tasks"); got != 44 {
+			t.Fatalf("seeded tasks: got %d, want 44", got)
 		}
 	})
 
@@ -77,8 +73,8 @@ func TestSeedRebuildsASetupBootstrappedDB(t *testing.T) {
 		if err := ResetSeed(ctx, db); err != nil {
 			t.Fatalf("ResetSeed: %v", err)
 		}
-		if got := seedCount(t, db, "statuses"); got != 4 {
-			t.Fatalf("statuses after reset: got %d, want 4 (migration defaults)", got)
+		if got := seedCount(t, db, "statuses"); got != 5 {
+			t.Fatalf("statuses after reset: got %d, want 5 (migration defaults)", got)
 		}
 		if got := seedCount(t, db, "sizes"); got != 5 {
 			t.Fatalf("sizes after reset: got %d, want 5 (migration defaults)", got)
@@ -134,10 +130,11 @@ ORDER BY rank`)
 			got = append(got, [4]any{name, rank, typ, blocking})
 		}
 		want := [][4]any{
-			{"Todo", 1, "open", 0},
-			{"Doing", 2, "open", 0},
-			{"On hold", 3, "open", 1},
-			{"Done", 4, "done", 0},
+			{"Backlog", 1, "backlog", 0},
+			{"Todo", 2, "open", 0},
+			{"Doing", 3, "open", 0},
+			{"On hold", 4, "open", 1},
+			{"Done", 5, "done", 0},
 		}
 		if len(got) != len(want) {
 			t.Fatalf("statuses = %v, want %v", got, want)
@@ -168,8 +165,8 @@ ORDER BY rank`)
 		if err := ApplySeed(ctx, db); err != nil {
 			t.Fatalf("first ApplySeed: %v", err)
 		}
-		if got := seedCount(t, db, "tasks"); got != 29 {
-			t.Fatalf("first seed tasks: got %d, want 29", got)
+		if got := seedCount(t, db, "tasks"); got != 44 {
+			t.Fatalf("first seed tasks: got %d, want 44", got)
 		}
 		if err := ResetSeed(ctx, db); err != nil {
 			t.Fatalf("ResetSeed: %v", err)
@@ -180,8 +177,8 @@ ORDER BY rank`)
 		if err := ApplySeed(ctx, db); err != nil {
 			t.Fatalf("second ApplySeed: %v", err)
 		}
-		if got := seedCount(t, db, "tasks"); got != 29 {
-			t.Fatalf("tasks after re-seed: got %d, want 29", got)
+		if got := seedCount(t, db, "tasks"); got != 44 {
+			t.Fatalf("tasks after re-seed: got %d, want 44", got)
 		}
 	})
 }

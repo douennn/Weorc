@@ -1,11 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { bindingsCall, capture, openApp, row } from "./helpers";
 
-// The statuses catalog over the real wire. SettingsPage.test.tsx pins
-// every flow against a stateful stub — this file adds what only the
-// server can prove: the real refusal copy, ranks persisted in SQLite, a
-// real task reassigned on archive, and the caption's cross-view promise
-// (a new status is a Kanban column).
+// The statuses catalog over the real wire. SettingsPage.test.tsx pins every flow against a
+// stateful stub — this file adds what only the server can prove: the real refusal copy, ranks persisted in SQLite, a real task reassigned on archive, and the caption's cross-view promise (a new status is a Kanban column).
 
 const RUN = Date.now().toString(36);
 let attemptNo = 0;
@@ -66,9 +63,8 @@ test("create → rename → reorder persist over the wire, and the new status re
   await expect(page.getByTestId(`status-row-${id}`)).toContainText(renamed);
   expect((await statusLists(page)).statuses.map((s) => s.name)).not.toContain(name);
 
-  // --- Reorder: the grip's ArrowUp is the keyboard path (the one tab
-  // stop in the app that takes keys) — one rank up, announced, and the
-  // list snaps to the refetched order.
+  // --- Reorder: the grip's ArrowUp is the keyboard path (the one tab stop in the app that
+  // takes keys) — one rank up, announced, and the list snaps to the refetched order.
   const before = await rowOrder(page);
   const from = before.indexOf(`status-row-${id}`);
   expect(from).toBeGreaterThan(0);
@@ -120,9 +116,8 @@ test("the real wire refuses duplicates, reassigns on archive, guards the last Do
   await page.getByTestId(`status-option-${id}`).click();
   await expect(taskRow.getByLabel(`Status of ${title}`)).toHaveText(name);
 
-  // --- Archive from settings: the dialog counts the real task, the
-  // default target is the server's create-default, and the row drops into
-  // Archived.
+  // --- Archive from settings: the dialog counts the real task, the default target is the
+  // server's create-default, and the row drops into Archived.
   await page.goto("/#/settings");
   await page.getByTestId(`status-edit-${id}`).click();
   await page.getByTestId("status-archive").click();
@@ -132,11 +127,11 @@ test("the real wire refuses duplicates, reassigns on archive, guards the last Do
   await expect(page.getByTestId(`status-row-${id}`)).toHaveCount(0);
   await expect(page.getByTestId("archived-toggle")).toBeVisible();
 
-  // --- The reassignment is real: after a reload the task sits on Todo,
-  // the dialog's preselected target.
+  // --- The reassignment is real: after a reload the task sits on Backlog, the dialog's
+  // preselected target (the default landing status mirror — the lowest-rank non-blocking backlog status).
   await page.goto("/#/tree");
   await page.reload();
-  await expect(taskRow.getByLabel(`Status of ${title}`)).toHaveText("Todo");
+  await expect(taskRow.getByLabel(`Status of ${title}`)).toHaveText("Backlog");
 
   // --- Archived survives a reload; Restore returns the row to the live
   // list, also across a reload.

@@ -1,8 +1,5 @@
-// Shared dataset stubs for tests that reach the chrome layout: the layout's
-// dataset loader calls all six dataset reads, and the bindings stub rejects
-// on any unstubbed method (fail loudly, never silently answer).
-// Values are the bindings' own results — the raw arrays and StatusLists —
-// since the api client wraps them into the page shapes.
+// Shared dataset stubs for tests that reach the chrome layout: the layout's dataset loader
+// calls all six reads and the bindings stub rejects any unstubbed method (fail loudly, never silently answer); values are the bindings' own results since the api client wraps them into the page shapes.
 import type { Goal, Size, Status, TaskRecord } from "@/lib/types";
 
 export const TASK: TaskRecord = {
@@ -54,12 +51,8 @@ export const datasetStubs = {
   ListSizes: [SIZE],
 };
 
-// Board-shaped dataset: what route-level kanban tests need — three
-// statuses (todo/doing/done), a 2-level tree whose cards are its leaves,
-// and a display-done leaf. Spread the same way as datasetStubs. Component
-// tests needing richer shapes (deeper paths, multi-chip ancestry, hold
-// columns and labels) build local records instead — the shared fixture
-// serves the page, not every case.
+// Board-shaped dataset: what route-level kanban tests need — three statuses, a 2-level tree
+// whose cards are its leaves, a display-done leaf. Component tests needing richer shapes build local records instead — the shared fixture serves the page, not every case.
 export const BOARD_STATUSES: Status[] = [
   { id: "s-todo", name: "Todo", type: "open", rank: 1, blocking: false },
   { id: "s-doing", name: "Doing", type: "open", rank: 2, blocking: false },
@@ -116,15 +109,8 @@ export const boardStubs = {
   ListSizes: [SIZE],
 };
 
-// Goals-page dataset: tagged records across the three statuses — both
-// goals tagged, one display-done — so the cards' count and fraction render
-// and the review view has a completed set (the notes-bearing goal feeds its
-// review input). Hierarchy: gp-compost and gp-prune hang under gp-sow, so
-// the g1 review shows gp-sow as a context row — openable, non-done, with
-// an open child (the deep-edit done-save's open_children fixture).
-// Component tests needing other shapes build
-// local records instead — the shared fixture serves the pages, not every
-// case.
+// Goals-page dataset: tagged records across the three statuses (both goals tagged, one
+// display-done) so the cards' count and fraction render and the review has a completed set; gp-compost and gp-prune hang under gp-sow, so the g1 review shows gp-sow as a context row — openable, non-done, with an open child (the done-save's open_children fixture); other shapes build local records.
 const GOALS_PAGE_TASKS: TaskRecord[] = [
   fixtureRecord({ id: "gp-sow", title: "Sow tomatoes", goals: [GOAL] }),
   fixtureRecord({
@@ -172,11 +158,8 @@ export const goalsPageStubs = {
   ListSizes: [SIZE],
 };
 
-// Home-page dataset: the ladder set first, in server order (overdue →
-// priority → points — the page renders the order as given, so fixtures
-// encode it), then bare captures that reach Unsorted, then a triaged
-// top-level that never does. Dates: a fixed past day for always-overdue,
-// a computed day for always-future.
+// Home-page dataset: the ladder set first, in server order (overdue → priority → points — the
+// page renders the order as given, so fixtures encode it), then bare captures that reach Unsorted and a triaged top-level that never does; dates are a fixed past day for always-overdue, a computed day for always-future.
 const inTwoDays = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
 
 export const HOME_TASKS: TaskRecord[] = [

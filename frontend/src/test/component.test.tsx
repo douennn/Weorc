@@ -3,9 +3,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate, useLocation } from "react-router";
 
-// Component layer proof: plain component rendering + interaction inside a
-// router context, no loaders involved. Components that consume loader data
-// go through renderWithRouter (integration layer) instead.
+// Component layer proof: plain component rendering + interaction inside a router context, no
+// loaders involved; components that consume loader data go through renderWithRouter instead.
 
 function NavProbe() {
   const navigate = useNavigate();

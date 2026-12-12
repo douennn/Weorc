@@ -1,26 +1,9 @@
-// The wire field tables, encoded ONCE: the PATCH contract's field set lives
-// here and every encoder reads it — the write-back table
-// (recordToUpdateRequest / differs, the undo replay's wire contract), the
-// deep-edit modal's translation (editValuesToUpdateRequest), and the drift
-// detector over both. A field added in one place breaks tsc in the others
-// rather than silently drifting.
-//
-// Contract facts (verified against the Go service):
-// "" clears the nullable columns; clear_priority is the priority's own clear
-// (mutually exclusive with priority); goals is a full replacement by NAME
-// ([] clears every tag); archived rides alone with its dissolve companion
-// (dissolve only ever arrives beside archived).
+// The wire field tables, encoded ONCE: the PATCH contract's field set lives here and every
+// encoder reads it — the write-back table, the deep-edit translation, the drift detector: a field added in one place breaks tsc in the others rather than silently drifting. "" clears the nullable columns; clear_priority is mutually exclusive with priority; goals is full replacement by NAME ([] clears); archived rides alone with dissolve.
 import type { EditTaskValues, TaskRecord, UpdateTaskRequest } from "./types";
 
-// EditTaskValues → UpdateTaskRequest: the deep-edit modal's contract speaks
-// ids and nulls; the wire speaks names and "". The translation lives at the
-// write (goals id → name via the caller's catalog; size null → ""), and
-// status_id rides by default — saveEdit deletes it when the status must not
-// write (unchanged, or a done pick already applied by its completion),
-// because "changed" is measured against the live task, which this module
-// never sees. Priority empties to the explicit clear; a non-numeric value
-// that the form's validation let through leaves priority untouched, which
-// is what an omitted field has always meant.
+// EditTaskValues → UpdateTaskRequest: the deep-edit contract speaks ids and nulls; the wire
+// speaks names and "". status_id rides by default — saveEdit deletes it when the status must not write (unchanged, or a done pick already applied by its completion), because "changed" is measured against the live task this module never sees; a non-numeric priority the form let through leaves priority untouched.
 export function editValuesToUpdateRequest(
   values: EditTaskValues,
   goalName: (id: string) => string | undefined,
@@ -42,11 +25,8 @@ export function editValuesToUpdateRequest(
   return body;
 }
 
-// Request ← record: the eager write-back's full-field table (undo replay).
-// Absent priority sends the explicit clear — a replayed write must not
-// resurrect a priority the snapshot never had. completed_at rides the
-// snapshot's own instant ("" clears), so a restore never re-stamps the time
-// the server would otherwise hand a fresh completion.
+// Request ← record: the eager write-back's full-field table (undo replay). Absent priority
+// sends the explicit clear — a replayed write must not resurrect a priority the snapshot never had; completed_at rides the snapshot's own instant ("" clears), so a restore never re-stamps the time.
 export function recordToUpdateRequest(r: TaskRecord): UpdateTaskRequest {
   return {
     title: r.title,
@@ -62,9 +42,8 @@ export function recordToUpdateRequest(r: TaskRecord): UpdateTaskRequest {
 
 const goalNames = (r: TaskRecord) => (r.goals ?? []).map((g) => g.name).sort().join("\u0000");
 
-// The same field set, normalized on BOTH sides and compared pairwise — the
-// drift detector's table is this one table. Placement (parent_id/position)
-// is deliberately absent: it rides MoveTask, never the PATCH.
+// The same field set, normalized on BOTH sides and compared pairwise — the drift detector's
+// table is this one table; placement (parent_id/position) is deliberately absent: it rides MoveTask, never the PATCH.
 function normalizedPairs(a: TaskRecord, b: TaskRecord): Array<[unknown, unknown]> {
   return [
     [a.title, b.title],

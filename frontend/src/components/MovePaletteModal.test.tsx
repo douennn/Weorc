@@ -5,10 +5,8 @@ import { MantineProvider } from "@mantine/core";
 import { MovePaletteModal } from "@/components/MovePaletteModal";
 import type { TaskRecord } from "@/lib/types";
 
-// The move palette: the option set is the
-// pure core's answer (deriveMoveOptions — top level first, breadcrumb
-// labels, dragged subtree excluded), this is the surface: search, pick,
-// confirm through.
+// The move palette: the option set is the pure core's answer (deriveMoveOptions — top level
+// first, breadcrumb labels, dragged subtree excluded); this is the surface: search, pick, confirm through.
 
 function record(overrides: Partial<TaskRecord> & { id: string }): TaskRecord {
   return {

@@ -7,11 +7,8 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// The mutation-response seam: every write
-// returns the uniform envelope {task, ancestors, swept} — the task plus the
-// recomputed records of every neighborhood the write touched, with `swept`
-// always present (never nil). The archive marker is a case of the envelope:
-// id/title/archived/updated_at, display values absent.
+// The mutation-response seam: every write returns the uniform envelope with `swept` always
+// present (never nil); the archive marker is a case of it (id/title/archived/updated_at).
 
 // idsOf maps records to their id set (order-agnostic assertions).
 func idsOf(records []models.TaskRecord) map[string]bool {

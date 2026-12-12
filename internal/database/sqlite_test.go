@@ -150,11 +150,8 @@ func TestWALJournalModeApplied(t *testing.T) {
 	})
 }
 
-// TestCloseRemovesWALSidecars pins the quit chain's data-layer invariant:
-// SQLite deletes the -wal/-shm files when the last connection closes
-// cleanly, and our DSN never sets PERSIST_WAL against it. A shutdown that
-// leaves them behind therefore means the close did not run cleanly — the
-// window-close smoke checks the same fact against a real process.
+// Pins the data-layer invariant: SQLite deletes the -wal/-shm files on a clean
+// close (the DSN never sets PERSIST_WAL), so survivors mean the close did not.
 func TestCloseRemovesWALSidecars(t *testing.T) {
 	t.Run("a clean close leaves only the database file", func(t *testing.T) {
 		ctx := context.Background()
@@ -165,9 +162,8 @@ func TestCloseRemovesWALSidecars(t *testing.T) {
 			t.Fatalf("NewDatabase: %v", err)
 		}
 
-		// The migrations are the first write — the sidecars must exist
-		// while the connection is open, or the close assertion below
-		// proves nothing.
+		// The migrations are the first write — the sidecars must exist while the
+		// connection is open, or the close assertion below proves nothing.
 		for _, suffix := range []string{"-wal", "-shm"} {
 			if _, err := os.Stat(path + suffix); err != nil {
 				t.Fatalf("%s missing before close: %v", suffix, err)

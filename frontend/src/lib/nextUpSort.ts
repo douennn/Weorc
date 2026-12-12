@@ -1,19 +1,9 @@
 import type { TaskRecord } from "@/lib/types";
 import { todayLocal } from "@/lib/day";
+import { collator } from "@/lib/locale";
 
-// The Next-up sort picker. The ladder (the server's NextUp order) stays the
-// default — `null` means "render as given" — and each picker key re-sorts
-// the ready set CLIENT-side: the tree table's division of labour (the
-// server owns the SET through NextUp; the view owns display order), so no
-// binding or Go change carries a display preference.
-//
-// Rules:
-// the chosen key governs with NO overdue override outside Ladder mode;
-// every key opens at its canonical direction and flips only when the same
-// key is picked again; unset values sort LAST in both directions (the tree
-// comparator's rule — a reversed sort never floats the undated to the
-// top); ties keep ladder order, because the sort is stable and starts from
-// the server's sequence.
+// The Next-up sort picker. The ladder (the server's NextUp order) stays the default — `null`
+// means "render as given" — and each picker key re-sorts the ready set CLIENT-side: the server owns the SET, the view owns display order (no binding or Go change carries a display preference); no overdue override outside Ladder mode, keys open canonical and flip only when re-picked, unset values sort LAST, ties keep ladder order.
 
 export type NextUpSortKey = "due" | "priority" | "size" | "status" | "title";
 
@@ -22,9 +12,8 @@ export interface NextUpSort {
   dir: "asc" | "desc";
 }
 
-/** The menu's rows: key plus the words naming its two directions — the
- * direction words ARE the state shown on the active row. Canonical is
- * always `asc` (earliest / p1 / smallest / rank / A–Z). */
+/** The menu's rows: key plus the words naming its two directions — the direction words ARE the
+ * state shown on the active row. Canonical is always `asc` (earliest / p1 / smallest / rank / A–Z). */
 export const NEXT_UP_SORTS: readonly { key: NextUpSortKey; label: string; asc: string; desc: string }[] = [
   { key: "due", label: "Due date", asc: "earliest first", desc: "latest first" },
   { key: "priority", label: "Priority", asc: "p1 first", desc: "p4 first" },
@@ -33,10 +22,8 @@ export const NEXT_UP_SORTS: readonly { key: NextUpSortKey; label: string; asc: s
   { key: "title", label: "Title", asc: "A–Z", desc: "Z–A" },
 ];
 
-/** One key's comparable value; null = unset (sorts last either way). An
- * empty due string reads as unset — the ladder's own rule (legacy cleared
- * rows), and size reads points_total (the ladder's size rung, the subtree
- * sum), not the tree's own-size id. */
+/** One key's comparable value; null = unset (sorts last either way). An empty due string reads
+ * as unset — the ladder's own rule (legacy cleared rows); size reads points_total (the ladder's size rung, the subtree sum), not the tree's own-size id. */
 function sortValue(task: TaskRecord, key: NextUpSortKey, statusRank: Map<string, number>): string | number | null {
   switch (key) {
     case "due":
@@ -68,21 +55,13 @@ export function sortNextUp(
     if (va === null) return 1;
     if (vb === null) return -1;
     const cmp =
-      typeof va === "string" && typeof vb === "string" ? va.localeCompare(vb) : (va as number) - (vb as number);
+      typeof va === "string" && typeof vb === "string" ? collator().compare(va, vb) : (va as number) - (vb as number);
     return cmp * sign;
   });
 }
 
-// ladderOrder: the ladder's RUNGS as a client-side ordering — the board's
-// default. The server owns the Next-up SET; the ladder itself
-// is one comparator, so this is the port of repository/nextup.go's
-// nextUpLess: overdue (then earliest due) → priority desc → due asc →
-// size-points asc, ties keeping the input order — the board feeds leaves in
-// tree order, which IS the ladder's tree-position tiebreak. Leaves carry no
-// subtree sum (points_total is the roll-up, NULL on a leaf), so the size
-// rung is inert on the board exactly as it is server-side for leaves.
-// The board shows leaves only — no parent cards — so the sink rule has
-// nothing to act on here.
+// ladderOrder: the ladder's RUNGS as a client-side ordering — the board's default. The server
+// owns the Next-up SET; this is the port of repository/nextup.go's nextUpLess: overdue (then earliest due) → priority desc → due asc → size-points asc, ties keeping the input order (the board feeds leaves in tree order — the ladder's tree-position tiebreak); leaves carry no subtree sum so the size rung is inert; leaves only, so the sink rule has nothing to act on.
 export function ladderOrder(tasks: TaskRecord[]): TaskRecord[] {
   const today = todayLocal();
   const overdue = (t: TaskRecord) => t.due_date != null && t.due_date !== "" && t.due_date < today;
@@ -105,16 +84,8 @@ export function ladderOrder(tasks: TaskRecord[]): TaskRecord[] {
   });
 }
 
-// parentSinks: Ladder mode's one structural rule — a
-// parent never renders above its own ready child. Mechanics: every task
-// keeps its ladder position as its key; a parent's key becomes max(its own,
-// one slot past its last ready descendant) — computed bottom-up, so chains
-// sink in order. Children and childless tasks NEVER move: every non-parent
-// keeps its exact rung. Only a parent
-// moves, only downward, only as far as its children require (an overdue
-// parent sinking under a low-ranked child included — the badge carries the
-// lateness). Ladder mode only — an active picker key is the escape and
-// re-sorts flat.
+// parentSinks: Ladder mode's one structural rule — a parent never renders above its own ready
+// child: every task keeps its ladder position as its key, a parent's becoming max(its own, one slot past its last ready descendant), computed bottom-up so chains sink in order; children and childless tasks NEVER move — only a parent moves, only downward, only as far as its children require (an overdue parent sinking included, the badge carries the lateness); Ladder mode only, an active picker key re-sorts flat.
 export function parentSinks(tasks: TaskRecord[]): TaskRecord[] {
   const pos = new Map(tasks.map((t, i) => [t.id, i]));
   const kids = new Map<string, string[]>();
