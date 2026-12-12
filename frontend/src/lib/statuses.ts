@@ -36,7 +36,7 @@ export function typeLabel(type: StatusType): string {
 }
 
 // createDefaultStatus: the archive dialog's opening reassign pick — the client mirror of the
-// server's create-default rule (lowest-rank live backlog status, non-blocking preferred), so the preselect is exactly what an empty choice resolves to.
+// server's default landing status rule (lowest-rank live backlog status, non-blocking preferred), so the preselect is exactly what an empty choice resolves to.
 export function createDefaultStatus(statuses: Status[]): Status | undefined {
   return [...statuses]
     .filter((s) => s.type === "backlog")

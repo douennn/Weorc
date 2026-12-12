@@ -17,7 +17,7 @@ interface ArchiveDialogProps {
 // ArchiveDialog: the archive confirmation with the reassign picker — one component behind
 // both surfaces (the settings row and the board column header) so the dialog copy and the write path can never drift apart.
 export function ArchiveDialog({ status, live, taskCount, onClose, onArchived }: ArchiveDialogProps) {
-  // Mirror the server's create-default rule over the valid targets (every live status but the
+  // Mirror the server's default landing status rule over the valid targets (every live status but the
   // one leaving), so the preselect is exactly what an empty choice resolves to.
   const targets = live.filter((s) => s.id !== status.id);
   const [target, setTarget] = useState<string | null>(createDefaultStatus(targets)?.id ?? null);

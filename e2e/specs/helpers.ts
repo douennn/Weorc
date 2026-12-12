@@ -55,7 +55,7 @@ export async function captureAndPromote(page: Page, ...titles: string[]) {
 }
 
 // dnd-kit's PointerSensor gates at a strict >8px and CONSUMES the threshold-crossing move
-// without repositioning the drag (a one-hop drag drops back at the grab point) — hence press → nudge past the gate → wait for the overlay (proof the drag really started) → resolve the target → stepped travel → release; the target resolves AFTER activation (some droppables only mount while a drag is live), and overlayTestId is required and per-surface.
+// (a one-hop drag drops back at the grab point) — hence press → nudge past the gate → wait for the overlay → resolve the target (droppables mount only while a drag is live) → stepped travel → release.
 export async function pointerDrag(
   page: Page,
   source: Locator,

@@ -1,5 +1,5 @@
-// The task-write seam: a gesture calls lib/api.ts directly and the MutationResponse lands via
-// applyMutation (that landing IS the undo entry); refusals throw ApiError, infrastructure rejects with the Go error's message (neither converted into a response shape); "" is a real value clearing the nullable columns; pure resolvers run first so the wire sees resolved requests only.
+// The task-write seam: the MutationResponse lands in applyMutation, whose landing IS the undo
+// entry, and pure resolvers run first so the wire only ever sees resolved requests.
 import { createContext, useContext, useRef, useState } from "react";
 import { ApiError, completeTask, createTask, duplicateTask, moveTask, updateTask } from "@/lib/api";
 import { classifyCompletionError, resolveIndent, resolveOutdent, resolveTreeDrop } from "@/lib/actions";
