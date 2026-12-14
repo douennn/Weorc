@@ -228,6 +228,11 @@ tasks:
     cmds:
       - go run . seed-reset
 
+  migrations:freeze:
+    desc: Regenerate testdata/frozen-migrations.txt after adding a migration (TestMigrationFreeze names this recipe when red)
+    cmds:
+      - go test ./internal/database -run TestMigrationFreeze -update-freeze
+
   gates:
     desc: The full pre-merge gate (vet, tests, coverage, bench, lint, build, e2e)
     cmds:
