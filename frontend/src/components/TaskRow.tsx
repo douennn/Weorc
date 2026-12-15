@@ -145,6 +145,8 @@ export function TaskRowFace({
   // children all resolve stays an open row here — the ready badge carries the collective fact.
   const done = ownTerminal(task);
   const ready = task.ready_to_complete;
+  // On screen only because the view pins it — the tint says "pinned", not "filter broke".
+  const pinnedHere = row.pinned === true;
   const meta = dueMeta(task.due_date, todayLocal());
 
   // The title IS a button to the deep-edit modal — no inline edit
@@ -276,6 +278,7 @@ export function TaskRowFace({
       data-title={task.title}
       data-done={done || undefined}
       data-ready={ready || undefined}
+      data-pinned={pinnedHere || undefined}
       data-depth={depth}
       className={flashId === task.id ? classes.insertFlash : undefined}
       // Focusable by click (−1: never a Tab stop) — the row's keydown handler only fires when
@@ -283,7 +286,15 @@ export function TaskRowFace({
       tabIndex={-1}
       style={{
         opacity: drag?.dimmed ? 0.4 : done ? 0.55 : undefined,
-        backgroundColor: drag?.over ? "var(--mantine-primary-color-1)" : ready ? "var(--mantine-color-green-0)" : undefined,
+        // Inline, like the drop and ready fills: Mantine's hover tint is a stylesheet rule that
+        // would outrank the pin on the row while the rail keeps it — the halves must agree.
+        backgroundColor: drag?.over
+          ? "var(--mantine-primary-color-1)"
+          : pinnedHere
+            ? "var(--pin-fill)"
+            : ready
+              ? "var(--mantine-color-green-0)"
+              : undefined,
         // No outline here: the drop state is this tint plus the accent bar on the leading
         // cell — both paint in the row's own pass, so they snap with the row on every engine.
       }}
@@ -343,7 +354,12 @@ export function TaskRowFace({
 
       {/* Trailing frame: the root button sits beside the row menu because "Root here" is a
           per-row gesture, not a menu item; the width comes from the column def (never narrower — controls can't be crowded) and the frame is sticky, never scrolls away. */}
-      <Table.Td style={{ width: TRAILING_FRAME }} className={classes.trailingCell}>
+      {/* The rail carries its own opaque fill, which paints over the row's flash — it wears the
+          cue too, or the two halves read different colours while it plays. */}
+      <Table.Td
+        style={{ width: TRAILING_FRAME }}
+        className={flashId === task.id ? `${classes.trailingCell} ${classes.insertFlash}` : classes.trailingCell}
+      >
         <Group gap={2} wrap="nowrap" justify="flex-end">
           {hasChildren && (
             <button

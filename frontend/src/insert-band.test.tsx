@@ -351,7 +351,7 @@ describe("InsertBand — arming and what a click commits", () => {
 describe("InsertBand — the gates", () => {
   const rows = [row(record("a", "Alpha"), 0), row(record("b", "Beta", "a"), 1), row(record("c", "Gamma", "a"), 1)];
 
-  it("stands down while a sibling sort or a content filter would lie", () => {
+  it("stands down when the view has no records to aim at", () => {
     mount(rows, { suppressed: true });
     armAt(CHILD_X, 200);
     expect(screen.queryByTestId("insert-band")).not.toBeInTheDocument();

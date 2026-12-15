@@ -437,6 +437,38 @@ describe("flattenVisible — combined", () => {
   });
 });
 
+describe("flattenVisible — pinned creates", () => {
+  const tasks = [
+    record({ id: "p", title: "Kitchen reno", position: "0000000010" }),
+    record({ id: "fresh", title: "Grout colour", parent_id: "p", position: "0000000020" }),
+    record({ id: "other", title: "Walk the dog", position: "0000000030" }),
+  ];
+
+  it("a pinned row survives a query that hides it, with its ancestors as context", () => {
+    const rows = flatten(tasks, { query: "tile", pinned: new Set(["fresh"]) });
+    expect(ids(rows)).toEqual(["p", "fresh"]);
+    // Only the pinned row wears the flag — the ancestor is context, not a pin.
+    expect(rows.map((r) => r.pinned)).toEqual([undefined, true]);
+  });
+
+  it("a row the predicate already passes never wears the pin flag", () => {
+    const rows = flatten(tasks, { query: "grout", pinned: new Set(["fresh"]) });
+    expect(ids(rows)).toEqual(["p", "fresh"]);
+    expect(rows[0]!.pinned).toBeUndefined();
+    expect(rows[1]!.pinned).toBeUndefined();
+  });
+
+  it("a pinned row survives a content filter", () => {
+    const rows = flatten(tasks, { filters: filters({ statuses: ["doing"] }), pinned: new Set(["fresh"]) });
+    expect(ids(rows)).toEqual(["p", "fresh"]);
+  });
+
+  it("rows nobody pinned still obey the predicate", () => {
+    expect(ids(flatten(tasks, { query: "tile" }))).toEqual([]);
+    expect(ids(flatten(tasks, { query: "tile", pinned: new Set(["fresh"]) }))).not.toContain("other");
+  });
+});
+
 describe("column widths (resize math)", () => {
   const statusDef = COLUMN_DEFS.find((c) => c.id === "status")!;
   const titleDef = COLUMN_DEFS.find((c) => c.id === "title")!;

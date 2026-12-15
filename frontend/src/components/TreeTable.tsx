@@ -37,6 +37,7 @@ import {
   type ColumnId,
   type ColumnPrefs,
   type ColumnWidths,
+  type FilterSet,
   type ProtoRow,
   type SortKey,
   type SortState,
@@ -72,6 +73,9 @@ interface TreeTableProps {
   /** The task-actions adapter — gestures resolve through it (the row
    * handlers widen as more affordances land). */
   actions: TaskActions;
+  /** A create that happened outside the band (the row menu's modal): the id that landed, so
+   *  the table gives it the same landing cue. */
+  landed?: string | null;
   /** Roots the view at a task (the row's root button). Handled in the
    * page, which owns the URL — the root IS the address, so the table never
    * mutates it. */
@@ -80,7 +84,7 @@ interface TreeTableProps {
 
 // The tree view's state owner: transient state (query/sort/collapse) is component-local,
 // filters and column prefs persist via useViewPrefs. The dnd shell keeps context above the table: handle-only sensors (clicks stay native), forgiving pointerWithin, Always-measuring for a fresh height at drop; drop semantics route through lib/actions.
-export function TreeTable({ records, rootId, statuses, sizes, goals, actions, onRootHere }: TreeTableProps) {
+export function TreeTable({ records, rootId, statuses, sizes, goals, actions, landed, onRootHere }: TreeTableProps) {
   const sensors = useSensors(useSensor(PointerSensor, POINTER_SENSOR_OPTIONS));
   // The row lifted whole: rect + grip→row correction read from the activator
   // event at drag start (dnd-kit's own rect ref is still null in the handler).
@@ -93,6 +97,9 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   // The landing cue: the row the band just inserted flashes blue for 0.7s.
   // Cleared on a timer; a second insert replaces the first.
   const [flashId, setFlashId] = useState<string | null>(null);
+  // The rows a create left on screen against the view's predicate — without them a
+  // filtered or searched create lands where nobody can see it.
+  const [pinned, setPinned] = useState<ReadonlySet<string>>(() => new Set());
   const [query, setQuery] = useState("");
   // Sibling sort: header clicks cycle unsorted → asc → desc → unsorted (the
   // × clears); default and ties are tree position (lib/table.compareTasks).
@@ -231,8 +238,9 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
       statusRank,
       sizeRank,
       today: todayLocal(),
+      pinned,
     });
-  }, [world, collapse, query, prefs.filters, sort, statusRank, sizeRank]);
+  }, [world, collapse, query, prefs.filters, sort, statusRank, sizeRank, pinned]);
 
   // The leading controls column auto-fits its content (grip, chevron, deepest visible indent).
   // A <col> width is the BORDER box — padding must be inside it, or the browser renders the column wider and redistributes the surplus over every neighbour.
@@ -281,9 +289,35 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   const trailingWidth = tableWidth - leadingWidth - columns.reduce((s, c) => s + (widths.get(c.id) ?? 0), 0);
 
   const filtering = query.trim() !== "" || contentFiltersActive(prefs.filters);
-  // The bands hide whenever the screen would lie about where the task lands: a sibling sort
-  // reorders the display, and a query/filter can make the new row invisible the moment it appears.
-  const bandsSuppressed = sort !== null || filtering || records.length === 0;
+  // One landing cue for both create sites: the row flashes, and a create the predicate would
+  // hide is pinned instead — the view shows what you just made.
+  const land = useCallback(
+    (id: string) => {
+      setFlashId(id);
+      setPinned((prev) => (filtering ? new Set(prev).add(id) : prev));
+    },
+    [filtering],
+  );
+  // The pin belongs to the predicate it defeated: the first change to the search or the
+  // filters lets the row obey them again.
+  const clearPinned = useCallback(() => setPinned((prev) => (prev.size === 0 ? prev : new Set())), []);
+  const onSearch = (next: string) => {
+    clearPinned();
+    setQuery(next);
+  };
+  const onFilters = (next: FilterSet) => {
+    clearPinned();
+    setFilters(next);
+  };
+  const landedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!landed || landedRef.current === landed) return;
+    landedRef.current = landed;
+    land(landed);
+  }, [landed, land]);
+  // The band aims at rows: no records in the view means nothing to point at. A sorted,
+  // searched or filtered view still has seams, and the pin keeps every create visible.
+  const bandsSuppressed = records.length === 0;
 
   const onToggleCollapse = useCallback((id: string) => {
     setCollapse((prev) => {
@@ -403,7 +437,7 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
   }
 
   const headerCell = (c: ColumnDef) => {
-    const f = { filters: prefs.filters, onChange: setFilters };
+    const f = { filters: prefs.filters, onChange: onFilters };
     const filter = (() => {
       switch (c.id) {
         case "title":
@@ -455,14 +489,14 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
     >
       <Stack gap="sm" style={{ flex: 1, minHeight: 0 }}>
       <Group gap="md" align="center">
-        <SearchBox value={query} onChange={setQuery} />
+        <SearchBox value={query} onChange={onSearch} />
         <div style={{ flex: 1 }} />
         <UndoRedoButtons />
         <Switch
           size="xs"
           label="Show completed"
           checked={prefs.filters.showCompleted}
-          onChange={(e) => setFilters({ ...prefs.filters, showCompleted: e.currentTarget.checked })}
+          onChange={(e) => onFilters({ ...prefs.filters, showCompleted: e.currentTarget.checked })}
           data-testid="filter-show-completed"
         />
         <ColumnsMenu columns={prefs.columns} onToggle={onToggleColumn} />
@@ -564,8 +598,8 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
         </Table>
       </Table.ScrollContainer>
       </Stack>
-      {/* The insertion band: the pointer's x picks the act (centre = add child, outside = add
-          task); suppressed while the screen would lie (sort/filter) or a drag owns the pointer. */}
+      {/* The insertion band: the pointer's x picks the act. Suppressed only when the view has no
+          records to aim at, or while a drag owns the pointer. */}
       <InsertBand
         rows={rows}
         records={records}
@@ -574,7 +608,7 @@ export function TreeTable({ records, rootId, statuses, sizes, goals, actions, on
         dragging={dragOverlay !== null}
         flashing={flashId !== null}
         actions={actions}
-        onLanded={setFlashId}
+        onLanded={land}
       />
       {/* Drag-only affordance: the strip exists while a drag is live. */}
       {dragOverlay && <TopLevelDropZone />}

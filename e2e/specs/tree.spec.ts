@@ -419,6 +419,66 @@ test("the insertion band lands the row at the point, survives reload, and undoes
   expect(titles.indexOf(second)).toBeLessThan(titles.indexOf(targetTitle));
 });
 
+test("a create the search would hide is pinned — the tint spans the row, opaque on the rail", async ({ page }) => {
+  await openApp(page);
+  await page.goto("/#/tree");
+
+  const title = INSERT();
+  await capture(page, `Pin host ${title}`);
+
+  // A query the new title cannot match: without the pin this create would land invisible.
+  await page.getByTestId("tree-search").fill("zz-nothing");
+  const scBox = (await page.getByTestId("tree-scroll").boundingBox())!;
+  const band = page.getByTestId("insert-band");
+  await page.mouse.move(scBox.x + 200, scBox.y + 120);
+  await expect(band).toBeVisible();
+  await band.click();
+  await page.getByTestId("add-child-title-input").fill(title);
+  await page.getByTestId("add-child-title-input").press("Enter");
+
+  const pinnedRow = page.locator(row(title));
+  await expect(pinnedRow).toBeVisible();
+  await expect(pinnedRow).toHaveAttribute("data-pinned", "true");
+
+  // The rail wears the cue too (its opaque fill would paint over the row's flash), and the cue
+  // is an overlay: the resting fill never leaves, so there is nothing to snap back to.
+  await expect(pinnedRow).toHaveClass(/insertFlash/);
+  await expect(pinnedRow.locator("td:last-child")).toHaveClass(/insertFlash/);
+  expect(await pinnedRow.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("linear-gradient");
+  await expect(pinnedRow).not.toHaveClass(/insertFlash/);
+  expect(await pinnedRow.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe("none");
+
+  const fills = async () =>
+    Promise.all([
+      pinnedRow.evaluate((el) => getComputedStyle(el).backgroundColor),
+      pinnedRow.locator("td:last-child").evaluate((el) => getComputedStyle(el).backgroundColor),
+    ]);
+  const [rowFill, railFill] = await fills();
+  expect(rowFill).toBe("rgba(37, 99, 235, 0.12)");
+
+  // The rail mirror must be opaque and equal to the tint composited over the row's surface.
+  const rgbOf = (css: string): [number, number, number, number] => {
+    const n = css.match(/[\d.]+/g)!.map(Number);
+    return css.startsWith("color(")
+      ? [n[0]! * 255, n[1]! * 255, n[2]! * 255, n[3] ?? 1]
+      : [n[0]!, n[1]!, n[2]!, n[3] ?? 1];
+  };
+  const [r, g, b, a] = rgbOf(rowFill);
+  const [rr, rg, rb, ra] = rgbOf(railFill);
+  expect(a).toBeLessThan(1);
+  expect(ra).toBe(1);
+  const compositeOver = (c: number) => Math.round(c * a + 255 * (1 - a));
+  // Rounded: the browser reports the color-mix result at full float precision.
+  expect([rr, rg, rb].map(Math.round)).toEqual([compositeOver(r), compositeOver(g), compositeOver(b)]);
+
+  // Hover must not split the halves: the tint rides inline and the rail mirrors it — neither
+  // half swaps to the hover grey alone.
+  await pinnedRow.hover();
+  const [rowFillHover, railFillHover] = await fills();
+  expect(rowFillHover).toBe(rowFill);
+  expect(rgbOf(railFillHover).slice(0, 3).map(Math.round)).toEqual([rr, rg, rb].map(Math.round));
+});
+
 test("the title modal keeps focus when the row menu returns focus late", async ({ page }) => {
   await openApp(page);
   await page.goto("/#/tree");

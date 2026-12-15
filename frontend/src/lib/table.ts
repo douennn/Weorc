@@ -341,6 +341,9 @@ export interface ProtoRow {
   depth: number;
   hasChildren: boolean;
   expanded: boolean;
+  /** True only when the row is on screen because the view pins it — a create the predicate
+   *  would otherwise hide; a row that passes on its own never wears it. */
+  pinned?: boolean;
 }
 
 interface FlattenOptions {
@@ -353,19 +356,22 @@ interface FlattenOptions {
   sizeRank: Map<string, number>;
   /** Today as YYYY-MM-DD — injected so tests are deterministic. */
   today: string;
+  /** Ids the view shows whatever the predicate says — a create a query or filter would hide. */
+  pinned?: ReadonlySet<string>;
 }
 
 /** The table's row model: visibility is subtree-preserving (a node shows when it passes OR any
- * descendant does, so matches never orphan); force-expand applies while a query or content filter is active (a view effect — the collapse set never mutates); sort orders each sibling group independently, tree position the default. */
+ * descendant does, so matches never orphan); a pinned id passes outright and its row carries `pinned`; force-expand applies while a query or content filter is active (a view effect — the collapse set never mutates); sort orders each sibling group independently, tree position the default. */
 export function flattenVisible(roots: TreeNode[], opts: FlattenOptions): ProtoRow[] {
-  const { collapse, query, filters, sort, statusRank, sizeRank, today } = opts;
+  const { collapse, query, filters, sort, statusRank, sizeRank, today, pinned } = opts;
   const forceExpand = query.trim() !== "" || contentFiltersActive(filters);
   const passes = (t: TaskRecord): boolean => matchesQuery(t, query) && taskPasses(t, filters, today);
+  const isPinned = (t: TaskRecord): boolean => pinned?.has(t.id) === true;
 
   // Phase 1: subtree pass flags (bottom-up), so a parent can stay visible as
   // context for a matching descendant.
   const subtreePass = (node: TreeNode): boolean => {
-    if (passes(node.task)) return true;
+    if (passes(node.task) || isPinned(node.task)) return true;
     return node.children.some(subtreePass);
   };
 
@@ -376,7 +382,9 @@ export function flattenVisible(roots: TreeNode[], opts: FlattenOptions): ProtoRo
       if (!subtreePass(node)) continue; // filtered out (no matching descendant either)
       const hasKids = node.children.length > 0;
       const expanded = forceExpand || !collapse.has(node.task.id);
-      out.push({ task: node.task, depth, hasChildren: hasKids, expanded });
+      const row: ProtoRow = { task: node.task, depth, hasChildren: hasKids, expanded };
+      if (!passes(node.task) && isPinned(node.task)) row.pinned = true;
+      out.push(row);
       if (hasKids && expanded) walk(node.children, depth + 1);
     }
   };

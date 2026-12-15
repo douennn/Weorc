@@ -1713,7 +1713,7 @@ describe("TreeTable — insertion band wiring", () => {
   // the tail zone and arms the band — enough to pin what TreeTable WIRES into the band (its own arming math is insert-band's).
   const armAtOrigin = () => fireEvent.mouseMove(window, { clientX: 0, clientY: 0 });
 
-  it("hides the band under a sibling sort; keeps it with Show-completed off and after collapse-all", async () => {
+  it("stays armed under a sibling sort, a query and a content filter", async () => {
     stubWorld();
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
@@ -1721,13 +1721,27 @@ describe("TreeTable — insertion band wiring", () => {
     armAtOrigin();
     expect(await screen.findByTestId("insert-band")).toBeInTheDocument();
 
-    // A sibling sort: the screen would lie about where the task lands.
+    // A sibling sort keeps it armed: the create still records tree order, so
+    // clearing the sort shows the row at the seam it was dropped on.
     await userEvent.click(screen.getByTestId("sort-title"));
     armAtOrigin();
-    await waitFor(() => expect(screen.queryByTestId("insert-band")).not.toBeInTheDocument());
+    expect(await screen.findByTestId("insert-band")).toBeInTheDocument();
 
-    // Clearing the sort brings them straight back.
     await userEvent.click(screen.getByTestId("sort-clear-title"));
+    armAtOrigin();
+    expect(await screen.findByTestId("insert-band")).toBeInTheDocument();
+
+    // A query that matches nothing arms the zero-row target.
+    await userEvent.type(screen.getByTestId("tree-search"), "zz-nothing");
+    armAtOrigin();
+    expect(await screen.findByTestId("insert-band")).toBeInTheDocument();
+
+    // A content filter keeps it armed — the band's seams stay, and the pin
+    // keeps every create on screen.
+    await userEvent.clear(screen.getByTestId("tree-search"));
+    await userEvent.click(screen.getByLabelText("Filter Inbox"));
+    await waitFor(() => expect(screen.getByTestId("filter-inbox-only")).toBeInTheDocument());
+    await userEvent.click(screen.getByTestId("filter-inbox-only"));
     armAtOrigin();
     expect(await screen.findByTestId("insert-band")).toBeInTheDocument();
 
@@ -1740,6 +1754,92 @@ describe("TreeTable — insertion band wiring", () => {
     await userEvent.click(screen.getByTestId("header-collapse-all"));
     armAtOrigin();
     expect(await screen.findByTestId("insert-band")).toBeInTheDocument();
+  });
+
+  it("a create the search would hide is pinned until the query changes", async () => {
+    stubWorld();
+    renderWithRouter(routes, ["/tree"]);
+    await screen.findByText("Kitchen reno");
+
+    await userEvent.type(screen.getByTestId("tree-search"), "zz-nothing");
+    armAtOrigin();
+    fireEvent.click(await screen.findByTestId("insert-band"));
+    await userEvent.type(screen.getByTestId("add-child-title-input"), "Grout colour");
+    await userEvent.click(screen.getByTestId("add-child-confirm"));
+
+    const rowFor = (title: string) => screen.getByText(title).closest('[data-testid="task-row"]') as HTMLElement;
+    await screen.findByText("Grout colour");
+    expect(showErrorToastMock).not.toHaveBeenCalled();
+    expect(rowFor("Grout colour")).toHaveAttribute("data-pinned", "true");
+
+    // A sort change does not drop it — sort never hides.
+    await userEvent.click(screen.getByTestId("sort-title"));
+    expect(rowFor("Grout colour")).toHaveAttribute("data-pinned", "true");
+
+    // The query changes — the row obeys it again.
+    await userEvent.type(screen.getByTestId("tree-search"), "x");
+    await waitFor(() => expect(screen.queryByText("Grout colour")).not.toBeInTheDocument());
+  });
+
+  it("a filter change drops the pin too", async () => {
+    stubWorld();
+    renderWithRouter(routes, ["/tree"]);
+    await screen.findByText("Kitchen reno");
+
+    // A content filter the new row cannot pass: Done leaves only "Old chore" on screen.
+    await userEvent.click(screen.getByLabelText("Filter Status"));
+    await userEvent.click(await screen.findByRole("option", { name: "Done" }));
+    expect(titles()).toEqual(["Old chore"]);
+
+    armAtOrigin();
+    fireEvent.click(await screen.findByTestId("insert-band"));
+    await userEvent.type(screen.getByTestId("add-child-title-input"), "Pinned under filter");
+    await userEvent.click(screen.getByTestId("add-child-confirm"));
+
+    const created = await screen.findByText("Pinned under filter");
+    expect(created.closest('[data-testid="task-row"]')).toHaveAttribute("data-pinned", "true");
+
+    // Any filter change lets the row obey the predicate it was pinned against.
+    await userEvent.click(screen.getByTestId("filter-show-completed"));
+    await waitFor(() => expect(screen.queryByText("Pinned under filter")).not.toBeInTheDocument());
+  });
+
+  it("the row menu's Add child… lands with the same cue under a filter", async () => {
+    stubWorld();
+    renderWithRouter(routes, ["/tree"]);
+    await screen.findByText("Kitchen reno");
+
+    await userEvent.type(screen.getByTestId("tree-search"), "tile");
+    await userEvent.click(screen.getByTestId("row-menu-c"));
+    await userEvent.click(await screen.findByTestId("menu-add-child-c"));
+    await userEvent.type(screen.getByTestId("add-child-title-input"), "Grout colour");
+    await userEvent.click(screen.getByTestId("add-child-confirm"));
+
+    const created = await screen.findByText("Grout colour");
+    const tr = created.closest('[data-testid="task-row"]') as HTMLElement;
+    expect(tr).toHaveAttribute("data-pinned", "true");
+    await waitFor(() =>
+      expect(document.querySelector('tbody tr[data-testid="task-row"][class*="insertFlash"]')).not.toBeNull(),
+    );
+  });
+
+  it("an unfiltered create flashes without the pinned tint", async () => {
+    stubWorld();
+    renderWithRouter(routes, ["/tree"]);
+    await screen.findByText("Kitchen reno");
+
+    armAtOrigin();
+    fireEvent.click(await screen.findByTestId("insert-band"));
+    await userEvent.type(screen.getByTestId("add-child-title-input"), "Plain new row");
+    await userEvent.click(screen.getByTestId("add-child-confirm"));
+
+    const created = await screen.findByText("Plain new row");
+    const tr = created.closest('[data-testid="task-row"]') as HTMLElement;
+    // Nothing defeated the row — the pin exists only for a predicate that would hide it.
+    expect(tr).not.toHaveAttribute("data-pinned");
+    await waitFor(() =>
+      expect(document.querySelector('tbody tr[data-testid="task-row"][class*="insertFlash"]')).not.toBeNull(),
+    );
   });
 
   it("the band's save flashes the new row — the landing cue's other half", async () => {

@@ -99,6 +99,19 @@ tbody tr[data-ready] > .trailingCell {
   background-color: var(--mantine-color-green-0);
 }
 
+/* The pin tint, spelled once — the row reads --pin-fill, the rail reads --pin-rail. */
+tbody tr[data-pinned] {
+  --pin-rgb: 37, 99, 235;
+  --pin-fill: rgba(var(--pin-rgb), 0.12);
+  --pin-rail: color-mix(in srgb, rgb(var(--pin-rgb)) 12%, var(--mantine-color-body));
+}
+
+/* The rail mirror must stay opaque: a translucent fill double-composites over the row's tint
+   and lets the cells under the sticky rail bleed through it. */
+tbody tr[data-pinned] > .trailingCell {
+  background-color: var(--pin-rail);
+}
+
 /* The drop state paints in the row's own pass: the tint rides the tr's inline background and
    the accent bar is an inset shadow — both snap to the pixel grid WITH the row (an overlay box snaps independently per engine); the sticky rail mirrors the tint because it paints over the tr's fill. */
 tbody tr[data-drop-over] > td:first-child {
@@ -132,14 +145,14 @@ tbody tr[data-drop-over] > td:last-child {
   background-clip: padding-box;
 }
 
-/* The landing cue: the row the insertion band just created flashes blue and fades (0.7s
-   ease-out) — the cue's other half is the band's pill darkening while it plays; the animation wins over the row's inline background, a done/ready tint returning with it. */
+/* The landing cue: an overlay fading over 0.7s, worn by the row AND its rail — a background
+   swap would leave the halves different colours and snap the row back to its resting tint. */
 @keyframes insert-flash {
   from {
-    background-color: rgba(37, 99, 235, 0.3);
+    background-image: linear-gradient(rgba(37, 99, 235, 0.3), rgba(37, 99, 235, 0.3));
   }
   to {
-    background-color: rgba(37, 99, 235, 0);
+    background-image: linear-gradient(rgba(37, 99, 235, 0), rgba(37, 99, 235, 0));
   }
 }
 

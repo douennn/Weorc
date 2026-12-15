@@ -97,8 +97,7 @@ interface InsertBandProps {
   records: TaskRecord[];
   /** The rooted view's root (null = the full world). */
   rootId: string | null;
-  /** Sibling sort / query / content filter live: the screen would lie
-   *  about where the task lands, so the bands hide. */
+  /** No records in the view: nothing to aim at, so the band hides. */
   suppressed: boolean;
   /** A grip drag is live: drop targets are the only insertion language. */
   dragging: boolean;
