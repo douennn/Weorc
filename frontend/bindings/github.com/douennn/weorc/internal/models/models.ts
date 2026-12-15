@@ -430,7 +430,7 @@ export class TaskRecord {
 
     /**
      * Held (own blocking status), Blocked (blocking ancestor), Blockers (held
-     * descendant): display-only at any depth; Held alone drives the ladder's exclusion.
+     * descendant): display-only at any depth; Held and Blocked drive the ladder's exclusion.
      */
     "held": boolean;
     "blocked": boolean;

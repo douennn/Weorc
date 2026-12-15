@@ -305,24 +305,33 @@ func TestStatusFactsOnTheRecord(t *testing.T) {
 	})
 }
 
+// holdTree is the three-deep chain both hold-fact tests start from — root, middle parent,
+// open leaf — so each test drives its own statuses from a known state.
+func holdTree(t *testing.T, ctx context.Context, tasks *Repository) (root, mid, leaf models.MutationResponse) {
+	t.Helper()
+	var err error
+	root, err = tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "House"})
+	if err != nil {
+		t.Fatalf("create root: %v", err)
+	}
+	mid, err = tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Renovation", ParentID: root.Task.ID})
+	if err != nil {
+		t.Fatalf("create mid: %v", err)
+	}
+	leaf, err = tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Paint walls", ParentID: mid.Task.ID})
+	if err != nil {
+		t.Fatalf("create leaf: %v", err)
+	}
+	return root, mid, leaf
+}
+
 // The On-hold labels: Blocked = a blocking-type ancestor, Blockers = a held descendant —
 // derived on read at any depth, display-only; the labels never touch status or completion.
 func TestBlockedBlockersFacts(t *testing.T) {
 	ctx := context.Background()
 	tasks := setupTestTasks(t)
 
-	root, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "House"})
-	if err != nil {
-		t.Fatalf("create root: %v", err)
-	}
-	mid, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Renovation", ParentID: root.Task.ID})
-	if err != nil {
-		t.Fatalf("create mid: %v", err)
-	}
-	leaf, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Paint walls", ParentID: mid.Task.ID})
-	if err != nil {
-		t.Fatalf("create leaf: %v", err)
-	}
+	root, mid, leaf := holdTree(t, ctx, tasks)
 	sibling, err := tasks.CreateTask(ctx, models.CreateTaskRequest{Title: "Buy milk", StatusID: idStatusTodo})
 	if err != nil {
 		t.Fatalf("create sibling: %v", err)
@@ -401,6 +410,92 @@ func TestBlockedBlockersFacts(t *testing.T) {
 		}
 		if factOf(t, root.Task.ID).Blockers {
 			t.Fatal("Blockers must clear when no held descendant remains")
+		}
+	})
+}
+
+// The ready gate reads the same blocking facts the labels do: a parent whose subtree is all
+// terminal reads ready only while nothing holds it.
+func TestReadyFactSkipsHolds(t *testing.T) {
+	ctx := context.Background()
+	tasks := setupTestTasks(t)
+
+	root, mid, leaf := holdTree(t, ctx, tasks)
+
+	setStatus := func(t *testing.T, id, statusID string) {
+		t.Helper()
+		if _, err := tasks.UpdateTask(ctx, id, models.UpdateTaskRequest{StatusID: strPtr(statusID)}); err != nil {
+			t.Fatalf("set status: %v", err)
+		}
+	}
+	readyOf := func(t *testing.T, id string) bool {
+		t.Helper()
+		return recordByID(t, ctx, tasks, id).Ready
+	}
+
+	// The leaf is done — mid's subtree is terminal, so mid reads ready until something holds it.
+	setStatus(t, leaf.Task.ID, idStatusDone)
+
+	t.Run("control: a terminal subtree reads ready", func(t *testing.T) {
+		if !readyOf(t, mid.Task.ID) {
+			t.Fatal("mid must read ready with a fully done subtree")
+		}
+	})
+
+	t.Run("a held parent never reads ready", func(t *testing.T) {
+		setStatus(t, mid.Task.ID, onHoldStatusID)
+		if readyOf(t, mid.Task.ID) {
+			t.Fatal("a held parent must not read ready")
+		}
+		setStatus(t, mid.Task.ID, idStatusTodo)
+	})
+
+	t.Run("a parent under a hold never reads ready", func(t *testing.T) {
+		if !readyOf(t, mid.Task.ID) {
+			t.Fatal("control: mid must read ready before the ancestor is held")
+		}
+		setStatus(t, root.Task.ID, onHoldStatusID)
+		if readyOf(t, mid.Task.ID) {
+			t.Fatal("a parent under a blocking ancestor must not read ready")
+		}
+		setStatus(t, root.Task.ID, idStatusTodo)
+	})
+
+	t.Run("a parent holding a blocking descendant never reads ready", func(t *testing.T) {
+		if !readyOf(t, mid.Task.ID) {
+			t.Fatal("control: mid must read ready before the descendant blocks")
+		}
+		// The API refuses a blocking status outside open/backlog, so this state cannot be
+		// written through it — the gate holds even so.
+		if _, err := tasks.db.Exec("UPDATE statuses SET blocking = 1 WHERE id = ?", idStatusDone); err != nil {
+			t.Fatalf("poke blocking status: %v", err)
+		}
+		if readyOf(t, mid.Task.ID) {
+			t.Fatal("a parent holding a blocking descendant must not read ready")
+		}
+		// Put the status back — the poke would otherwise leak into every later case.
+		if _, err := tasks.db.Exec("UPDATE statuses SET blocking = 0 WHERE id = ?", idStatusDone); err != nil {
+			t.Fatalf("restore status: %v", err)
+		}
+	})
+	t.Run("a finished row stops reading ready", func(t *testing.T) {
+		if !readyOf(t, mid.Task.ID) {
+			t.Fatal("control: mid must read ready before it completes")
+		}
+		setStatus(t, mid.Task.ID, idStatusDone)
+		if readyOf(t, mid.Task.ID) {
+			t.Fatal("a done parent is already completed — it must not read ready")
+		}
+	})
+
+	t.Run("a cancelled row never reads ready either", func(t *testing.T) {
+		cancelled, err := tasks.CreateStatus(ctx, models.CreateStatusRequest{Name: "Abandoned", Type: "cancelled"})
+		if err != nil {
+			t.Fatalf("create cancelled status: %v", err)
+		}
+		setStatus(t, mid.Task.ID, cancelled.ID)
+		if readyOf(t, mid.Task.ID) {
+			t.Fatal("a cancelled parent is terminal — it must not read ready")
 		}
 	})
 }

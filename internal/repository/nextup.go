@@ -8,7 +8,7 @@ import (
 	"github.com/douennn/weorc/internal/models"
 )
 
-// Next-up: the ladder. Ready = own type open, not own-held, not blocked by a blocking
+// Next-up: the ladder. Actionable = own type open, not own-held, not blocked by a blocking
 // ancestor; overdue → priority → due → points → tree position — nothing hides until late.
 
 // NextUp returns the actionable tasks in ladder order. Today is the viewer's local

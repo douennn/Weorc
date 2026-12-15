@@ -84,8 +84,8 @@ function titles(): string[] {
 
 // Stateful stub: writes mutate the same list the reads serve, so the store's background
 // reconcile converges instead of reverting the row; "a" joins as "c"'s previous sibling (position sorts it first) so the indent gesture has a target; `refuseFirst` answers the first write with the uniform refusal.
-function stubWorld(opts: { refuseFirst?: { code: string; message: string } } = {}) {
-  const records: TaskRecord[] = [
+function stubWorld(opts: { refuseFirst?: { code: string; message: string }; records?: TaskRecord[] } = {}) {
+  const records: TaskRecord[] = opts.records ?? [
     RECORDS[0]!,
     record({ id: "a", title: "Order cabinet hardware", parent_id: "p", position: "0000000005" }),
     ...RECORDS.slice(1),
@@ -298,6 +298,27 @@ describe("TreeTable — rows, search & filters", () => {
     // Show-completed off: the child hides, the parent stays.
     await user.click(screen.getByTestId("filter-show-completed"));
     expect(titles()).toEqual(["Kitchen reno", "Walk the dog"]);
+  });
+
+  it("clicking the ready badge completes the task", async () => {
+    const world = stubWorld({
+      records: [
+        record({ id: "p", title: "Kitchen reno", position: "0000000010", ready_to_complete: true }),
+        record({ id: "c", title: "Pick tile samples", parent_id: "p", position: "0000000020" }),
+        record({ id: "b", title: "Walk the dog", position: "0000000040" }),
+      ],
+    });
+
+    renderWithRouter(routes, ["/tree"]);
+    await screen.findByText("Kitchen reno");
+
+    await userEvent.click(screen.getByTestId("ready-chip"));
+
+    // The badge rides the status cell's completion seam — one write, undo entry and all.
+    await waitFor(() =>
+      expect(world.wire.filter((w) => w.method === "CompleteTask" && w.id === "p")).toHaveLength(1),
+    );
+    expect(showErrorToastMock).not.toHaveBeenCalled();
   });
 
   it("inbox filter narrows to the derived untriaged fact", async () => {

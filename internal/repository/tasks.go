@@ -114,6 +114,7 @@ SELECT
     CASE WHEN ag.member_count > 1 THEN ag.total_count END,
     ag.span_start_at,
     ag.span_end,
+    -- ready's subtree half: every descendant terminal. The hold half gates in Go (rec.Ready).
     CASE WHEN ag.member_count > 1 AND ag.min_desc_terminal = 1 THEN 1 ELSE 0 END,
     -- Effective display status: a hold leads (its type IS the state), else compute-up
     -- resolves an all-resolved subtree to the done status's name, else the own status (no in-progress name exists).
@@ -144,8 +145,7 @@ SELECT
     t.completed_at,
     st.type,
     CASE WHEN st.type = 'done' THEN 1 ELSE 0 END,
-    -- Held = own status blocking (the ladder reads it); blocked = an ancestor on a blocking
-    -- status; blockers = a held descendant — all three read the one blocking flag.
+    -- Held = own status blocking, blocked = a blocking ancestor, blockers = a held descendant.
     st.blocking,
     CASE WHEN EXISTS (
         SELECT 1 FROM ancestors an
@@ -320,7 +320,10 @@ func (r *Repository) queryDisplay(ctx context.Context, sqlText string, args []an
 		rec.SpanStart = spanDay(spanStart)
 		rec.SpanEnd = nullStringPtr(spanEnd)
 		rec.DueDate = nullStringPtr(dueDate)
-		rec.Ready = ready == 1
+		// The gate sits here, not in the SQL: its blocking subqueries cost ~15% of ListTasks
+		// there, and this one field is what every consumer reads.
+		rec.Ready = ready == 1 && held == 0 && blocked == 0 && blockers == 0 &&
+			statusType != statusTypeDone && statusType != statusTypeCancelled
 		rec.IsDisplayDone = isDisplayDone == 1
 		rec.InInbox = inInbox == 1
 		rec.CompletedAt = nullStringPtr(completedAt)

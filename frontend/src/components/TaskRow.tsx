@@ -16,7 +16,7 @@ import classes from "@/components/TreeTable.module.css";
  * gestures open the edit modal, cell writes ride the granular intents. */
 export interface TaskRowActions {
   /** The sweep-aware complete — the server's open_children refusal routes to the prompt
-   * through the adapter, never here; completion gestures are the Status cell's done-picks only. */
+   * through the adapter, never here; the Status cell's done-picks and the ready badge ride it. */
   onComplete: (task: TaskRecord, statusID?: string) => void;
   /** Title click / Enter on the focused row — opens the deep-edit modal. */
   onOpenEdit: (task: TaskRecord) => void;
@@ -180,7 +180,14 @@ export function TaskRowFace({
       <BlockedChip task={task} />
       <BlockersTag task={task} />
       {ready && (
-        <Chip size="xs" checked color="teal" data-testid="ready-chip">
+        <Chip
+          size="xs"
+          checked
+          color="teal"
+          data-testid="ready-chip"
+          style={{ cursor: "pointer" }}
+          onChange={() => actions.onComplete(task)}
+        >
           ready
         </Chip>
       )}
