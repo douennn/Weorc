@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Button, Grid, Group, Modal, MultiSelect, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { ActionIcon, Breadcrumbs, Button, Grid, Group, Modal, MultiSelect, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { useForm } from "@mantine/form";
 import { IconArrowDown, IconLayoutKanban, IconListTree, IconTrash, IconX } from "@tabler/icons-react";
@@ -318,7 +318,8 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
         styles={{
           title: { flex: 1, minWidth: 0 },
           header: {
-            padding: "var(--mantine-spacing-xs) var(--mantine-spacing-sm)",
+            // Bottom halved — the gap under the action row was pure air.
+            padding: "var(--mantine-spacing-xs) var(--mantine-spacing-sm) 6px",
             minHeight: 0,
           },
           content: { height: "88vh", display: "flex", flexDirection: "column" },
@@ -330,7 +331,9 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
             overflow: "hidden",
             display: "flex",
             flexDirection: "column",
-            padding: "var(--mantine-spacing-xs)",
+            // Top halved — with the form's own top padding above the trail, the two
+            // together were the space this modal could least afford.
+            padding: "6px var(--mantine-spacing-xs) var(--mantine-spacing-xs)",
           },
         }}
       >
@@ -349,7 +352,21 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
             classNames={{ inner: classes.inner, col: classes.col }}
           >
             <Grid.Col span={{ base: 14, md: 10 }} style={{ minHeight: 0, overflowY: "auto" }}>
-              <Stack gap="xs" px="xs" py="sm">
+              <Stack gap="xs" px="xs" pt={8} pb="sm">
+                {/* Absolute — the record's own breadcrumbs, not the view's root — and inert:
+                    context for the fields below, not a navigation surface. */}
+                {task.breadcrumbs.length > 0 && (
+                  <Breadcrumbs data-testid="edit-breadcrumbs" separator="/">
+                    {task.breadcrumbs.map((title, i) => (
+                      <Text key={`${title}-${i}`} size="xs" c="dimmed">
+                        {title}
+                      </Text>
+                    ))}
+                    <Text size="xs" fw={700}>
+                      {task.title}
+                    </Text>
+                  </Breadcrumbs>
+                )}
                 {/* The remaining inputs — two equal sub-columns. */}
                 <Grid gap="xs">
                   <Grid.Col span={{ base: 12, sm: 6 }}>
@@ -459,9 +476,38 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                         clearable
                         data-testid="edit-size"
                       />
-                      <Text size="xs" c="dimmed">
-                        Sizes label relative size (S/M/L/XL); parents show the subtree's size as ≈letter.
-                      </Text>
+                      <DatePickerInput
+                        label="Due date"
+                        inputContainer={(children) => (
+                          <Group gap={6} wrap="nowrap" align="center" style={{ minWidth: 0 }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+                            {offerDue && (
+                              <ParentCopyButton
+                                value={localDateLabel(parentDue) ?? parentDue}
+                                onCopy={copyDue}
+                                testid="edit-due-suggestion"
+                                copyTestid="edit-due-copy"
+                                ariaLabel="Copy the parent's due date down"
+                              />
+                            )}
+                          </Group>
+                        )}
+                        placeholder="Pick a date"
+                        valueFormatter={({ date }) => (typeof date === "string" ? localDateLabel(date) ?? "" : "")}
+                        size="sm"
+                        value={form.values.due_date || null}
+                        onChange={(v) => form.setFieldValue("due_date", v ?? "")}
+                        // The capture grammar's phrases, one tap each — the same
+                        // three words parse.ts resolves from typed capture.
+                        presets={duePresets()}
+                        clearable
+                        data-testid="edit-due"
+                      />
+                      {dueIsLater && (
+                        <Text size="xs" c="dimmed" data-testid="edit-due-warning">
+                          — child is due after
+                        </Text>
+                      )}
                     </Stack>
                   </Grid.Col>
                 </Grid>
@@ -478,39 +524,6 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                   {...form.getInputProps("description")}
                   data-testid="edit-description"
                 />
-
-                <DatePickerInput
-                  label="Due date"
-                  inputContainer={(children) => (
-                    <Group gap={6} wrap="nowrap" align="center" style={{ minWidth: 0 }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
-                      {offerDue && (
-                        <ParentCopyButton
-                          value={localDateLabel(parentDue) ?? parentDue}
-                          onCopy={copyDue}
-                          testid="edit-due-suggestion"
-                          copyTestid="edit-due-copy"
-                          ariaLabel="Copy the parent's due date down"
-                        />
-                      )}
-                    </Group>
-                  )}
-                  placeholder="Pick a date"
-                  valueFormatter={({ date }) => (typeof date === "string" ? localDateLabel(date) ?? "" : "")}
-                  size="sm"
-                  value={form.values.due_date || null}
-                  onChange={(v) => form.setFieldValue("due_date", v ?? "")}
-                  // The capture grammar's phrases, one tap each — the same
-                  // three words parse.ts resolves from typed capture.
-                  presets={duePresets()}
-                  clearable
-                  data-testid="edit-due"
-                />
-                {dueIsLater && (
-                  <Text size="xs" c="dimmed" data-testid="edit-due-warning">
-                    — child is due after
-                  </Text>
-                )}
 
                 {/* The journal, at the bottom, spanning both columns. Its buttons are Mantine's
                     default type="button", so they never submit the task form (note writes are their own seams). */}

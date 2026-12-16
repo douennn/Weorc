@@ -181,6 +181,39 @@ describe("EditTaskModal", () => {
     }
   });
 
+  it("the trail names the ancestors above the task — inert, the task is the bold last crumb", () => {
+    renderModal({ ...TASK, breadcrumbs: ["Kitchen reno", "Paint walls"] });
+
+    const trail = screen.getByTestId("edit-breadcrumbs");
+    expect(trail).toHaveTextContent("Kitchen reno");
+    expect(trail).toHaveTextContent("Paint walls");
+    expect(trail).toHaveTextContent(TASK.title);
+    // Context, not navigation: an anchor or button would turn the trail into a control.
+    expect(trail.querySelector("a")).toBeNull();
+    expect(trail.querySelector("button")).toBeNull();
+  });
+
+  it("a root task shows no trail — there are no ancestors to name", () => {
+    renderModal({ ...TASK, breadcrumbs: [] });
+
+    expect(screen.queryByTestId("edit-breadcrumbs")).not.toBeInTheDocument();
+  });
+
+  it("the due date sits with Size, above the description — the form stays one screen", () => {
+    renderModal(tagged());
+
+    const due = screen.getByTestId("edit-due");
+    const size = screen.getByTestId("edit-size");
+    const description = screen.getByTestId("edit-description");
+
+    // Same sub-column as Size…
+    expect(due.closest("[class*='Grid-col']")).toBe(size.closest("[class*='Grid-col']"));
+    // …and above the description, so the column carries no full-width Due row of its own.
+    expect(description.compareDocumentPosition(due) & Node.DOCUMENT_POSITION_PRECEDING).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    );
+  });
+
   it("the status selector binds the current pick and lists every status", async () => {
     const user = userEvent.setup();
     renderModal(tagged(), undefined, undefined, BOARD_STATUSES);
