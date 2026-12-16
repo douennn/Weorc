@@ -3,6 +3,7 @@ import { ActionIcon, Button, Group, Menu } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconFlask } from "@tabler/icons-react";
 import { StatusesSection } from "@/components/StatusesSection";
+import { showFailurePreview } from "@/lib/failurePreview";
 import { defaultLocale, localeOptions, useLocaleStore } from "@/lib/locale";
 import { appVersion } from "@/lib/api";
 import {
@@ -26,7 +27,8 @@ function LocaleSection() {
     <Box data-testid="locale-section">
       <Text fw={500}>Language</Text>
       <Text size="sm" c="dimmed">
-        Date formats, week start, and sort order follow this language. Default: {defaultLocale()} (OS language).
+        Date formats, week start, and sort order follow this language. Default:{" "}
+        {defaultLocale()} (OS language).
       </Text>
       <Select
         mt="xs"
@@ -117,7 +119,10 @@ export default function SettingsPage() {
                   setAuto(on);
                   void SystemService.SetAutoUpdate(on).catch(() => {
                     setAuto(!on);
-                    notifications.show({ color: "red", message: "Couldn't save that setting" });
+                    notifications.show({
+                      color: "red",
+                      message: "Couldn't save that setting",
+                    });
                   });
                 }}
               />
@@ -135,7 +140,12 @@ export default function SettingsPage() {
               {/* DEV only: replay the host's events to view the flow before releases exist;
                   import.meta.env.DEV is a build-time constant — production strips this whole subtree. */}
               {import.meta.env.DEV && (
-                <Menu withinPortal position="bottom-end" shadow="md" width={210}>
+                <Menu
+                  withinPortal
+                  position="bottom-end"
+                  shadow="md"
+                  width={210}
+                >
                   <Menu.Target>
                     <ActionIcon
                       size="xs"
@@ -147,20 +157,37 @@ export default function SettingsPage() {
                     </ActionIcon>
                   </Menu.Target>
                   <Menu.Dropdown>
-                    <Menu.Label>Dev — replay a host event</Menu.Label>
-                    <Menu.Item data-testid="simulate-available" onClick={() => simulateHostEvent("available")}>
+                    <Menu.Label>Dev — simulate a flow</Menu.Label>
+                    <Menu.Item
+                      data-testid="simulate-available"
+                      onClick={() => simulateHostEvent("available")}
+                    >
                       Update available
                     </Menu.Item>
-                    <Menu.Item data-testid="simulate-ready" onClick={() => simulateHostEvent("ready")}>
+                    <Menu.Item
+                      data-testid="simulate-ready"
+                      onClick={() => simulateHostEvent("ready")}
+                    >
                       Update ready
                     </Menu.Item>
-                    <Menu.Item data-testid="simulate-error" onClick={() => simulateHostEvent("error")}>
+                    <Menu.Item
+                      data-testid="simulate-error"
+                      onClick={() => simulateHostEvent("error")}
+                    >
                       Error (stays silent)
+                    </Menu.Item>
+                    <Menu.Item
+                      data-testid="simulate-failure"
+                      onClick={showFailurePreview}
+                    >
+                      Failure banner
                     </Menu.Item>
                     <Menu.Divider />
                     <Menu.Item
                       data-testid="simulate-reset"
-                      onClick={() => useUpdater.setState({ available: null, ready: false })}
+                      onClick={() =>
+                        useUpdater.setState({ available: null, ready: false })
+                      }
                     >
                       Reset states
                     </Menu.Item>

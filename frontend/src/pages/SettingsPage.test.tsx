@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { notifications } from "@mantine/notifications";
 import { renderWithRouter } from "@/test/render";
@@ -7,7 +13,12 @@ import { stubBindings } from "@/test/bindingsStub";
 import { datasetStubs, TASK } from "@/test/dataset";
 import { routes } from "@/routes";
 import { resetUpdater, useUpdater } from "@/lib/updater";
-import { localeName, resetLocale, saveLocale, useLocaleStore } from "@/lib/locale";
+import {
+  localeName,
+  resetLocale,
+  saveLocale,
+  useLocaleStore,
+} from "@/lib/locale";
 import type { Status, TaskRecord } from "@/lib/types";
 
 // The updater's event bus is mocked: these tests drive the row through the store's state,
@@ -26,7 +37,10 @@ vi.mock("@wailsio/runtime", () => ({
       UpdateAvailable: "wails:updater:update-available",
       UpdateReady: "wails:updater:update-ready",
       Error: "wails:updater:error",
-      User: { Install: "wails:updater:user:install", Restart: "wails:updater:user:restart" },
+      User: {
+        Install: "wails:updater:user:install",
+        Restart: "wails:updater:user:restart",
+      },
     },
   },
 }));
@@ -34,12 +48,41 @@ vi.mock("@wailsio/runtime", () => ({
 // The settings page composes the statuses section over a stateful in-test backend: reads
 // answer the current lists, writes mutate them (with the server's guards), and every flow runs through the real api client and the real store refresh.
 
-
-const BACKLOG: Status = { id: "s-backlog", name: "Backlog", type: "backlog", rank: 1, blocking: false };
-const TODO: Status = { id: "s-todo", name: "Todo", type: "open", rank: 2, blocking: false };
-const DOING: Status = { id: "s-doing", name: "Doing", type: "open", rank: 3, blocking: false };
-const ON_HOLD: Status = { id: "s-hold", name: "On hold", type: "open", rank: 4, blocking: true };
-const DONE: Status = { id: "s-done", name: "Done", type: "done", rank: 5, blocking: false };
+const BACKLOG: Status = {
+  id: "s-backlog",
+  name: "Backlog",
+  type: "backlog",
+  rank: 1,
+  blocking: false,
+};
+const TODO: Status = {
+  id: "s-todo",
+  name: "Todo",
+  type: "open",
+  rank: 2,
+  blocking: false,
+};
+const DOING: Status = {
+  id: "s-doing",
+  name: "Doing",
+  type: "open",
+  rank: 3,
+  blocking: false,
+};
+const ON_HOLD: Status = {
+  id: "s-hold",
+  name: "On hold",
+  type: "open",
+  rank: 4,
+  blocking: true,
+};
+const DONE: Status = {
+  id: "s-done",
+  name: "Done",
+  type: "done",
+  rank: 5,
+  blocking: false,
+};
 
 function heldTask(id: string): TaskRecord {
   return { ...TASK, id, status_id: ON_HOLD.id, status_name: ON_HOLD.name };
@@ -55,10 +98,20 @@ function statusBackend() {
 
   return {
     ListStatuses: () => ({ statuses: [...live], archived: [...archived] }),
-    CreateStatus: (req: { name: string; type: Status["type"]; blocking: boolean; description?: string; color?: string }) => {
+    CreateStatus: (req: {
+      name: string;
+      type: Status["type"];
+      blocking: boolean;
+      description?: string;
+      color?: string;
+    }) => {
       if (req.blocking && req.type !== "open" && req.type !== "backlog") {
         return {
-          refusal: { code: "validation", message: "only an open or backlog status can block", field: "blocking" },
+          refusal: {
+            code: "validation",
+            message: "only an open or backlog status can block",
+            field: "blocking",
+          },
         };
       }
       if (live.some((s) => s.name.toLowerCase() === req.name.toLowerCase())) {
@@ -70,34 +123,46 @@ function statusBackend() {
           },
         };
       }
-      const created: Status = { id: `s-new${nextId++}`, ...req, rank: nextRank++ };
+      const created: Status = {
+        id: `s-new${nextId++}`,
+        ...req,
+        rank: nextRank++,
+      };
       live = [...live, created];
       return { status: created };
     },
     ReorderStatuses: (order: string[]) => {
-      live = order.map((id, i) => ({ ...live.find((s) => s.id === id)!, rank: i + 1 }));
+      live = order.map((id, i) => ({
+        ...live.find((s) => s.id === id)!,
+        rank: i + 1,
+      }));
       return { statuses: [...live] };
     },
     UpdateStatus: (id: string, patch: Partial<Status>) => {
       const current = live.find((s) => s.id === id);
-      if (!current) return { refusal: { code: "not_found", message: "no such status" } };
+      if (!current)
+        return { refusal: { code: "not_found", message: "no such status" } };
       const updated = { ...current, ...patch };
       live = live.map((s) => (s.id === id ? updated : s));
       return { status: updated };
     },
     ArchiveStatus: (id: string) => {
       const target = live.find((s) => s.id === id);
-      if (!target) return { refusal: { code: "not_found", message: "no such status" } };
+      if (!target)
+        return { refusal: { code: "not_found", message: "no such status" } };
       const count = live.filter((s) => s.type === target.type).length;
       // The server guards the capture target (backlog) and the completion target (done); open
       // and cancelled resolve nothing, so they archive down to zero.
       const guarded = target.type === "backlog" || target.type === "done";
       if (guarded && count <= 1) {
         const copy: Record<string, string> = {
-          backlog: "The last Backlog status can't be archived — new tasks start there",
+          backlog:
+            "The last Backlog status can't be archived — new tasks start there",
           done: "The last Done status can't be archived — completions write it",
         };
-        return { refusal: { code: "last_of_type", message: copy[target.type] } };
+        return {
+          refusal: { code: "last_of_type", message: copy[target.type] },
+        };
       }
       live = live.filter((s) => s.id !== id);
       archived = [...archived, target];
@@ -105,8 +170,11 @@ function statusBackend() {
     },
     RestoreStatus: (id: string) => {
       const target = archived.find((s) => s.id === id);
-      if (!target) return { refusal: { code: "not_found", message: "no such status" } };
-      if (live.some((s) => s.name.toLowerCase() === target.name.toLowerCase())) {
+      if (!target)
+        return { refusal: { code: "not_found", message: "no such status" } };
+      if (
+        live.some((s) => s.name.toLowerCase() === target.name.toLowerCase())
+      ) {
         return {
           refusal: {
             code: "validation",
@@ -138,7 +206,8 @@ function settingsStubs(tasks: TaskRecord[] = []) {
 function hostEventBus(): () => void {
   const w = window as unknown as { _wails?: unknown };
   w._wails = {
-    dispatchWailsEvent: (e: { name: string; data: unknown }) => handlers.get(e.name)?.(e),
+    dispatchWailsEvent: (e: { name: string; data: unknown }) =>
+      handlers.get(e.name)?.(e),
   };
   return () => {
     w._wails = undefined;
@@ -160,7 +229,9 @@ describe("SettingsPage — updates row", () => {
     // findByText, not the element: the row renders as "Weorc" first and
     // the version lands when the bindings read resolves.
     expect(await screen.findByText("Weorc 0.0.1")).toBeInTheDocument();
-    expect(screen.getByTestId("update-action")).toHaveTextContent("Check for updates");
+    expect(screen.getByTestId("update-action")).toHaveTextContent(
+      "Check for updates",
+    );
   });
 
   it("the check asks the host to re-run it", async () => {
@@ -182,12 +253,33 @@ describe("SettingsPage — updates row", () => {
     await screen.findByTestId("app-version");
 
     act(() => useUpdater.setState({ available: "0.0.2" }));
-    expect(screen.getByTestId("update-action")).toHaveTextContent("Install 0.0.2");
+    expect(screen.getByTestId("update-action")).toHaveTextContent(
+      "Install 0.0.2",
+    );
 
     act(() => useUpdater.setState({ ready: true }));
-    expect(screen.getByTestId("update-action")).toHaveTextContent("Restart & apply");
+    expect(screen.getByTestId("update-action")).toHaveTextContent(
+      "Restart & apply",
+    );
 
     act(() => useUpdater.setState({ available: null, ready: false }));
+  });
+
+  it("the dev menu's Failure banner item drives the mounted banner with a test record", async () => {
+    const user = userEvent.setup();
+    stubBindings(settingsStubs());
+
+    renderWithRouter(routes, ["/settings"]);
+    await screen.findByTestId("app-version");
+    expect(screen.queryByTestId("failure-banner")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("simulate-update"));
+    await user.click(await screen.findByTestId("simulate-failure"));
+
+    expect(await screen.findByTestId("failure-banner")).toBeInTheDocument();
+    expect(
+      screen.getByText(/This launch started normally/),
+    ).toBeInTheDocument();
   });
 
   it("DEV builds carry the host-event simulator; picking a state drives the row", async () => {
@@ -212,9 +304,13 @@ describe("SettingsPage — updates row", () => {
       // Ask-first is the default: the event renders the prompt before the
       // row offers the install.
       expect(
-        await screen.findByText("Weorc 9.9.9 is available — download and install?"),
+        await screen.findByText(
+          "Weorc 9.9.9 is available — download and install?",
+        ),
       ).toBeInTheDocument();
-      expect(screen.getByTestId("update-action")).toHaveTextContent("Install 9.9.9");
+      expect(screen.getByTestId("update-action")).toHaveTextContent(
+        "Install 9.9.9",
+      );
     } finally {
       restore();
     }
@@ -259,11 +355,15 @@ describe("SettingsPage — update consent", () => {
       // Removal lands a beat after the store empties (the host unmounts
       // on its own schedule) — the file's own pattern for removals.
       await waitFor(() =>
-        expect(screen.queryByText(/is available — download and install\?/)).not.toBeInTheDocument(),
+        expect(
+          screen.queryByText(/is available — download and install\?/),
+        ).not.toBeInTheDocument(),
       );
       expect(emit).not.toHaveBeenCalledWith("weorc:updater:install");
       // The row keeps the offer: Later only dismisses this prompt.
-      expect(screen.getByTestId("update-action")).toHaveTextContent("Install 9.9.9");
+      expect(screen.getByTestId("update-action")).toHaveTextContent(
+        "Install 9.9.9",
+      );
     } finally {
       restore();
     }
@@ -281,8 +381,12 @@ describe("SettingsPage — update consent", () => {
       await user.click(await screen.findByTestId("simulate-available"));
       await act(async () => {});
 
-      expect(screen.queryByText(/is available — download and install\?/)).not.toBeInTheDocument();
-      expect(screen.getByTestId("update-action")).toHaveTextContent("Check for updates");
+      expect(
+        screen.queryByText(/is available — download and install\?/),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("update-action")).toHaveTextContent(
+        "Check for updates",
+      );
     } finally {
       restore();
     }
@@ -312,7 +416,10 @@ describe("SettingsPage — update consent", () => {
 
   it("a failed save reverts the checkbox and toasts", async () => {
     const user = userEvent.setup();
-    stubBindings({ ...settingsStubs(), SetAutoUpdate: { reject: "database is locked" } });
+    stubBindings({
+      ...settingsStubs(),
+      SetAutoUpdate: { reject: "database is locked" },
+    });
 
     renderWithRouter(routes, ["/settings"]);
 
@@ -325,7 +432,9 @@ describe("SettingsPage — update consent", () => {
     await user.click(box);
     await act(async () => {});
 
-    expect(await screen.findByText("Couldn't save that setting")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Couldn't save that setting"),
+    ).toBeInTheDocument();
     expect(box).not.toBeChecked();
   });
 });
@@ -344,7 +453,10 @@ describe("SettingsPage", () => {
     // Two columns: task style first (left); language and updates share the right one.
     expect(statuses.parentElement).not.toBe(locale.parentElement);
     expect(updates.parentElement).toBe(locale.parentElement);
-    expect(statuses.compareDocumentPosition(locale) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      statuses.compareDocumentPosition(locale) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("renders the statuses rows and keeps the nav link un-rooted", async () => {
@@ -357,13 +469,23 @@ describe("SettingsPage", () => {
     for (const s of [TODO, DOING, ON_HOLD, DONE]) {
       expect(screen.getByTestId(`status-row-${s.id}`)).toBeInTheDocument();
     }
-    expect(screen.getByTestId("status-row-s-hold")).toHaveTextContent("Holds subtree");
+    expect(screen.getByTestId("status-row-s-hold")).toHaveTextContent(
+      "Holds subtree",
+    );
     // The row's type column speaks the new vocabulary.
     expect(screen.getByTestId("status-row-s-todo")).toHaveTextContent("Open");
-    expect(screen.getByText(/Every status is a column on the Kanban board/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Every status is a column on the Kanban board/),
+    ).toBeInTheDocument();
     // Settings never rides the root param; the world views still do.
-    expect(screen.getByTestId("nav-settings")).toHaveAttribute("href", "/settings");
-    expect(screen.getByTestId("nav-tree")).toHaveAttribute("href", "/tree?root=t1");
+    expect(screen.getByTestId("nav-settings")).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+    expect(screen.getByTestId("nav-tree")).toHaveAttribute(
+      "href",
+      "/tree?root=t1",
+    );
     // Nothing archived yet — no Restore surface to show.
     expect(screen.queryByTestId("archived-toggle")).not.toBeInTheDocument();
   });
@@ -379,7 +501,9 @@ describe("SettingsPage", () => {
     await user.type(screen.getByTestId("status-name"), "Waiting");
     await user.click(screen.getByTestId("status-save"));
 
-    expect(await screen.findByTestId("status-row-s-new100")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("status-row-s-new100"),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("status-draft")).not.toBeInTheDocument();
     expect(CatalogService.CreateStatus).toHaveBeenCalledWith({
       name: "Waiting",
@@ -418,21 +542,34 @@ describe("SettingsPage", () => {
     // A new status with both presentation fields written through.
     await user.click(screen.getByTestId("add-status"));
     await user.type(screen.getByTestId("status-name"), "Waiting");
-    await user.type(screen.getByTestId("status-description"), "Second pair of eyes");
+    await user.type(
+      screen.getByTestId("status-description"),
+      "Second pair of eyes",
+    );
     // The field carries the derived paint, so a typed hex replaces it.
     let color = screen.getByTestId("status-color") as HTMLInputElement;
-    await user.type(color, "#12ab34", { initialSelectionStart: 0, initialSelectionEnd: color.value.length });
+    await user.type(color, "#12ab34", {
+      initialSelectionStart: 0,
+      initialSelectionEnd: color.value.length,
+    });
     await user.click(screen.getByTestId("status-save"));
     await waitFor(() =>
       expect(CatalogService.CreateStatus).toHaveBeenCalledWith(
-        expect.objectContaining({ name: "Waiting", description: "Second pair of eyes", color: "#12ab34" }),
+        expect.objectContaining({
+          name: "Waiting",
+          description: "Second pair of eyes",
+          color: "#12ab34",
+        }),
       ),
     );
 
     // Editing it: Default clears the color back to the derived lifecycle paint.
     await user.click(screen.getByTestId("status-edit-s-backlog"));
     color = screen.getByTestId("status-color") as HTMLInputElement;
-    await user.type(color, "#abcdef", { initialSelectionStart: 0, initialSelectionEnd: color.value.length });
+    await user.type(color, "#abcdef", {
+      initialSelectionStart: 0,
+      initialSelectionEnd: color.value.length,
+    });
     await user.click(screen.getByTestId("status-color-default"));
     expect(screen.getByTestId("status-color")).toHaveValue("#7950f2");
     await user.click(screen.getByTestId("status-save"));
@@ -451,8 +588,12 @@ describe("SettingsPage", () => {
     // Mantine's own preview swatch in the field's left section — the
     // overlay span carrying the inline paint.
     const swatchColor = (inputTestId: string) => {
-      const swatch = screen.getByTestId(inputTestId).parentElement?.querySelector(".mantine-ColorSwatch-root");
-      return [...(swatch?.querySelectorAll("span") ?? [])].find((s) => s.style.backgroundColor);
+      const swatch = screen
+        .getByTestId(inputTestId)
+        .parentElement?.querySelector(".mantine-ColorSwatch-root");
+      return [...(swatch?.querySelectorAll("span") ?? [])].find(
+        (s) => s.style.backgroundColor,
+      );
     };
 
     // Derived (an open status): the field carries the paint it resolves
@@ -460,19 +601,26 @@ describe("SettingsPage", () => {
     await user.click(await screen.findByTestId("status-edit-s-doing"));
     expect(screen.getByTestId("status-color")).toHaveValue("#228be6");
     // jsdom's computed style normalizes colors to rgb(): #228be6 → rgb(34, 139, 230).
-    expect(swatchColor("status-color")).toHaveStyle({ backgroundColor: "rgb(34, 139, 230)" });
+    expect(swatchColor("status-color")).toHaveStyle({
+      backgroundColor: "rgb(34, 139, 230)",
+    });
     await user.click(screen.getByTestId("status-cancel"));
 
     // Custom: a hex set and saved carries into the reopened form as both
     // the value and the preview.
     await user.click(await screen.findByTestId("status-edit-s-todo"));
     const color = screen.getByTestId("status-color") as HTMLInputElement;
-    await user.type(color, "#12ab34", { initialSelectionStart: 0, initialSelectionEnd: color.value.length });
+    await user.type(color, "#12ab34", {
+      initialSelectionStart: 0,
+      initialSelectionEnd: color.value.length,
+    });
     await user.click(screen.getByTestId("status-save"));
     await waitFor(() => expect(screen.queryByTestId("status-form")).toBeNull());
     await user.click(await screen.findByTestId("status-edit-s-todo"));
     expect(screen.getByTestId("status-color")).toHaveValue("#12ab34");
-    expect(swatchColor("status-color")).toHaveStyle({ backgroundColor: "rgb(18, 171, 52)" }); // #12ab34
+    expect(swatchColor("status-color")).toHaveStyle({
+      backgroundColor: "rgb(18, 171, 52)",
+    }); // #12ab34
   });
 
   it("a duplicate name refuses inline on the name field — the draft stays open", async () => {
@@ -486,7 +634,9 @@ describe("SettingsPage", () => {
     await user.type(screen.getByTestId("status-name"), "todo");
     await user.click(screen.getByTestId("status-save"));
 
-    expect(await screen.findByText("A live status named 'todo' already exists")).toBeInTheDocument();
+    expect(
+      await screen.findByText("A live status named 'todo' already exists"),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("status-draft")).toBeInTheDocument();
   });
 
@@ -503,7 +653,9 @@ describe("SettingsPage", () => {
     await user.type(name, "Deep work");
     await user.click(screen.getByTestId("status-save"));
 
-    expect(await screen.findByTestId("status-row-s-doing")).toHaveTextContent("Deep work");
+    expect(await screen.findByTestId("status-row-s-doing")).toHaveTextContent(
+      "Deep work",
+    );
     expect(CatalogService.UpdateStatus).toHaveBeenCalledWith(
       "s-doing",
       expect.objectContaining({ name: "Deep work" }),
@@ -548,7 +700,9 @@ describe("SettingsPage", () => {
 
   it("archives with the reassign picker — the row moves to Archived", async () => {
     const user = userEvent.setup();
-    const { CatalogService } = stubBindings(settingsStubs([heldTask("t1"), heldTask("t2")]));
+    const { CatalogService } = stubBindings(
+      settingsStubs([heldTask("t1"), heldTask("t2")]),
+    );
 
     renderWithRouter(routes, ["/settings"]);
     await screen.findByTestId("page-settings");
@@ -563,9 +717,16 @@ describe("SettingsPage", () => {
 
     await user.click(screen.getByTestId("archive-confirm"));
 
-    await waitFor(() => expect(screen.queryByTestId("status-row-s-hold")).not.toBeInTheDocument());
-    expect(CatalogService.ArchiveStatus).toHaveBeenCalledWith("s-hold", "s-backlog");
-    expect(screen.getByTestId("archived-toggle")).toHaveTextContent("Archived (1)");
+    await waitFor(() =>
+      expect(screen.queryByTestId("status-row-s-hold")).not.toBeInTheDocument(),
+    );
+    expect(CatalogService.ArchiveStatus).toHaveBeenCalledWith(
+      "s-hold",
+      "s-backlog",
+    );
+    expect(screen.getByTestId("archived-toggle")).toHaveTextContent(
+      "Archived (1)",
+    );
     expect(screen.queryByTestId("archive-dialog")).not.toBeInTheDocument();
   });
 
@@ -586,7 +747,8 @@ describe("SettingsPage", () => {
     await waitFor(() =>
       expect(show).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: "The last Done status can't be archived — completions write it",
+          message:
+            "The last Done status can't be archived — completions write it",
           color: "red",
         }),
       ),
@@ -606,10 +768,14 @@ describe("SettingsPage", () => {
     await user.click(screen.getByTestId("status-edit-s-hold"));
     await user.click(screen.getByTestId("status-archive"));
     await user.click(await screen.findByTestId("archive-confirm"));
-    await waitFor(() => expect(screen.getByTestId("archived-toggle")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByTestId("archived-toggle")).toBeInTheDocument(),
+    );
 
     await user.click(screen.getByTestId("archived-toggle"));
-    expect(await screen.findByTestId("archived-row-s-hold")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("archived-row-s-hold"),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByTestId("restore-status-s-hold"));
     expect(await screen.findByTestId("status-row-s-hold")).toBeInTheDocument();
@@ -632,7 +798,9 @@ describe("SettingsPage", () => {
     grip.focus();
     await user.keyboard("{ArrowUp}");
 
-    await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1),
+    );
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith([
       "s-backlog",
       "s-doing",
@@ -641,7 +809,9 @@ describe("SettingsPage", () => {
       "s-done",
     ]);
     await waitFor(() =>
-      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Doing to position 2 of 5"),
+      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent(
+        "Moved Doing to position 2 of 5",
+      ),
     );
     const rows = screen.getAllByTestId(/^status-row-/);
     expect(rows[0]).toHaveAttribute("data-testid", "status-row-s-backlog");
@@ -668,7 +838,9 @@ describe("SettingsPage", () => {
     const grip = screen.getByTestId("status-grip-s-todo");
     grip.focus();
     await user.keyboard("{ArrowDown}");
-    await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1),
+    );
 
     // The grip is disabled while the write runs, so the second press never reaches the
     // handler — a stale list would post the same order twice and the announcement would claim two moves.
@@ -677,7 +849,9 @@ describe("SettingsPage", () => {
 
     release({ statuses: [BACKLOG, TODO, DOING, ON_HOLD, DONE] });
     await waitFor(() =>
-      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent("Moved Todo to position 3 of 5"),
+      expect(screen.getByTestId("reorder-announcer")).toHaveTextContent(
+        "Moved Todo to position 3 of 5",
+      ),
     );
     // Still one request: the refused press left no trace.
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1);
@@ -709,22 +883,52 @@ describe("SettingsPage", () => {
     // The house pointer path (the tree/board e2e use real drags; here the sensors run against
     // stubbed rects): press the grip, move past the 8px activation, land on the first row, release.
     const grip = screen.getByTestId("status-grip-s-hold");
-    fireEvent.pointerDown(grip, { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 20, clientY: 60 });
-    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 20, clientY: 45 });
+    fireEvent.pointerDown(grip, {
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 20,
+      clientY: 60,
+    });
+    fireEvent.pointerMove(document, {
+      pointerId: 1,
+      isPrimary: true,
+      buttons: 1,
+      clientX: 20,
+      clientY: 45,
+    });
 
     // The drag overlay mirrors the row's testids beside the live row — two matches
     // mid-drag, one again after the drop.
     const overlay = screen.getByTestId("status-row-drag-overlay");
     expect(screen.getAllByTestId("status-row-s-hold")).toHaveLength(2);
-    expect(within(overlay).getByTestId("status-row-s-hold")).toBeInTheDocument();
-    expect(within(overlay).getByTestId("status-grip-s-hold")).toBeInTheDocument();
+    expect(
+      within(overlay).getByTestId("status-row-s-hold"),
+    ).toBeInTheDocument();
+    expect(
+      within(overlay).getByTestId("status-grip-s-hold"),
+    ).toBeInTheDocument();
     expect(within(overlay).getByText("On hold")).toBeInTheDocument();
     expect(within(overlay).getByText("Holds subtree")).toBeInTheDocument();
 
-    fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, buttons: 1, clientX: 20, clientY: 10 });
-    fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, clientX: 20, clientY: 10 });
+    fireEvent.pointerMove(document, {
+      pointerId: 1,
+      isPrimary: true,
+      buttons: 1,
+      clientX: 20,
+      clientY: 10,
+    });
+    fireEvent.pointerUp(document, {
+      pointerId: 1,
+      isPrimary: true,
+      clientX: 20,
+      clientY: 10,
+    });
 
-    await waitFor(() => expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(CatalogService.ReorderStatuses).toHaveBeenCalledTimes(1),
+    );
     expect(CatalogService.ReorderStatuses).toHaveBeenCalledWith([
       "s-hold",
       "s-backlog",
@@ -751,11 +955,17 @@ describe("SettingsPage — locale section", () => {
 
     // The pref's tag renders as its language name, never the code.
     expect(input).toHaveValue(localeName(navigator.language || "en"));
-    expect(screen.getByText(/Default: .* \(OS language\)\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Default: .* \(OS language\)\./),
+    ).toBeInTheDocument();
 
     await user.click(input);
-    expect(await screen.findByRole("option", { name: "British English" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "German (Germany)" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("option", { name: "British English" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "German (Germany)" }),
+    ).toBeInTheDocument();
   });
 
   it("picking a language writes the tag through", async () => {
@@ -766,7 +976,9 @@ describe("SettingsPage — locale section", () => {
     const input = await screen.findByTestId<HTMLInputElement>("locale-input");
 
     await user.click(input);
-    await user.click(await screen.findByRole("option", { name: "German (Germany)" }));
+    await user.click(
+      await screen.findByRole("option", { name: "German (Germany)" }),
+    );
 
     await waitFor(() => expect(document.documentElement.lang).toBe("de-DE"));
     expect(useLocaleStore.getState().locale).toBe("de-DE");
@@ -783,6 +995,8 @@ describe("SettingsPage — locale section", () => {
     expect(input).toHaveValue("Catalan (Spain)");
 
     await user.click(input);
-    expect(await screen.findByRole("option", { name: "Catalan (Spain)" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("option", { name: "Catalan (Spain)" }),
+    ).toBeInTheDocument();
   });
 });

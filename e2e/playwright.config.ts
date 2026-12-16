@@ -6,10 +6,17 @@ import { defineConfig, devices } from "@playwright/test";
 
 // E2E boots its own server: Playwright's webServer runs `go run -tags server .` on :8091 against
 // a fresh temp database per run (removed by an exit handler), so a run never touches the dev DB or collides with a dev instance on :8080 (the server tag is the headless build); serial — the specs share one server DB; readiness is GET /health.
-const PORT = 8091;
+// Overridable so two runs (or a dev server) can coexist; the default is unchanged.
+const PORT = Number(process.env.E2E_PORT ?? 8091);
 
-const dbDir = fs.mkdtempSync(path.join(os.tmpdir(), "weorc-e2e-"));
-process.on("exit", () => fs.rmSync(dbDir, { recursive: true, force: true }));
+// The config re-executes in each worker: only the runner (env still unset) may take a
+// fresh dir and register the cleanup — a worker re-load must reuse the inherited dir or
+// it would point specs at an empty orphan while the server holds the real database.
+const dbDir = process.env.WEORC_E2E_DB_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), "weorc-e2e-"));
+if (!process.env.WEORC_E2E_DB_DIR) {
+  process.env.WEORC_E2E_DB_DIR = dbDir;
+  process.on("exit", () => fs.rmSync(dbDir, { recursive: true, force: true }));
+}
 
 export default defineConfig({
   testDir: "./specs",

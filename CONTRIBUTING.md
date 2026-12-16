@@ -62,7 +62,9 @@ Config (env, all optional): `PORT` (`8080` — the `-tags server` listener only;
 the binary run from any working directory stays on one database.
 
 Backups: copy the `.db` file with the process stopped (drop stale
-`-wal`/`-shm` siblings on restore), or `VACUUM INTO` the live file.
+`-wal`/`-shm` siblings on restore), or `VACUUM INTO` the live file — the
+app keeps verified pre-migration backups itself, so the
+manual recipe is for ad-hoc copies.
 
 ## Tests
 
@@ -76,18 +78,16 @@ Backups: copy the `.db` file with the process stopped (drop stale
   `cd e2e && npm ci` plus `npx playwright install` for the browsers;
   Playwright's webServer runs `go run -tags server .` on :8091 against a
   fresh temp database per run, so a run never collides with a dev instance).
-  The bar: every route ships at least one e2e flow spec; the suite and
-  its coverage map are listed in architecture §10.
+  The bar: every route ships at least one e2e flow spec.
 - `task gates` runs everything (vet, tests, coverage, bench, lint, build,
   e2e). Bindings regenerate before any typecheck, so a Go↔TS shape change
   fails the gate as an ordinary red; coverage fails below per-package
-  floors (architecture §10). What only a real window can prove is the
-  manual smoke checklist in architecture §10.
+  floors.
 
 ## Releases
 
 One version, one chain — `build/config.yml` is the only hand-edited copy
-(see *Version* above), and the update-signing key is the trust root:
+(see _Version_ above), and the update-signing key is the trust root:
 the private half lives at `~/.config/wails/weorc-updater.key`, never in
 the repository; the public half is embedded (`internal/updatecheck`).
 
@@ -104,4 +104,6 @@ the repository; the public half is embedded (`internal/updatecheck`).
 The desktop app checks Releases on launch (and from Settings → Check for
 updates); it compares `internal/version` against the tag with the `v`
 stripped, downloads the platform asset, verifies it against the embedded
-public key, and swaps the binary in place — restart applies it.
+public key, and swaps the binary in place — restart applies it. A start
+that fails after an update rolls back to the previous version with its
+database.

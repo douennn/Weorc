@@ -54,6 +54,7 @@ const bindings = vi.hoisted(() => {
     ]),
     goal: build(["ListGoals", "CreateGoal", "UpdateGoal", "DeleteGoal", "UnarchiveGoal"]),
     system: build(["Version", "AutoUpdateEnabled", "SetAutoUpdate"]),
+    failure: build(["GetLastFailure", "DismissFailure"]),
   };
 });
 
@@ -62,6 +63,10 @@ vi.mock("../../bindings/github.com/douennn/weorc/internal/services", () => ({
   CatalogService: bindings.catalog,
   GoalService: bindings.goal,
   SystemService: bindings.system,
+}));
+
+vi.mock("../../bindings/github.com/douennn/weorc/internal/failsurface", () => ({
+  FailureService: bindings.failure,
 }));
 
 export type MethodMocks = Record<string, ReturnType<typeof vi.fn>>;
@@ -73,10 +78,17 @@ export function stubBindings(answers: Record<string, unknown>): {
   CatalogService: MethodMocks;
   GoalService: MethodMocks;
   SystemService: MethodMocks;
+  FailureService: MethodMocks;
 } {
   for (const key of Object.keys(bindings.state.answers)) delete bindings.state.answers[key];
   Object.assign(bindings.state.answers, answers);
-  for (const namespace of [bindings.task, bindings.catalog, bindings.goal, bindings.system]) {
+  for (const namespace of [
+    bindings.task,
+    bindings.catalog,
+    bindings.goal,
+    bindings.system,
+    bindings.failure,
+  ]) {
     for (const mock of Object.values(namespace)) mock.mockClear();
   }
   return {
@@ -84,6 +96,7 @@ export function stubBindings(answers: Record<string, unknown>): {
     CatalogService: bindings.catalog as MethodMocks,
     GoalService: bindings.goal as MethodMocks,
     SystemService: bindings.system as MethodMocks,
+    FailureService: bindings.failure as MethodMocks,
   };
 }
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/douennn/weorc/internal/failsurface"
 	"github.com/douennn/weorc/internal/repository"
 	"github.com/douennn/weorc/internal/utilities"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -24,7 +25,7 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 	host := serverHost()
 
 	app := application.New(application.Options{
-		Name:        "Weorc",
+		Name:        appName,
 		Description: "A local-first personal task manager",
 		Logger:      logger,
 		Services:    bound,
@@ -63,3 +64,6 @@ func serverPort() (int, error) {
 	}
 	return port, nil
 }
+
+// ShowStartupFailure has no dialog on the headless build; the record and stderr carry it.
+func ShowStartupFailure(_ *slog.Logger, _ failsurface.Record) {}

@@ -17,6 +17,7 @@ import { startConnectionWatch, useConnection } from "@/lib/connection";
 import { startUpdaterWatch } from "@/lib/updater";
 import { useUndo } from "@/lib/undo";
 import { QuickAddComposer } from "@/components/QuickAddComposer";
+import { FailureBanner } from "@/components/FailureBanner";
 import { TaskActionsScope } from "@/components/TaskActionsScope";
 import classes from "./AppShell.module.css";
 
@@ -197,6 +198,7 @@ export default function AppShell() {
               </Text>
             </Alert>
           )}
+          <FailureBanner />
           <QuickAddComposer />
         </div>
         {/* One adapter, one sweep prompt, one edit host for every view — the scope outlives

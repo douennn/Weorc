@@ -7,22 +7,23 @@ import (
 	"github.com/douennn/weorc/internal/services"
 )
 
-// Pins the registration shape: nothing else fails if a fourth service is
+// Pins the registration shape: nothing else fails if another service is
 // added here and never wired into the SPA (or a field dropped).
 func TestBoundServicesRegistration(t *testing.T) {
 	// A zero Set is enough: the test pins WHICH services register, not
 	// their wiring (the services' behavior lives in their own suite).
 	got := boundServices(&services.Set{})
 
-	if len(got) != 4 {
-		t.Fatalf("boundServices returned %d services, want exactly 4 (TaskService, CatalogService, GoalService, SystemService)", len(got))
+	if len(got) != 5 {
+		t.Fatalf("boundServices returned %d services, want exactly 5 (TaskService, CatalogService, GoalService, SystemService, FailureService)", len(got))
 	}
 
 	want := map[string]bool{
-		"*services.TaskService":    true,
-		"*services.CatalogService": true,
-		"*services.GoalService":    true,
-		"*services.SystemService":  true,
+		"*services.TaskService":       true,
+		"*services.CatalogService":    true,
+		"*services.GoalService":       true,
+		"*services.SystemService":     true,
+		"*failsurface.FailureService": true,
 	}
 	for _, svc := range got {
 		name := fmt.Sprintf("%T", svc.Instance())

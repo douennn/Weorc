@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -184,4 +185,54 @@ func TestApplyMigrationsUpgradesAPopulatedDatabase(t *testing.T) {
 			t.Fatalf("archived status presentation = %v/%v, want NULL/NULL", retiredDesc, retiredColor)
 		}
 	})
+}
+
+func TestApplyMigrationsRefusesSkew(t *testing.T) {
+	t.Run("database ahead of this build", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "weorc.db")
+		seedRecordedVersions(t, path, 5)
+
+		if _, err := NewDatabase(context.Background(), newTestLogger(), path); !errors.Is(err, ErrVersionSkew) {
+			t.Fatalf("err = %v, want ErrVersionSkew — a newer database must refuse, not run wrong", err)
+		}
+	})
+
+	t.Run("shadowed rows over an older schema", func(t *testing.T) {
+		// Recorded rows 0..4 over a build whose newest migration is 3: inflated version
+		// numbers, not a newer schema — and goose sees nothing pending (the silent path).
+		path := filepath.Join(t.TempDir(), "weorc.db")
+		seedRecordedVersions(t, path, 4)
+
+		if got := MigrationSummary(path); !strings.Contains(got, "pending=false") {
+			t.Fatalf("migration summary = %q, want goose to see nothing pending first", got)
+		}
+		_, err := NewDatabase(context.Background(), newTestLogger(), path)
+		if !errors.Is(err, ErrVersionSkew) {
+			t.Fatalf("err = %v, want ErrVersionSkew", err)
+		}
+		if !strings.Contains(err.Error(), "recorded 4") {
+			t.Fatalf("err = %q, want the recorded version in the diagnostic", err)
+		}
+	})
+}
+
+// seedRecordedVersions claims versions 0..upTo (inclusive) as applied.
+func seedRecordedVersions(t *testing.T, path string, upTo int) {
+	t.Helper()
+	db := openTestDB(t, path)
+	if _, err := db.Exec(`CREATE TABLE goose_db_version (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		version_id INTEGER NOT NULL,
+		is_applied INTEGER NOT NULL,
+		tstamp TIMESTAMP DEFAULT (datetime('now')))`); err != nil {
+		t.Fatalf("version table: %v", err)
+	}
+	for v := 0; v <= upTo; v++ {
+		if _, err := db.Exec(`INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, 1)`, v); err != nil {
+			t.Fatalf("seed version %d: %v", v, err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
 }

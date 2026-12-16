@@ -15,9 +15,12 @@ import (
 //go:embed updater.pub
 var publicKey []byte
 
+// RepoSlug is the GitHub repository every release and issue URL points at.
+const RepoSlug = "douennn/Weorc"
+
 // manifestURL is where releases publish: drafts and prereleases are excluded from
 // releases/latest, so installed apps see a version only after a human publishes it; before the first release this 404s, read as "up to date".
-const manifestURL = "https://github.com/douennn/Weorc/releases/latest/download/manifest.json"
+const manifestURL = "https://github.com/" + RepoSlug + "/releases/latest/download/manifest.json"
 
 // RecheckEvent is the Settings row's ask for another check: the JS runtime exposes updater
 // events but no updater call, so the request crosses as a custom event.

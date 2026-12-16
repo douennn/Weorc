@@ -49,6 +49,9 @@ func defaultDataFile() string {
 // NewDatabase opens SQLite with the pragmas and applies migrations before the HTTP
 // listener opens; callers get the raw *sql.DB — repository methods and fixtures cross it.
 func NewDatabase(ctx context.Context, logger *slog.Logger, path string) (*sql.DB, error) {
+	_, statErr := os.Stat(path)
+	dbExisted := statErr == nil
+
 	// The default path lives in a per-user data directory that does not exist
 	// on a fresh machine; a no-op when the directory is already there.
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -77,6 +80,22 @@ func NewDatabase(ctx context.Context, logger *slog.Logger, path string) (*sql.DB
 		}
 		logger.Error("failed to connect to database", "path", path, "error", err)
 		return nil, fmt.Errorf("failed to connect to database: %w", err)
+	}
+
+	if dbExisted {
+		started := time.Now()
+		backupTaken, backupErr := backupBeforeMigrations(ctx, db, path)
+		if backupErr != nil {
+			closeErr := db.Close()
+			if closeErr != nil {
+				logger.Error("failed to close database after failed backup", "path", path, "error", closeErr)
+			}
+			logger.Error("failed to back up database before migrations", "path", path, "error", backupErr)
+			return nil, fmt.Errorf("%w: %w", ErrBackupFailed, backupErr)
+		}
+		if backupTaken {
+			logger.Info("pre-migration backup taken", "path", path, "duration", time.Since(started))
+		}
 	}
 
 	if err := ApplyMigrations(ctx, db); err != nil {

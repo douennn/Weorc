@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/douennn/weorc/internal/database"
+	"github.com/douennn/weorc/internal/failsurface"
 	"github.com/douennn/weorc/internal/repository"
+	"github.com/douennn/weorc/internal/rollback"
 	"github.com/douennn/weorc/internal/updatecheck"
 	"github.com/douennn/weorc/internal/version"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -24,7 +26,7 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 	var app *application.App
 	var window *application.WebviewWindow
 	app = application.New(application.Options{
-		Name:        "Weorc",
+		Name:        appName,
 		Description: "A local-first personal task manager",
 		Logger:      logger,
 		Services:    bound,
@@ -70,7 +72,7 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 
 	options := application.WebviewWindowOptions{
 		Name:   "main",
-		Title:  "Weorc",
+		Title:  appName,
 		Width:  1000,
 		Height: 618,
 		// Below this the layout breaks, and a floating frame can be dragged to
@@ -98,6 +100,11 @@ func serve(handler http.Handler, logger *slog.Logger, bound []application.Servic
 	// down, when the geometry getters already read zero.
 	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 		saveGeometry(logger, repo, window)
+	})
+	window.RegisterHook(events.Common.WindowShow, func(*application.WindowEvent) {
+		if err := rollback.MarkHealthy(database.DefaultPath()); err != nil {
+			logger.Warn("update commit", "error", err)
+		}
 	})
 
 	return app.Run()
@@ -129,6 +136,11 @@ func configureUpdater(logger *slog.Logger, app *application.App, repo *repositor
 	})
 	app.Event.On(updatecheck.RestartEvent, func(*application.CustomEvent) {
 		go func() {
+			// Fail-closed: an update without its retained half can never be rolled back.
+			if err := rollback.BeforeRestart(database.DefaultPath()); err != nil {
+				logger.Error("update rollback not staged - restart cancelled", "error", err)
+				return
+			}
 			if err := app.Updater.Restart(context.Background()); err != nil {
 				logger.Debug("update restart", "error", err)
 			}
@@ -225,4 +237,47 @@ func saveGeometry(logger *slog.Logger, repo *repository.Repository, window *appl
 	if err := repo.SetSetting(context.Background(), geometryKey, string(raw)); err != nil {
 		logger.Warn("window geometry not saved", "error", err)
 	}
+}
+
+// ShowStartupFailure is the failure surface's visible layer: a minimal app whose only
+// service queues the dialog from inside Run — the only state where a queued dialog
+// renders — then runs zero-window until the user dismisses it.
+func ShowStartupFailure(logger *slog.Logger, rec failsurface.Record) {
+	dialog := &failureDialog{logger: logger, rec: rec}
+	app := application.New(application.Options{
+		Name:     appName,
+		Logger:   logger,
+		Services: []application.Service{application.NewService(dialog)},
+	})
+	dialog.app = app
+	if err := app.Run(); err != nil {
+		logger.Error("failure dialog", "error", err)
+	}
+}
+
+type failureDialog struct {
+	logger *slog.Logger
+	app    *application.App
+	rec    failsurface.Record
+}
+
+// ServiceStartup queues the dialog and returns nil so the zero-window loop starts and
+// dispatches it; the cancel button quits so click, Escape and window close all end it.
+func (d *failureDialog) ServiceStartup(_ context.Context, _ application.ServiceOptions) error { //nolint:unparam // nil is the design: the zero-window loop only starts when startup succeeds
+	dialog := d.app.Dialog.Error().
+		SetTitle("Weorc couldn't start").
+		SetMessage(d.rec.Message)
+	ok := dialog.AddButton("OK")
+	ok.OnClick(func() { d.app.Quit() })
+	dialog.SetCancelButton(ok)
+	if d.rec.IssueURL != "" {
+		report := dialog.AddButton("Report this issue")
+		report.OnClick(func() {
+			if err := d.app.Browser.OpenURL(d.rec.IssueURL); err != nil {
+				d.logger.Error("open issue url", "error", err)
+			}
+		})
+	}
+	dialog.Show()
+	return nil
 }

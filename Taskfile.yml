@@ -228,6 +228,15 @@ tasks:
     cmds:
       - go run . seed-reset
 
+  dev:failure-demo:
+    desc: Run the failing launch against a fresh poisoned DB — shows the failure dialog (dev builds only)
+    deps: [build:web]
+    env:
+      DB_PATH: "{{.TASKFILE_DIR}}/.data/weorc-failure-demo/weorc.db"
+    cmds:
+      - rm -rf "{{.TASKFILE_DIR}}/.data/weorc-failure-demo"
+      - go run . failure-demo
+
   migrations:freeze:
     desc: Regenerate testdata/frozen-migrations.txt after adding a migration (TestMigrationFreeze names this recipe when red)
     cmds:
