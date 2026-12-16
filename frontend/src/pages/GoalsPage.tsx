@@ -58,6 +58,7 @@ export default function GoalsPage() {
             statuses={statuses}
             onUpdate={goalActions.update}
             onSaveEdit={actions.saveEdit}
+            onArchive={actions.archive}
             onNavigate={navigate}
             onBack={closeGoal}
           />

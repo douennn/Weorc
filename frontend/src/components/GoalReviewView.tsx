@@ -21,6 +21,8 @@ interface GoalReviewViewProps {
   onUpdate: (id: string, req: UpdateGoalRequest) => Promise<boolean>;
   /** The task-actions adapter's deep-edit save — toast policy behind it. */
   onSaveEdit: (task: TaskRecord, values: EditTaskValues) => Promise<boolean>;
+  /** The adapter's single archive — the modal closes only when it lands. */
+  onArchive: (task: TaskRecord) => Promise<boolean>;
   /** The modal's jump seam — the page owns the router (this view's test renders it bare, so
    * the component never reaches for navigate itself). */
   onNavigate: (path: string) => void;
@@ -29,7 +31,7 @@ interface GoalReviewViewProps {
 
 // The goal's own page: what landed (the display-done set laid out as its hierarchy — ancestor
 // chains jog the memory without claiming completion) plus the manual review, the page's point; management and creation stay on the list — this surface reviews.
-export function GoalReviewView({ goal, records, goals, sizes, statuses, onUpdate, onSaveEdit, onNavigate, onBack }: GoalReviewViewProps) {
+export function GoalReviewView({ goal, records, goals, sizes, statuses, onUpdate, onSaveEdit, onArchive, onNavigate, onBack }: GoalReviewViewProps) {
   const rows = goalReviewRows(records, goal.id);
   // Open on arrival (the jog comes first); collapsible so the review can
   // take the whole screen.
@@ -122,6 +124,7 @@ export function GoalReviewView({ goal, records, goals, sizes, statuses, onUpdate
         onClose={() => setEditing(null)}
         onNavigate={onNavigate}
         save={onSaveEdit}
+        archive={onArchive}
       />
     </div>
   );

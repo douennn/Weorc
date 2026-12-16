@@ -54,6 +54,7 @@ function renderReview(goal: Goal = health, onUpdate = vi.fn().mockResolvedValue(
         statuses={STATUSES}
         onUpdate={onUpdate}
         onSaveEdit={onSaveEdit}
+        onArchive={vi.fn()}
         onNavigate={onNavigate}
         onBack={onBack}
       />
@@ -130,7 +131,7 @@ describe("GoalReviewView", () => {
     const noop = vi.fn().mockResolvedValue(true);
     const view = (goal: Goal) => (
       <MantineProvider env="test">
-        <GoalReviewView goal={goal} records={records} goals={[]} sizes={[]} statuses={STATUSES} onUpdate={noop} onSaveEdit={noop} onNavigate={vi.fn()} onBack={vi.fn()} />
+        <GoalReviewView goal={goal} records={records} goals={[]} sizes={[]} statuses={STATUSES} onUpdate={noop} onSaveEdit={noop} onNavigate={vi.fn()} onBack={vi.fn()} onArchive={vi.fn()} />
       </MantineProvider>
     );
     const { rerender } = render(view(health));

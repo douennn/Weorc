@@ -198,11 +198,10 @@ export function useTaskActionsState() {
     fire(() => write(() => updateTask(task.id, { goals: goalNames })));
   };
 
-  // Single archive: the row only — on a parent the service dissolves it (live children lift to
-  // the grandparent first); on a leaf the two archive modes are the same act.
-  const archive = (task: TaskRecord) => {
-    fire(() => write(() => updateTask(task.id, { archived: true, dissolve: true })));
-  };
+  // Single archive — on a parent the service dissolves it (live children lift to the
+  // grandparent first); on a leaf the two archive modes are the same act.
+  const archive = (task: TaskRecord) =>
+    attempt(() => write(() => updateTask(task.id, { archived: true, dissolve: true })));
 
   // Cascade archive: the whole subtree leaves together.
   const archiveSubtree = (task: TaskRecord) => {

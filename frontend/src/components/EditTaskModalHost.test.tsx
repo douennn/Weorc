@@ -4,12 +4,21 @@ import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import { EditTaskModalHost } from "@/components/EditTaskModalHost";
 import { GOAL, SIZE, STATUS, TASK } from "@/test/dataset";
-import type { TaskRecord } from "@/lib/types";
+import type { EditTaskValues, TaskRecord } from "@/lib/types";
 
 // The host's one derived input: the parent suggestion bands read the PARENT record and records
 // live at this layer (the modal never sees the tree); these pins cover the resolution and its two nulls (no parent_id, parent not in the live set).
 
-function renderHost(child: TaskRecord, records: TaskRecord[], save = vi.fn().mockResolvedValue(true)) {
+function renderHost(
+  child: TaskRecord,
+  records: TaskRecord[],
+  opts: {
+    save?: (task: TaskRecord, values: EditTaskValues) => Promise<boolean>;
+    archive?: (task: TaskRecord) => Promise<boolean>;
+  } = {},
+) {
+  const save = opts.save ?? vi.fn().mockResolvedValue(true);
+  const archive = opts.archive ?? vi.fn().mockResolvedValue(true);
   const onClose = vi.fn();
   render(
     <MantineProvider env="test">
@@ -22,10 +31,11 @@ function renderHost(child: TaskRecord, records: TaskRecord[], save = vi.fn().moc
         onClose={onClose}
         onNavigate={vi.fn()}
         save={save}
+        archive={archive}
       />
     </MantineProvider>,
   );
-  return { onClose, save };
+  return { onClose, save, archive };
 }
 
 describe("EditTaskModalHost", () => {
@@ -65,9 +75,29 @@ describe("EditTaskModalHost", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
+  it("Archive writes through and closes the modal on a landed write — no confirmation in between", async () => {
+    const user = userEvent.setup();
+    const { onClose, archive } = renderHost(TASK, [TASK]);
+
+    await user.click(screen.getByTestId("edit-archive"));
+
+    expect(archive).toHaveBeenCalledWith(TASK);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("a refused archive keeps the modal open", async () => {
+    const user = userEvent.setup();
+    const { onClose, archive } = renderHost(TASK, [TASK], { archive: vi.fn().mockResolvedValue(false) });
+
+    await user.click(screen.getByTestId("edit-archive"));
+    await waitFor(() => expect(archive).toHaveBeenCalled());
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("a refused write keeps it open even from Save & close", async () => {
     const user = userEvent.setup();
-    const { onClose } = renderHost(TASK, [TASK], vi.fn().mockResolvedValue(false));
+    const { onClose } = renderHost(TASK, [TASK], { save: vi.fn().mockResolvedValue(false) });
 
     await user.click(screen.getByTestId("edit-save-close"));
 

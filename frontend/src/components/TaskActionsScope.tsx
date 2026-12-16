@@ -32,6 +32,7 @@ export function TaskActionsScope({ children }: { children: ReactNode }) {
         onClose={actions.closeEdit}
         onNavigate={navigate}
         save={actions.saveEdit}
+        archive={actions.archive}
       />
     </TaskActionsContext.Provider>
   );

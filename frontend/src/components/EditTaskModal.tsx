@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActionIcon, Button, Grid, Group, Modal, MultiSelect, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { useForm } from "@mantine/form";
-import { IconArrowDown, IconLayoutKanban, IconListTree, IconX } from "@tabler/icons-react";
+import { IconArrowDown, IconLayoutKanban, IconListTree, IconTrash, IconX } from "@tabler/icons-react";
 import { WorkLogSection } from "@/components/WorkLogSection";
 import { WorkNotes } from "@/components/WorkNotes";
 import { StatusDot, StatusTooltip, TaskStatusDot } from "@/components/StatusDot";
@@ -30,6 +30,8 @@ interface EditTaskModalProps {
    * the target and navigates — the modal only says which view. */
   onJump: (view: RootView) => void;
   onSave: (values: EditTaskValues, thenClose: boolean) => Promise<void>;
+  /** Archives the task; the host closes the modal once the write lands. */
+  onArchive: () => Promise<void>;
 }
 
 // The form's view of the task's fields — THE one spelling of the form's shape: a field
@@ -124,7 +126,7 @@ const ROOT_JUMPS: { view: RootView; Icon: typeof IconListTree; label: string; te
   { view: "kanban", Icon: IconLayoutKanban, label: "Kanban", testid: "edit-root-kanban" },
 ];
 
-export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, onJump, onSave }: EditTaskModalProps) {
+export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, onJump, onSave, onArchive }: EditTaskModalProps) {
   const form = useForm({
     mode: "uncontrolled",
     initialValues: initialFromTask(task),
@@ -252,6 +254,16 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
               Edit task
             </Text>
             <Group gap="xs" wrap="nowrap">
+              <ActionIcon
+                variant="subtle"
+                color="red"
+                aria-label="Archive"
+                title="Archive this task"
+                data-testid="edit-archive"
+                onClick={() => void onArchive()}
+              >
+                <IconTrash size={16} />
+              </ActionIcon>
               <UndoRedoButtons testidPrefix="edit" />
               {ROOT_JUMPS.map(({ view, Icon, label, testid }) => (
                 <Button

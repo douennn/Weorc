@@ -26,7 +26,7 @@ function renderModal(
 ) {
   const view = render(
     <MantineProvider env="test">
-      <EditTaskModal task={task} parent={parent} statuses={statuses} goals={[GOAL]} sizes={[SIZE]} onSave={onSave} onClose={onClose} onJump={onJump} />
+      <EditTaskModal task={task} parent={parent} statuses={statuses} goals={[GOAL]} sizes={[SIZE]} onSave={onSave} onClose={onClose} onJump={onJump} onArchive={vi.fn()} />
     </MantineProvider>,
   );
   return { onSave, onClose, onJump, ...view };
@@ -336,7 +336,7 @@ describe("EditTaskModal", () => {
     );
     const view = (t: TaskRecord) => (
       <MantineProvider env="test">
-        <EditTaskModal task={t} statuses={[STATUS]} goals={[GOAL]} sizes={[SIZE]} onSave={onSave} onClose={vi.fn()} onJump={vi.fn()} />
+        <EditTaskModal task={t} statuses={[STATUS]} goals={[GOAL]} sizes={[SIZE]} onSave={onSave} onClose={vi.fn()} onJump={vi.fn()} onArchive={vi.fn()} />
       </MantineProvider>
     );
     const { rerender } = render(view(tagged()));
@@ -386,7 +386,7 @@ describe("EditTaskModal", () => {
     };
     rerender(
       <MantineProvider env="test">
-        <EditTaskModal task={moved} statuses={BOARD_STATUSES} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={vi.fn()} />
+        <EditTaskModal task={moved} statuses={BOARD_STATUSES} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={vi.fn()} onArchive={vi.fn()} />
       </MantineProvider>,
     );
 
@@ -475,7 +475,7 @@ describe("EditTaskModal", () => {
     };
     rerender(
       <MantineProvider env="test">
-        <EditTaskModal task={moved} statuses={BOARD_STATUSES} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={onJump} />
+        <EditTaskModal task={moved} statuses={BOARD_STATUSES} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={onJump} onArchive={vi.fn()} />
       </MantineProvider>,
     );
 
@@ -532,14 +532,14 @@ describe("EditTaskModal", () => {
       const uncutParent: TaskRecord = { ...PARENT, priority: undefined };
       rerender(
         <MantineProvider env="test">
-          <EditTaskModal task={tagged()} parent={uncutParent} statuses={[STATUS]} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={vi.fn()} />
+          <EditTaskModal task={tagged()} parent={uncutParent} statuses={[STATUS]} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={vi.fn()} onArchive={vi.fn()} />
         </MantineProvider>,
       );
       expect(screen.queryByTestId("edit-priority-suggestion")).not.toBeInTheDocument();
 
       rerender(
         <MantineProvider env="test">
-          <EditTaskModal task={tagged()} statuses={[STATUS]} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={vi.fn()} />
+          <EditTaskModal task={tagged()} statuses={[STATUS]} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={vi.fn()} onArchive={vi.fn()} />
         </MantineProvider>,
       );
       expect(screen.queryByTestId("edit-priority-suggestion")).not.toBeInTheDocument();
@@ -626,7 +626,7 @@ describe("EditTaskModal", () => {
       const OTHER: TaskRecord = { ...PARENT, id: "p-other", priority: 3, due_date: "2026-11-01" };
       const view = (p: TaskRecord | null | undefined) => (
         <MantineProvider env="test">
-          <EditTaskModal task={tagged()} parent={p} statuses={[STATUS]} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={vi.fn()} />
+          <EditTaskModal task={tagged()} parent={p} statuses={[STATUS]} goals={[GOAL]} sizes={[SIZE]} onSave={vi.fn()} onClose={vi.fn()} onJump={vi.fn()} onArchive={vi.fn()} />
         </MantineProvider>
       );
       const { rerender } = render(view(PARENT));

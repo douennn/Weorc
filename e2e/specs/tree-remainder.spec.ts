@@ -288,6 +288,36 @@ test("archive removes the subtree and stays removed across a reload", async ({ p
   await expect(page.locator(row(child))).toHaveCount(0);
 });
 
+test("the edit modal's Archive dissolves the parent — the child lifts, the modal leaves", async ({ page }) => {
+  await openApp(page);
+  await page.goto("/#/tree");
+
+  const parent = ARCH();
+  const child = ARCH_CHILD();
+  await capture(page, `${parent}\n\t${child}`);
+  const parentRow = page.locator(row(parent));
+  const childRow = page.locator(row(child));
+  await expect(childRow).toBeVisible();
+
+  // Single Archive dissolves — children lift; the cascade is the row menu's separate item.
+  const parentId = await idOf(parentRow);
+  await parentRow.getByTestId(`row-menu-${parentId}`).click();
+  await page.getByTestId(`menu-edit-${parentId}`).click();
+  await page.getByTestId("edit-task-form").waitFor();
+  await page.getByTestId("edit-archive").click();
+
+  await expect(page.getByTestId("edit-task-form")).toHaveCount(0);
+  await expect(parentRow).toHaveCount(0);
+  await expect(childRow).toBeVisible();
+
+  // Q3's undo half: the archive rides the same write() seam as the row's, so one entry
+  // brings the parent back — and the child re-nests under it. (No reload after: the undo
+  // stack is session-scoped, so the restore has to be witnessed before one.)
+  await page.keyboard.press("Control+z");
+  await expect(parentRow).toBeVisible();
+  await expect(childRow).toHaveAttribute("data-depth", "1");
+});
+
 test("the drag overlay IS the row — measured width, full content, trailing the cursor", async ({ page }) => {
   await openApp(page);
   await page.goto("/#/tree");
