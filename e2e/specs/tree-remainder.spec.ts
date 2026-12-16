@@ -207,7 +207,7 @@ test("the deep-edit modal: every field over the wire, then an immediate Work Not
   await page.getByRole("option", { name: "L", exact: true }).click();
   await expect(page.getByTestId("edit-size")).toHaveValue("L");
   const dueShown = await page.getByTestId("edit-due").textContent();
-  await page.getByTestId("edit-save").click();
+  await page.getByTestId("edit-save-close").click();
   await expect(page.getByTestId("edit-task-form")).toHaveCount(0);
 
   // Hard reload: every field round-tripped through the server.
@@ -232,7 +232,7 @@ test("the deep-edit modal: every field over the wire, then an immediate Work Not
   await page.getByTestId("edit-task-form").waitFor();
   await expect(noteEntry()).toHaveCount(1);
   await expect(page.getByTestId("edit-description")).toHaveValue("E2E trem description");
-  await page.getByTestId("edit-cancel").click();
+  await page.getByTestId("edit-close").click();
   await expect(page.getByTestId("edit-task-form")).toHaveCount(0);
 });
 

@@ -92,7 +92,7 @@ test("user untag through the deep-edit goals picker; a stale ?goal= falls back t
   const option = page.getByRole("option", { name, exact: true });
   await option.click();
   await expect(option).toHaveAttribute("aria-selected", "false");
-  await page.getByTestId("edit-save").click();
+  await page.getByTestId("edit-save-close").click();
   await expect(page.getByTestId("edit-task-form")).toHaveCount(0);
   await expect(chip).toHaveCount(0);
 

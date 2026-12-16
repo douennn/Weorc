@@ -72,7 +72,7 @@ test("capture → status-cell sweep-complete → undo → palette-move → title
   await childRow.getByTestId("task-title").click();
   await page.getByTestId("edit-task-form").waitFor();
   await page.getByTestId("edit-title").fill(`E2E retitled ${RUN}`);
-  await page.getByTestId("edit-save").click();
+  await page.getByTestId("edit-save-close").click();
   await expect(page.locator(row(`E2E retitled ${RUN}`))).toBeVisible();
   await expect(page.locator(row(childTitle))).toHaveCount(0);
 });
@@ -493,4 +493,30 @@ test("the title modal keeps focus when the row menu returns focus late", async (
   await expect(page.getByTestId("add-child-title-input")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("add-child-form")).toHaveCount(0);
+});
+
+test("Enter saves in the edit modal and leaves it open — Save is the form's submit button", async ({ page }) => {
+  await openApp(page);
+  await page.goto("/#/tree");
+
+  // jsdom cannot prove implicit submission (user-event dispatches no submit on Enter), so the
+  // keyboard path is asserted here, in a real browser, against the button that carries it.
+  const base = `E2E enter base ${RUN}-${++attemptNo}`;
+  const title = `E2E enter saved ${RUN}-${++attemptNo}`;
+  await capture(page, base);
+
+  const menu = page.locator(`tbody tr[data-testid="task-row"][data-title="${base}"] [data-testid^="row-menu-"]`);
+  await menu.click();
+  const menuId = (await menu.getAttribute("data-testid"))!;
+  await page.getByTestId(menuId.replace("row-menu-", "menu-edit-")).click();
+  await page.getByTestId("edit-task-form").waitFor();
+
+  await page.getByTestId("edit-title").fill(title);
+  await page.getByTestId("edit-title").press("Enter");
+
+  // The write lands — the edited row re-titles…
+  await expect(page.locator(row(title))).toHaveAttribute("data-title", title);
+  // …and Enter is Save, not close: the modal stays open on the saved value.
+  await expect(page.getByTestId("edit-task-form")).toBeVisible();
+  await expect(page.getByTestId("edit-title")).toHaveValue(title);
 });

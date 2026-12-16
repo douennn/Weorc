@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import { EditTaskModalHost } from "@/components/EditTaskModalHost";
 import { GOAL, SIZE, STATUS, TASK } from "@/test/dataset";
@@ -8,8 +9,9 @@ import type { TaskRecord } from "@/lib/types";
 // The host's one derived input: the parent suggestion bands read the PARENT record and records
 // live at this layer (the modal never sees the tree); these pins cover the resolution and its two nulls (no parent_id, parent not in the live set).
 
-function renderHost(child: TaskRecord, records: TaskRecord[]) {
-  return render(
+function renderHost(child: TaskRecord, records: TaskRecord[], save = vi.fn().mockResolvedValue(true)) {
+  const onClose = vi.fn();
+  render(
     <MantineProvider env="test">
       <EditTaskModalHost
         target={child}
@@ -17,12 +19,13 @@ function renderHost(child: TaskRecord, records: TaskRecord[]) {
         statuses={[STATUS]}
         goals={[GOAL]}
         sizes={[SIZE]}
-        onClose={vi.fn()}
+        onClose={onClose}
         onNavigate={vi.fn()}
-        save={vi.fn().mockResolvedValue(true)}
+        save={save}
       />
     </MantineProvider>,
   );
+  return { onClose, save };
 }
 
 describe("EditTaskModalHost", () => {
@@ -48,5 +51,27 @@ describe("EditTaskModalHost", () => {
     renderHost(child, [child]);
 
     expect(screen.queryByTestId("edit-priority-suggestion")).not.toBeInTheDocument();
+  });
+
+  it("Save leaves the modal open; Save & close closes it once the write lands", async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderHost(TASK, [TASK]);
+
+    await user.click(screen.getByTestId("edit-save"));
+    await waitFor(() => expect(screen.getByTestId("edit-save")).toBeEnabled());
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTestId("edit-save-close"));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("a refused write keeps it open even from Save & close", async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderHost(TASK, [TASK], vi.fn().mockResolvedValue(false));
+
+    await user.click(screen.getByTestId("edit-save-close"));
+
+    await waitFor(() => expect(screen.getByTestId("edit-save-close")).toBeEnabled());
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

@@ -28,6 +28,6 @@ it("an open edit modal survives a view change — the scope outlives every page"
 
   // Closing still works from the new view — the host's onClose is the
   // scope's, not the departed page's.
-  await user.click(screen.getByTestId("edit-cancel"));
+  await user.click(screen.getByTestId("edit-close"));
   expect(screen.queryByTestId("edit-task-form")).not.toBeInTheDocument();
 });

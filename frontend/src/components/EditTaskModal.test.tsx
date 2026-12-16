@@ -230,14 +230,80 @@ describe("EditTaskModal", () => {
     expect(dot().getAttribute("style")).toContain("rgb(34, 139, 230)");
   });
 
-  it("Cancel discards — onSave is never called", async () => {
+  it("the X discards — onSave is never called", async () => {
     const user = userEvent.setup();
     const { onSave, onClose } = renderModal(tagged());
 
-    await user.click(screen.getByTestId("edit-cancel"));
+    await user.click(screen.getByTestId("edit-close"));
 
     expect(onSave).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("Save writes and stays open — the close flag rides false", async () => {
+    const user = userEvent.setup();
+    const { onSave, onClose } = renderModal(tagged());
+
+    await user.click(screen.getByTestId("edit-save"));
+
+    expect(onSave).toHaveBeenCalledWith(expect.anything(), false);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("Save & close writes with the close flag — the host is what closes", async () => {
+    const user = userEvent.setup();
+    const { onSave, onClose } = renderModal(tagged());
+
+    await user.click(screen.getByTestId("edit-save-close"));
+
+    expect(onSave).toHaveBeenCalledWith(expect.anything(), true);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("Save & close validates like Save — an empty title never reaches the write seam", async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderModal(tagged());
+
+    await user.clear(screen.getByTestId("edit-title"));
+    await user.click(screen.getByTestId("edit-save-close"));
+
+    expect(await screen.findByText("Title is required")).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("Save IS the form's submit button — the association Enter's implicit submission needs", () => {
+    // jsdom has no implicit submission (user-event dispatches no submit on Enter), so this
+    // pins the contract and tree.spec.ts presses Enter in a real browser.
+    renderModal(tagged());
+
+    const save = screen.getByTestId("edit-save");
+    expect(save).toHaveAttribute("type", "submit");
+    expect(save).toHaveAttribute("form", "edit-task-form");
+    expect(screen.getByTestId("edit-task-form")).toBeInTheDocument();
+  });
+
+  it("only the button that started the save wears the spinner", async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    const onSave = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    renderModal(tagged(), onSave);
+
+    await user.click(screen.getByTestId("edit-save-close"));
+
+    // The clicked one spins…
+    expect(screen.getByTestId("edit-save-close")).toHaveAttribute("data-loading");
+    // …the other is merely inert — no spinner of its own.
+    expect(screen.getByTestId("edit-save")).not.toHaveAttribute("data-loading");
+    expect(screen.getByTestId("edit-save")).toBeDisabled();
+
+    release();
+    await waitFor(() => expect(screen.getByTestId("edit-save-close")).toBeEnabled());
+    expect(screen.getByTestId("edit-save")).toBeEnabled();
   });
 
   it("Save disables while the save is in flight", async () => {

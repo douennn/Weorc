@@ -128,6 +128,26 @@ function stubWorld(opts: { refuseFirst?: { code: string; message: string }; reco
     return { task: mutation(merged) };
   };
 
+  // Completion answers as the server does: an empty status_id means the default done status,
+  // and ready goes with it — a finished row is never ready.
+  const completeMerge = (id: string, body: Record<string, unknown>) => {
+    const wanted = typeof body.status_id === "string" && body.status_id !== "" ? body.status_id : undefined;
+    const status = STATUSES.find((s) => s.id === wanted) ?? STATUSES.find((s) => s.type === "done");
+    if (!status) return { refusal: { code: "not_found", message: "no such status" } };
+    const terminal = status.type === "done" || status.type === "cancelled";
+    return applyMerge(id, {
+      ...body,
+      status_id: status.id,
+      status_name: status.name,
+      status_display: status.name,
+      status_type: status.type,
+      is_own_done: status.type === "done",
+      is_display_done: terminal,
+      ready_to_complete: false,
+      completed_at: terminal ? "2026-10-05T00:00:00.000Z" : null,
+    });
+  };
+
   // CreateTask — the add-child modal's path.
   const createTask = (body: Record<string, unknown>) => {
     const id = `n-${records.length}`;
@@ -168,8 +188,7 @@ function stubWorld(opts: { refuseFirst?: { code: string; message: string }; reco
       beginWrite("PatchTask", body, id) ?? applyMerge(id, body),
     MoveTask: (id: string, body: Record<string, unknown>) =>
       beginWrite("MoveTask", body, id) ?? applyMerge(id, body),
-    CompleteTask: (id: string, body: Record<string, unknown>) =>
-      beginWrite("CompleteTask", body, id) ?? applyMerge(id, body),
+    CompleteTask: (id: string, body: Record<string, unknown>) => beginWrite("CompleteTask", body, id) ?? completeMerge(id, body),
   });
   return { records, wire };
 }
@@ -311,6 +330,7 @@ describe("TreeTable — rows, search & filters", () => {
 
     renderWithRouter(routes, ["/tree"]);
     await screen.findByText("Kitchen reno");
+    expect(screen.getByTestId("ready-chip")).toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId("ready-chip"));
 
@@ -318,6 +338,8 @@ describe("TreeTable — rows, search & filters", () => {
     await waitFor(() =>
       expect(world.wire.filter((w) => w.method === "CompleteTask" && w.id === "p")).toHaveLength(1),
     );
+    // The badge's disappearance IS the confirmation the click worked.
+    await waitFor(() => expect(screen.queryByTestId("ready-chip")).not.toBeInTheDocument());
     expect(showErrorToastMock).not.toHaveBeenCalled();
   });
 
@@ -900,7 +922,7 @@ describe("TreeTable — task modals", () => {
 
     await userEvent.clear(screen.getByTestId("edit-title"));
     await userEvent.type(screen.getByTestId("edit-title"), "Walk the dog v2");
-    await userEvent.click(screen.getByTestId("edit-save"));
+    await userEvent.click(screen.getByTestId("edit-save-close"));
 
     // The PATCH carries the deep-edit contract: the title change plus the record's carried
     // values — size_id unchanged (the null→"" clear and empty-priority→clear_priority are pinned at the adapter seam in task-actions.test), goals as the JSON name array (untagged → []).
@@ -912,7 +934,7 @@ describe("TreeTable — task modals", () => {
       size_id: "sz-m",
       goals: [],
     });
-    // The modal closes only when the write landed.
+    // Save & close takes the modal down only when the write landed.
     await waitFor(() => expect(screen.queryByTestId("edit-task-form")).not.toBeInTheDocument());
   });
 

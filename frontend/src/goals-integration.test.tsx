@@ -243,7 +243,7 @@ describe("goals integration", () => {
     // Pick Done in the modal's status selector (save-gated — nothing until Save).
     await user.click(screen.getByTestId("edit-status"));
     await user.click(await screen.findByTestId("edit-status-option-s-done"));
-    await user.click(screen.getByTestId("edit-save"));
+    await user.click(screen.getByTestId("edit-save-close"));
 
     // The 409 opens the sweep prompt MOUNTED ON THIS PAGE — the deep-edit
     // save is this page's only completion path.
@@ -254,8 +254,8 @@ describe("goals integration", () => {
 
     await user.click(screen.getByTestId("sweep-confirm"));
 
-    // Sweep lands, then the field PATCH, and the modal closes only on the
-    // landed write.
+    // Sweep lands, then the field PATCH, and Save & close takes the modal
+    // down on the landed write.
     await waitFor(() => expect(screen.queryByTestId("edit-task-form")).not.toBeInTheDocument());
     expect(writesOf(wire).map((w) => `${w.method}:${String(w.args[0])}`)).toEqual([
       "CompleteTask:gp-sow",

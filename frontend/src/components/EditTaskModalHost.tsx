@@ -15,12 +15,12 @@ interface EditTaskModalHostProps {
   /** The jump seam: the page navigates to the built root URL (the modal
    * never reaches for the router — the pages own that). */
   onNavigate: (path: string) => void;
-  /** The write; the modal closes only when it lands. */
+  /** The write; Save & close closes the modal only when it lands. */
   save: (task: TaskRecord, values: EditTaskValues) => Promise<boolean>;
 }
 
 // The deep-edit modal's one mount site: it tracks the LIVE record (undo/redo replay under the
-// open modal must reach it, else Save writes the pre-undo values back), keyed per task so close/reopen never carries input state, closed only by a landed write or confirmed jump — sharing the mount keeps the rebind contract from drifting per surface.
+// open modal must reach it, else Save writes the pre-undo values back), keyed per task so close/reopen never carries input state, closed only by Save & close's landed write, the X, or a confirmed jump — sharing the mount keeps the rebind contract from drifting per surface.
 export function EditTaskModalHost({
   target,
   records,
@@ -46,8 +46,9 @@ export function EditTaskModalHost({
       sizes={sizes}
       onClose={onClose}
       onJump={(view: RootView) => onNavigate(rootLocation(view, rootTarget(view, task, records)))}
-      onSave={async (values) => {
-        if (await save(task, values)) onClose();
+      onSave={async (values, thenClose) => {
+        const landed = await save(task, values);
+        if (thenClose && landed) onClose();
       }}
     />
   );

@@ -94,7 +94,7 @@ test("ladder badges and the modal seam: overdue is red, p1 rides the badge, the 
   // view opens, from Home's rows.
   await p1Row.getByTestId("next-up-title").click();
   await page.getByTestId("edit-task-form").waitFor();
-  await page.getByTestId("edit-cancel").click();
+  await page.getByTestId("edit-close").click();
   await expect(page.getByTestId("edit-task-form")).toHaveCount(0);
 });
 
@@ -145,5 +145,5 @@ test("grid → modal consistency: the scheduled block shows in the task's Work L
   await nextUpRow.getByTestId("next-up-title").click();
   await page.getByTestId("edit-task-form").waitFor();
   await expect(page.getByTestId("work-log-count")).toContainText("1 entry");
-  await page.getByTestId("edit-cancel").click();
+  await page.getByTestId("edit-close").click();
 });

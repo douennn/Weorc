@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Grid, Group, Modal, MultiSelect, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { ActionIcon, Button, Grid, Group, Modal, MultiSelect, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { useForm } from "@mantine/form";
-import { IconArrowDown, IconLayoutKanban, IconListTree } from "@tabler/icons-react";
+import { IconArrowDown, IconLayoutKanban, IconListTree, IconX } from "@tabler/icons-react";
 import { WorkLogSection } from "@/components/WorkLogSection";
 import { WorkNotes } from "@/components/WorkNotes";
 import { StatusDot, StatusTooltip, TaskStatusDot } from "@/components/StatusDot";
@@ -19,7 +19,7 @@ import type { EditTaskValues, Goal, Size, Status, TaskRecord } from "@/lib/types
 interface EditTaskModalProps {
   task: TaskRecord;
   /** The parent record — resolved by the host; null/absent for a root task. Drives the
-   * parent-copy buttons: a one-shot copy that fills the FIELD, save-gated like every field (Save commits, Cancel drops). */
+   * parent-copy buttons: a one-shot copy that fills the FIELD, save-gated like every field (Save commits, X drops). */
   parent?: TaskRecord | null;
   /** The status catalog — every status is pickable (all are own-able). */
   statuses: Status[];
@@ -29,7 +29,7 @@ interface EditTaskModalProps {
   /** Gated jump out: root the named view at this task. The host resolves
    * the target and navigates — the modal only says which view. */
   onJump: (view: RootView) => void;
-  onSave: (values: EditTaskValues) => Promise<void>;
+  onSave: (values: EditTaskValues, thenClose: boolean) => Promise<void>;
 }
 
 // The form's view of the task's fields — THE one spelling of the form's shape: a field
@@ -47,7 +47,7 @@ const initialFromTask = (task: TaskRecord) => ({
 type FormShape = ReturnType<typeof initialFromTask>;
 
 // EditTaskModal: the deep edit — Mantine useForm, on-blur validation, inline errors. Actions
-// live in the modal header (the placement rule's toolbar-class branch): a dirty jump must not drop typed edits silently; Save is type=submit via the form attribute — the header sits outside the <form>.
+// live in the modal header: a dirty jump never drops typed edits silently.
 
 // ParentCopyButton: the parent's value AS the copy button — display and copy are one element
 // (no prefix; the down arrow says where it comes from); the fixed 70/30 split reads as one form line with the input.
@@ -143,7 +143,8 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
   // re-reads initialValues and reset() would restore the ORIGINAL snapshot (the values undo replaced) — so the effect rebinds only the fields rebindDelta marks; the null check skips the mount run.
   const prevForm = useRef<FormShape | null>(null);
   const { setValues, values } = form;
-  const [busy, setBusy] = useState(false);
+  // Which button sent the current save — one save at a time, and only that button spins.
+  const [saving, setSaving] = useState<"save" | "save-close" | null>(null);
   useEffect(() => {
     const next = initialFromTask(task);
     if (prevForm.current) {
@@ -186,6 +187,23 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
     if (view) jump(view);
   };
 
+  // The host closes on Save & close only once the write lands, so a refusal keeps the modal up.
+  const save = async (thenClose: boolean) => {
+    // One save at a time: Enter re-fires while the spinner is up.
+    if (saving !== null) return;
+    if ((await form.validate()).hasErrors) return;
+    setSaving(thenClose ? "save-close" : "save");
+    try {
+      await onSave(form.getValues(), thenClose);
+    } catch (err) {
+      // A field refusal propagates from the save seam — it lands on its field here;
+      // anything unexpected toasts.
+      showFailure(err, form);
+    } finally {
+      setSaving(null);
+    }
+  };
+
   // The status selector's dot tracks the FORM's pick: useWatchValue, not form.values —
   // getInputProps writes picks with forceUpdate:false, so an uncontrolled pick re-renders nothing on its own; the subscription is what repaints the dot.
   const pickedID = form.useWatchValue("status_id");
@@ -226,7 +244,7 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
         onClose={onClose}
         closeOnEscape={pendingJump === null}
         // The top bar: title left, actions right (the tree toolbar's shape).
-        // The default close button is dropped — Cancel is the close affordance.
+        // The default close button is dropped — the X in the action row is the close affordance.
         withCloseButton={false}
         title={
           <Group justify="space-between" style={{ flex: 1 }} gap="xs" wrap="nowrap">
@@ -248,12 +266,36 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
                   <Icon size={16} />
                 </Button>
               ))}
-              <Button variant="subtle" size="xs" onClick={onClose} data-testid="edit-cancel">
-                Cancel
-              </Button>
-              <Button type="submit" form="edit-task-form" size="xs" loading={busy} data-testid="edit-save">
+              <Button
+                type="submit"
+                form="edit-task-form"
+                size="xs"
+                loading={saving === "save"}
+                disabled={saving !== null}
+                data-testid="edit-save"
+              >
                 Save
               </Button>
+              <Button
+                variant="default"
+                size="xs"
+                loading={saving === "save-close"}
+                disabled={saving !== null}
+                onClick={() => void save(true)}
+                data-testid="edit-save-close"
+              >
+                Save &amp; close
+              </Button>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                aria-label="Close"
+                title="Close without saving"
+                data-testid="edit-close"
+                onClick={onClose}
+              >
+                <IconX size={16} />
+              </ActionIcon>
             </Group>
           </Group>
         }
@@ -283,20 +325,7 @@ export function EditTaskModal({ task, parent, statuses, goals, sizes, onClose, o
         <form
           id="edit-task-form"
           data-testid="edit-task-form"
-          onSubmit={form.onSubmit(async (values) => {
-            // One save at a time: Enter re-fires while the spinner is up.
-            if (busy) return;
-            setBusy(true);
-            try {
-              await onSave(values);
-            } catch (err) {
-              // A field refusal propagates from the save seam — it lands
-              // on its field here; anything unexpected toasts.
-              showFailure(err, form);
-            } finally {
-              setBusy(false);
-            }
-          })}
+          onSubmit={form.onSubmit(() => save(false))}
           className="fill-column"
         >
           {/* 14-col grid: the field region takes 10 (two equal inner columns), the scheduler 4;

@@ -46,11 +46,11 @@ test("create in the modal, persist across reload, reach the schedule; delete sta
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   // --- Hard reload, reopen: the entry survived in SQLite.
-  await page.getByTestId("edit-cancel").click();
+  await page.getByTestId("edit-close").click();
   await page.reload();
   await openLog(page, title);
   await expect(page.getByTestId("work-log-count")).toContainText("1 entry");
-  await page.getByTestId("edit-cancel").click();
+  await page.getByTestId("edit-close").click();
 
   // --- Cross-view: the home schedule draws the same record — one interval, two surfaces,
   // both over the real server (the reverse of home.spec's grid → modal seam).
@@ -67,10 +67,10 @@ test("create in the modal, persist across reload, reach the schedule; delete sta
   await expect(page.getByTestId("work-log-count")).toHaveCount(0);
 
   // --- Reload, reopen, and the schedule: still gone everywhere.
-  await page.getByTestId("edit-cancel").click();
+  await page.getByTestId("edit-close").click();
   await page.reload();
   await openLog(page, title);
   await expect(page.getByTestId("work-log-count")).toHaveCount(0);
-  await page.getByTestId("edit-cancel").click();
+  await page.getByTestId("edit-close").click();
   await expect(gridEvent(page, title)).toHaveCount(0);
 });
